@@ -1,0 +1,1 @@
+ALTER TABLE "evidencias" ADD COLUMN "metadados" jsonb;

@@ -1,0 +1,364 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "9ecb40b6-d580-4cb2-ab03-88c1834fe9e4",
+  "prevIds": [
+    "feedb299-a789-43c2-a3a2-06742654728e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "roteiros"
+      ],
+      "writes": [
+        "s|tbl|public.roteiros",
+        "n|tbl|public.roteiros",
+        "e|tbl|public.roteiros",
+        "n|rel|public.roteiros",
+        "n|type|public.roteiros",
+        "n|rel|public.roteiros_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "roteiros"
+      ],
+      "writes": [
+        "s|fk|public.roteiros.roteiros_direcao_id_direcoes_id_fkey",
+        "n|fk|public.roteiros.roteiros_direcao_id_direcoes_id_fkey",
+        "e|fk|public.roteiros.roteiros_direcao_id_direcoes_id_fkey",
+        "n|con|public.roteiros.roteiros_direcao_id_direcoes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.roteiros",
+        "n|sch|public",
+        "n|tbl|public.direcoes",
+        "n|sch|public",
+        "n|col|public.roteiros.direcao_id",
+        "n|col|public.direcoes.id",
+        "e|uniqueness|public.direcoes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "roteiros"
+      ],
+      "writes": [
+        "s|fk|public.roteiros.roteiros_execucao_id_execucoes_id_fkey",
+        "n|fk|public.roteiros.roteiros_execucao_id_execucoes_id_fkey",
+        "e|fk|public.roteiros.roteiros_execucao_id_execucoes_id_fkey",
+        "n|con|public.roteiros.roteiros_execucao_id_execucoes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.roteiros",
+        "n|sch|public",
+        "n|tbl|public.execucoes",
+        "n|sch|public",
+        "n|col|public.roteiros.execucao_id",
+        "n|col|public.execucoes.id",
+        "e|uniqueness|public.execucoes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "roteiros",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "direcao_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "execucao_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "versao",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "modo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "conteudo",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "texto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "checagem",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "instrucao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'a_revisar'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "motivo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "custo_usd",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "avaliado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "roteiros_direcao_id_direcoes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "direcao_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "direcoes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "roteiros_execucao_id_execucoes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "execucao_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "execucoes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "roteiros",
+        "name": "roteiros_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

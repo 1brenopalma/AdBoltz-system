@@ -1,0 +1,220 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b390db6f-c088-489b-90bc-37b6b45fb2ee",
+  "prevIds": [
+    "60176e6f-74f9-4ac2-8c7b-6adbc7dac7c6"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "analises"
+      ],
+      "writes": [
+        "s|tbl|public.analises",
+        "n|tbl|public.analises",
+        "e|tbl|public.analises",
+        "n|rel|public.analises",
+        "n|type|public.analises",
+        "n|rel|public.analises_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "analises"
+      ],
+      "writes": [
+        "s|fk|public.analises.analises_cliente_id_clientes_id_fkey",
+        "n|fk|public.analises.analises_cliente_id_clientes_id_fkey",
+        "e|fk|public.analises.analises_cliente_id_clientes_id_fkey",
+        "n|con|public.analises.analises_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.analises",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.analises.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "analises"
+      ],
+      "writes": [
+        "s|fk|public.analises.analises_execucao_id_execucoes_id_fkey",
+        "n|fk|public.analises.analises_execucao_id_execucoes_id_fkey",
+        "e|fk|public.analises.analises_execucao_id_execucoes_id_fkey",
+        "n|con|public.analises.analises_execucao_id_execucoes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.analises",
+        "n|sch|public",
+        "n|tbl|public.execucoes",
+        "n|sch|public",
+        "n|col|public.analises.execucao_id",
+        "n|col|public.execucoes.id",
+        "e|uniqueness|public.execucoes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "analises",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "execucao_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "conteudo",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "analises_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "analises_execucao_id_execucoes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "execucao_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "execucoes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "analises",
+        "name": "analises_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

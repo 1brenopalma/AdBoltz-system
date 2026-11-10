@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AdBoltz: plataforma de pesquisa e criação
 
-## Getting Started
+Plataforma local para pesquisar mercado e público de um cliente e, depois, criar roteiros de anúncio.
+Por enquanto roda só no computador do Breno.
 
-First, run the development server:
+## Como rodar
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Tenha o Node.js 18 ou mais novo instalado.
+2. Na pasta do projeto, instale as dependências (só na primeira vez):
+   ```
+   npm install
+   ```
+3. Configure a chave da API do Claude:
+   - Copie o arquivo `.env.example` para um arquivo novo chamado `.env.local`.
+   - Abra o `.env.local` num editor de texto e cole a chave depois de `ANTHROPIC_API_KEY=`.
+   - A chave é criada em platform.claude.com, em API Keys. O `.env.local` nunca vai para o git.
+4. Suba a plataforma:
+   ```
+   npm run dev
+   ```
+5. Abra http://localhost:3000 no navegador.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Para os anúncios da Meta, coloque também a chave da Apify no `.env.local`, em `APIFY_TOKEN=` (console.apify.com, Settings, API & Integrations). Não cole chaves no chat.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## O que já funciona
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Cadastro de cliente (nome, site, o que vende, concorrentes conhecidos, público imaginado).
+- Coleta de sites e notícias: o Claude busca e lê o site do cliente, concorrentes e notícias, e guarda cada trecho com o link.
+  Antes de rodar, a tela mostra a estimativa de custo e pede confirmação. A coleta nunca passa de US$ 1,00: antes de cada chamada ao Claude, se não couber no teto, ela para e guarda o que tiver. Roda em 5 etapas (site, concorrentes, falas do público, notícias, mercado), com até 5 buscas por etapa.
+- Botão "Parar" durante a coleta.
+- Acompanhamento em tempo real: o que o Claude está fazendo agora, cada busca, página aberta e trecho salvo, contadores e custo contra o teto.
+- Registro de cada execução: tokens, buscas, páginas lidas e custo estimado, na tela "Execuções" de cada cliente.
+- Cada cliente tem um menu lateral com uma tela por etapa: Cliente, Pesquisa, Análise, Criativos, Roteiros e Execuções.
+- Foto do cliente (upload na tela de dados), guardada em `data/fotos`.
 
-## Learn More
+## Onde ficam as coisas
 
-To learn more about Next.js, take a look at the following resources:
+- `data/banco/`: banco de dados local com os dados dos clientes. Faça uma cópia desta pasta de vez em quando (com a plataforma desligada).
+- `docs/decisoes.md`: todas as decisões do projeto e o motivo de cada uma.
+- `src/lib/coleta-web.ts`: instrução e regras da coleta de sites e notícias.
+- `src/lib/precos.ts`: preços usados para calcular o custo estimado. A fatura oficial está na Claude Console.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Próximos passos
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Análise da pesquisa (dores e desejos, concorrentes, saturação, frases do público), depois anúncios da Meta, comentários e reviews.

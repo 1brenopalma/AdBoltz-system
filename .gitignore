@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# banco local (dados de clientes)
+/data/
+
+# exemplo de variaveis pode ser versionado
+!.env.example

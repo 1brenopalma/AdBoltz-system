@@ -1,0 +1,181 @@
+"use server";
+
+import { after } from "next/server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { analises, clientes, evidencias, execucoes } from "@/db/schema";
+import { COLETA_WEB, executarColetaWeb } from "@/lib/coleta-web";
+import { pararExecucaoAtiva } from "@/lib/execucoes-ativas";
+import { COLETA_META, executarColetaMeta } from "@/lib/coleta-meta";
+import {
+  ANALISE,
+  carregarEvidenciasParaAnalise,
+  custoMaximoAnalise,
+  executarAnalise,
+  tokensEstimados,
+} from "@/lib/analise";
+
+// Uso local, só o Breno. Quando houver equipe e login, toda ação aqui passa a conferir o usuário.
+
+function texto(form: FormData, campo: string): string | null {
+  const valor = form.get(campo);
+  if (typeof valor !== "string") return null;
+  const limpo = valor.trim();
+  return limpo === "" ? null : limpo;
+}
+
+export async function criarCliente(form: FormData) {
+  const nome = texto(form, "nome");
+  if (!nome) throw new Error("Informe o nome do cliente.");
+  const db = await getDb();
+  const [novo] = await db
+    .insert(clientes)
+    .values({
+      nome,
+      site: texto(form, "site"),
+      descricao: texto(form, "descricao"),
+      concorrentes: texto(form, "concorrentes"),
+      publico: texto(form, "publico"),
+    })
+    .returning({ id: clientes.id });
+  redirect(`/clientes/${novo.id}`);
+}
+
+export async function atualizarCliente(clienteId: string, form: FormData) {
+  const nome = texto(form, "nome");
+  if (!nome) throw new Error("Informe o nome do cliente.");
+  const db = await getDb();
+  await db
+    .update(clientes)
+    .set({
+      nome,
+      site: texto(form, "site"),
+      descricao: texto(form, "descricao"),
+      concorrentes: texto(form, "concorrentes"),
+      publico: texto(form, "publico"),
+    })
+    .where(eq(clientes.id, clienteId));
+  redirect(`/clientes/${clienteId}`);
+}
+
+export async function iniciarColetaWeb(clienteId: string) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  }
+  const db = await getDb();
+  const emAndamento = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(
+      and(
+        eq(execucoes.clienteId, clienteId),
+        eq(execucoes.tipo, "coleta_web"),
+        eq(execucoes.status, "rodando"),
+      ),
+    );
+  if (emAndamento.length > 0) return;
+
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId,
+      tipo: "coleta_web",
+      status: "rodando",
+      modelo: COLETA_WEB.modelo,
+      parametros: {
+        tetoUsd: COLETA_WEB.tetoUsd,
+        buscasPorCategoria: COLETA_WEB.buscasPorCategoria,
+        leiturasPorCategoria: COLETA_WEB.leiturasPorCategoria,
+      },
+    })
+    .returning({ id: execucoes.id });
+
+  // Roda depois de responder à tela; a página acompanha o andamento pelo banco.
+  after(() => executarColetaWeb(execucao.id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function iniciarColetaMeta(clienteId: string, anunciantes: string[]) {
+  if (!process.env.APIFY_TOKEN) {
+    throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
+  }
+  const lista = [...new Set(anunciantes.map((a) => a.trim()).filter(Boolean))].slice(0, COLETA_META.maxAnunciantes);
+  if (lista.length === 0) throw new Error("Informe pelo menos um anunciante.");
+  const db = await getDb();
+  const emAndamento = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
+  if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
+
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId,
+      tipo: "coleta_meta",
+      status: "rodando",
+      modelo: COLETA_META.ator,
+      parametros: { tetoUsd: COLETA_META.tetoUsd, anunciantes: lista },
+    })
+    .returning({ id: execucoes.id });
+
+  after(() => executarColetaMeta(execucao.id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function iniciarAnalise(clienteId: string) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  }
+  const db = await getDb();
+  const emAndamento = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
+  if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
+
+  const lista = await carregarEvidenciasParaAnalise(clienteId);
+  if (lista.length === 0) throw new Error("Rode a coleta antes: não há evidências para analisar.");
+
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId,
+      tipo: "analise",
+      status: "rodando",
+      modelo: ANALISE.modelo,
+      parametros: { tetoUsd: custoMaximoAnalise(tokensEstimados(lista)), evidencias: lista.length },
+    })
+    .returning({ id: execucoes.id });
+
+  after(() => executarAnalise(execucao.id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+// Exclui uma execução terminada e o passo a passo dela.
+// Com levarDados, exclui também os trechos de evidência ou a análise que ela gerou.
+export async function excluirExecucao(execucaoId: string, levarDados: boolean) {
+  const db = await getDb();
+  const [execucao] = await db.select().from(execucoes).where(eq(execucoes.id, execucaoId));
+  if (!execucao) return;
+  if (execucao.status === "rodando") throw new Error("Pare a execução antes de excluir.");
+  if (levarDados) {
+    await db.delete(evidencias).where(eq(evidencias.execucaoId, execucaoId));
+    await db.delete(analises).where(eq(analises.execucaoId, execucaoId));
+  }
+  await db.delete(execucoes).where(eq(execucoes.id, execucaoId));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function pararExecucao(execucaoId: string) {
+  // Se está rodando neste processo, corta a chamada; a própria execução registra a parada.
+  if (pararExecucaoAtiva(execucaoId)) return;
+  // Se não está (ex.: servidor reiniciado), só marca como interrompida.
+  const db = await getDb();
+  await db
+    .update(execucoes)
+    .set({ status: "interrompida", concluidoEm: new Date(), erro: "Parada por você." })
+    .where(and(eq(execucoes.id, execucaoId), eq(execucoes.status, "rodando")));
+}

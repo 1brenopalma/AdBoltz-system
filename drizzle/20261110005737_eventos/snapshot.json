@@ -1,0 +1,193 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "60176e6f-74f9-4ac2-8c7b-6adbc7dac7c6",
+  "prevIds": [
+    "2626de18-b0a4-4640-8125-ac8e1e240823"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "eventos_execucao"
+      ],
+      "writes": [
+        "s|tbl|public.eventos_execucao",
+        "n|tbl|public.eventos_execucao",
+        "e|tbl|public.eventos_execucao",
+        "n|rel|public.eventos_execucao",
+        "n|type|public.eventos_execucao",
+        "n|rel|public.eventos_execucao_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "eventos_execucao"
+      ],
+      "writes": [
+        "s|fk|public.eventos_execucao.eventos_execucao_execucao_id_execucoes_id_fkey",
+        "n|fk|public.eventos_execucao.eventos_execucao_execucao_id_execucoes_id_fkey",
+        "e|fk|public.eventos_execucao.eventos_execucao_execucao_id_execucoes_id_fkey",
+        "n|con|public.eventos_execucao.eventos_execucao_execucao_id_execucoes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.eventos_execucao",
+        "n|sch|public",
+        "n|tbl|public.execucoes",
+        "n|sch|public",
+        "n|col|public.eventos_execucao.execucao_id",
+        "n|col|public.execucoes.id",
+        "e|uniqueness|public.execucoes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "eventos_execucao",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "id",
+        "type": "serial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "execucao_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "tipo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "texto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "eventos_execucao_execucao_id_execucoes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "execucao_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "execucoes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "eventos_execucao",
+        "name": "eventos_execucao_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

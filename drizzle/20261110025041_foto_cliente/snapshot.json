@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "6436dbb6-43a9-44ff-b10e-8e70a74fdea1",
+  "prevIds": [
+    "9ecb40b6-d580-4cb2-ab03-88c1834fe9e4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "foto"
+      ],
+      "writes": [
+        "s|col|public.clientes.foto",
+        "n|col|public.clientes.foto",
+        "e|col|public.clientes.foto"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "foto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

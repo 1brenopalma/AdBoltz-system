@@ -1,0 +1,917 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "feedb299-a789-43c2-a3a2-06742654728e",
+  "prevIds": [
+    "4d4719f6-b61f-4027-9232-63a9350c0f2d"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|tbl|public.direcoes",
+        "n|tbl|public.direcoes",
+        "e|tbl|public.direcoes",
+        "n|rel|public.direcoes",
+        "n|type|public.direcoes",
+        "n|rel|public.direcoes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|tbl|public.lotes",
+        "n|tbl|public.lotes",
+        "e|tbl|public.lotes",
+        "n|rel|public.lotes",
+        "n|type|public.lotes",
+        "n|rel|public.lotes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "metodos"
+      ],
+      "writes": [
+        "s|tbl|public.metodos",
+        "n|tbl|public.metodos",
+        "e|tbl|public.metodos",
+        "n|rel|public.metodos",
+        "n|type|public.metodos",
+        "n|rel|public.metodos_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|fk|public.direcoes.direcoes_lote_id_lotes_id_fkey",
+        "n|fk|public.direcoes.direcoes_lote_id_lotes_id_fkey",
+        "e|fk|public.direcoes.direcoes_lote_id_lotes_id_fkey",
+        "n|con|public.direcoes.direcoes_lote_id_lotes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public",
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|col|public.direcoes.lote_id",
+        "n|col|public.lotes.id",
+        "e|uniqueness|public.lotes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|fk|public.lotes.lotes_cliente_id_clientes_id_fkey",
+        "n|fk|public.lotes.lotes_cliente_id_clientes_id_fkey",
+        "e|fk|public.lotes.lotes_cliente_id_clientes_id_fkey",
+        "n|con|public.lotes.lotes_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.lotes.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|fk|public.lotes.lotes_execucao_id_execucoes_id_fkey",
+        "n|fk|public.lotes.lotes_execucao_id_execucoes_id_fkey",
+        "e|fk|public.lotes.lotes_execucao_id_execucoes_id_fkey",
+        "n|con|public.lotes.lotes_execucao_id_execucoes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|tbl|public.execucoes",
+        "n|sch|public",
+        "n|col|public.lotes.execucao_id",
+        "n|col|public.execucoes.id",
+        "e|uniqueness|public.execucoes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|fk|public.lotes.lotes_analise_id_analises_id_fkey",
+        "n|fk|public.lotes.lotes_analise_id_analises_id_fkey",
+        "e|fk|public.lotes.lotes_analise_id_analises_id_fkey",
+        "n|con|public.lotes.lotes_analise_id_analises_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|tbl|public.analises",
+        "n|sch|public",
+        "n|col|public.lotes.analise_id",
+        "n|col|public.analises.id",
+        "e|uniqueness|public.analises.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|fk|public.lotes.lotes_metodo_global_id_metodos_id_fkey",
+        "n|fk|public.lotes.lotes_metodo_global_id_metodos_id_fkey",
+        "e|fk|public.lotes.lotes_metodo_global_id_metodos_id_fkey",
+        "n|con|public.lotes.lotes_metodo_global_id_metodos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|tbl|public.metodos",
+        "n|sch|public",
+        "n|col|public.lotes.metodo_global_id",
+        "n|col|public.metodos.id",
+        "e|uniqueness|public.metodos.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "lotes"
+      ],
+      "writes": [
+        "s|fk|public.lotes.lotes_metodo_cliente_id_metodos_id_fkey",
+        "n|fk|public.lotes.lotes_metodo_cliente_id_metodos_id_fkey",
+        "e|fk|public.lotes.lotes_metodo_cliente_id_metodos_id_fkey",
+        "n|con|public.lotes.lotes_metodo_cliente_id_metodos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|tbl|public.metodos",
+        "n|sch|public",
+        "n|col|public.lotes.metodo_cliente_id",
+        "n|col|public.metodos.id",
+        "e|uniqueness|public.metodos.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "metodos"
+      ],
+      "writes": [
+        "s|fk|public.metodos.metodos_cliente_id_clientes_id_fkey",
+        "n|fk|public.metodos.metodos_cliente_id_clientes_id_fkey",
+        "e|fk|public.metodos.metodos_cliente_id_clientes_id_fkey",
+        "n|con|public.metodos.metodos_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.metodos",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.metodos.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "direcoes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "lotes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "metodos",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "lote_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "ordem",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "formato",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "duracao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "publico",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "consciencia",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "angulo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "tipo_gancho",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "inicio_gancho",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "promessa",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "evidencias",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "porque",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'proposta'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "editada",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "execucao_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "analise_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "metodo_global_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "metodo_cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "pedido",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "versao",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "texto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "nota",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "direcoes_lote_id_lotes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "lote_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "lotes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_execucao_id_execucoes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "execucao_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "execucoes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_analise_id_analises_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "analise_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "analises",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_metodo_global_id_metodos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "metodo_global_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "metodos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_metodo_cliente_id_metodos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "metodo_cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "metodos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "metodos_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "direcoes_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "metodos",
+        "name": "metodos_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

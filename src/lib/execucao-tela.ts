@@ -1,0 +1,35 @@
+import type { Execucao } from "@/db/schema";
+import type { ResumoExecucao } from "@/components/painel-execucao";
+
+// Nome de cada tipo de execução nas telas.
+export const TITULO_TIPO: Record<string, string> = {
+  coleta_web: "Coleta de sites e notícias",
+  coleta_meta: "Coleta de anúncios da Meta",
+  analise: "Análise da pesquisa",
+  direcao: "Direção dos criativos",
+  escrita: "Escrita de roteiros (imediata)",
+  escrita_lote: "Escrita de roteiros (na fila)",
+};
+
+export function paraPainel(e: Execucao): ResumoExecucao {
+  const parametros = (e.parametros ?? {}) as { tetoUsd?: number; buscasPorCategoria?: number };
+  return {
+    id: e.id,
+    titulo: TITULO_TIPO[e.tipo] ?? e.tipo,
+    status: e.status,
+    modelo: e.modelo,
+    custoUsd: e.custoUsd,
+    tetoUsd: parametros.tetoUsd ?? null,
+    buscasPorCategoria: parametros.buscasPorCategoria ?? null,
+    iniciadoEm: e.iniciadoEm.toISOString(),
+    concluidoEm: e.concluidoEm ? e.concluidoEm.toISOString() : null,
+    buscas: e.buscas,
+    leituras: e.leituras,
+    tokensEntrada: e.tokensEntrada,
+    tokensSaida: e.tokensSaida,
+    tokensCacheEscrita: e.tokensCacheEscrita,
+    tokensCacheLeitura: e.tokensCacheLeitura,
+    resumo: e.resumo,
+    erro: e.erro,
+  };
+}
