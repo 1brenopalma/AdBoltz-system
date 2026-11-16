@@ -10,6 +10,9 @@ import type { MetadadosAnuncio } from "@/lib/coleta-meta";
 import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
+import { blocoCampanha } from "@/lib/campanha";
+import { listarEstruturas, type Parte } from "@/lib/estrutura";
+import type { Estrutura } from "@/db/schema";
 
 // Direção do lote: o Claude propõe N criativos (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
@@ -42,6 +45,10 @@ export type PedidoLote = {
   quantidade: number;
   formatos: Formato[];
   duracoes: string[];
+  // Estruturas de vídeo que valem neste lote (ids). Vazio = todas as ativas.
+  estruturas?: string[];
+  // Campanha do lote (Black Friday...). Vazio = criativos da base.
+  campanhaId?: string | null;
   observacao: string;
 };
 
@@ -66,6 +73,9 @@ const SaidaDirecao = z.object({
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
+      estrutura: z
+        .string()
+        .describe("Vídeo: o código da estrutura escolhida entre as permitidas (S1, S2...). Estático e carrossel: texto vazio."),
     }),
   ),
 });
@@ -75,7 +85,32 @@ Sua tarefa agora é só a DIREÇÃO de um lote de criativos: decidir o que cada 
 Siga o método da agência e as regras do cliente que vêm no pedido. Use só fatos da análise; cite os códigos das evidências.
 Entregue exatamente a quantidade pedida, distribuindo entre os formatos e durações pedidos.
 Variedade é obrigatória: dois criativos não podem repetir a mesma combinação de nível de consciência, ângulo e tipo de gancho.
-Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.`;
+Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
+Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.
+Para cada vídeo, escolha uma das estruturas permitidas, a que melhor serve ao nível de consciência e à promessa. Se houver mais de uma estrutura permitida, use mais de uma no lote.`;
+
+// Estruturas permitidas no lote, com códigos curtos para o Claude escolher (S1, S2...).
+export function codigosDasEstruturas(lista: Estrutura[]): { codigo: string; estrutura: Estrutura }[] {
+  return lista.map((estrutura, i) => ({ codigo: `S${i + 1}`, estrutura }));
+}
+
+function blocoEstruturas(lista: { codigo: string; estrutura: Estrutura }[]): string {
+  if (lista.length === 0) return "Nenhuma (o lote não tem vídeo).";
+  return lista
+    .map(({ codigo, estrutura: e }) => {
+      const partes = (e.partes as Parte[]).map((p) => p.rotulo).join(", ");
+      return `[${codigo}] ${e.nome}: ${e.descricao} Depois dos 3 ganchos: ${partes}.`;
+    })
+    .join("\n");
+}
+
+// Estruturas que valem para o pedido: as marcadas e ainda ativas; nenhuma marcada = todas as ativas.
+export async function estruturasDoPedido(pedido: PedidoLote): Promise<Estrutura[]> {
+  if (!pedido.formatos.some((f) => f.startsWith("video"))) return [];
+  const ativas = await listarEstruturas(true);
+  const marcadas = ativas.filter((e) => pedido.estruturas?.includes(e.id));
+  return marcadas.length ? marcadas : ativas;
+}
 
 function blocoAnuncios(lista: { titulo: string | null; trecho: string; metadados: unknown }[]): string {
   if (lista.length === 0) return "Nenhum anúncio de concorrente coletado.";
@@ -121,6 +156,8 @@ export function textoDoPedido(args: {
   analise: AnaliseGuardada;
   anuncios: string;
   pedido: PedidoLote;
+  estruturas: { codigo: string; estrutura: Estrutura }[];
+  campanha: string | null;
 }): string {
   const { codigos: _codigos, ...analiseSemCodigos } = args.analise;
   void _codigos;
@@ -144,6 +181,10 @@ export function textoDoPedido(args: {
     "# ANÚNCIOS ATIVOS DOS CONCORRENTES (mais tempo no ar primeiro)",
     args.anuncios,
     "",
+    "# ESTRUTURAS DE VÍDEO PERMITIDAS",
+    blocoEstruturas(args.estruturas),
+    "",
+    args.campanha ?? "",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos.`,
     `Formatos permitidos: ${formatos}.`,
@@ -208,6 +249,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
     );
     registrar("nota", `O Claude está lendo a análise e ${maisAntigos.length} anúncios de concorrentes. Leva de 1 a 3 minutos.`);
 
+    const permitidas = codigosDasEstruturas(await estruturasDoPedido(pedido));
     const entrada = textoDoPedido({
       metodoGlobal: mGlobal.texto,
       metodoCliente: mCliente?.texto ?? null,
@@ -215,6 +257,8 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       analise: analise.conteudo as AnaliseGuardada,
       anuncios: blocoAnuncios(maisAntigos),
       pedido,
+      estruturas: permitidas,
+      campanha: await blocoCampanha(lote.campanhaId),
     });
 
     const anthropic = new Anthropic();
@@ -260,6 +304,9 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
         promessa: d.promessa,
         evidencias: d.evidencias,
         porque: d.porque,
+        estruturaId: d.formato.startsWith("video")
+          ? (permitidas.find((p) => p.codigo === d.estrutura.trim().toUpperCase()) ?? permitidas[0])?.estrutura.id ?? null
+          : null,
       })),
     );
     const resumo = `${saida.data.direcoes.length} direções propostas, aguardando sua aprovação.`;

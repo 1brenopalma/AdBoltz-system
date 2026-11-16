@@ -17,6 +17,9 @@ import {
 } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { FORMATOS } from "@/lib/direcao";
+import { blocoCampanha } from "@/lib/campanha";
+import { estruturaPadrao, listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
+import type { Estrutura } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
@@ -39,10 +42,9 @@ const SaidaRoteiro = z.object({
   ganchos: z
     .array(z.string())
     .describe("Exatamente 3. Vídeo: os 3 ganchos falados (H1, H2, H3). Estático: 3 títulos. Carrossel: 3 opções de primeiro cartão."),
-  corpo: z
-    .array(z.string())
-    .describe("Vídeo: o desenvolvimento, uma frase por item. Estático: textos de apoio na imagem. Carrossel: um item por cartão seguinte."),
-  cta: z.array(z.string()).describe("O CTA, uma frase por item."),
+  partes: z
+    .array(z.object({ rotulo: z.string(), falas: z.array(z.string()) }))
+    .describe("As partes que vêm depois dos ganchos, exatamente na ordem e com os rótulos pedidos. Em falas, uma frase por item."),
   direcao: z
     .array(z.object({ fala: z.string(), cena: z.string(), textoNaTela: z.string(), som: z.string() }))
     .describe("Vídeo: uma linha por fala. Estático e carrossel: descrição visual de cada peça em cena; fala vazia."),
@@ -93,21 +95,24 @@ function contarPalavras(t: string): number {
   return t.trim().split(/\s+/).filter(Boolean).length;
 }
 
+// Tudo o que vai ao ar depois dos ganchos.
+function falasDepoisDosGanchos(c: ConteudoRoteiro): string[] {
+  return c.partes.flatMap((p) => p.falas);
+}
+
 export function montarTexto(formato: string, c: ConteudoRoteiro): string {
   const partes: string[] = [];
   const bloco = (rotulo: string, corpo: string) => partes.push(`**[${rotulo}]**\n\n${corpo}`);
-  const ehVideo = formato.startsWith("video");
-  if (ehVideo) {
-    c.ganchos.forEach((g, i) => bloco(`HOOK ${i + 1}`, frasesEmLinhas(g)));
-    bloco("DESENVOLVIMENTO", c.corpo.map((f) => f.trim()).join("\n\n"));
-  } else if (formato === "estatico") {
-    c.ganchos.forEach((g, i) => bloco(`TÍTULO ${i + 1}`, g.trim()));
-    bloco("TEXTO NA IMAGEM", c.corpo.map((f) => f.trim()).join("\n\n"));
-  } else {
-    c.ganchos.forEach((g, i) => bloco(`CARTÃO 1, OPÇÃO ${i + 1}`, g.trim()));
-    bloco("CARTÕES SEGUINTES", c.corpo.map((f, i) => `Cartão ${i + 2}: ${f.trim()}`).join("\n\n"));
+  if (formato.startsWith("video")) c.ganchos.forEach((g, i) => bloco(`HOOK ${i + 1}`, frasesEmLinhas(g)));
+  else if (formato === "estatico") c.ganchos.forEach((g, i) => bloco(`TÍTULO ${i + 1}`, g.trim()));
+  else c.ganchos.forEach((g, i) => bloco(`CARTÃO 1, OPÇÃO ${i + 1}`, g.trim()));
+  for (const p of c.partes) {
+    const cartoes = formato === "carrossel" && p.rotulo.toUpperCase().startsWith("CART");
+    bloco(
+      p.rotulo.toUpperCase(),
+      p.falas.map((f, i) => (cartoes ? `Cartão ${i + 2}: ${f.trim()}` : f.trim())).join("\n\n"),
+    );
   }
-  bloco("CTA", c.cta.map((f) => f.trim()).join("\n\n"));
 
   const notas: string[] = ["---"];
   notas.push(
@@ -122,9 +127,9 @@ export function montarTexto(formato: string, c: ConteudoRoteiro): string {
   );
   notas.push(`**Legenda do anúncio**\nTítulo: ${c.legenda.titulo}\nTexto principal: ${c.legenda.textoPrincipal}`);
   notas.push(`**Mecânica dos ganchos**\n${c.mecanicaGanchos.map((m, i) => `H${i + 1}: ${m}`).join("\n")}`);
-  const palavrasCorpo = [...c.corpo, ...c.cta].reduce((s, f) => s + contarPalavras(f), 0);
+  const palavrasCorpo = falasDepoisDosGanchos(c).reduce((s, f) => s + contarPalavras(f), 0);
   notas.push(
-    `**Contagem de palavras**\n${c.ganchos.map((g, i) => `H${i + 1}: ${contarPalavras(g)}`).join(" · ")} · Desenvolvimento e CTA: ${palavrasCorpo}`,
+    `**Contagem de palavras**\n${c.ganchos.map((g, i) => `H${i + 1}: ${contarPalavras(g)}`).join(" · ")} · Depois dos ganchos: ${palavrasCorpo}`,
   );
   notas.push(
     `**Fatos usados**\n${c.fatosUsados.length ? c.fatosUsados.map((f) => `- ${f.fato} (${f.evidencia})`).join("\n") : "- Nenhum"}`,
@@ -135,9 +140,30 @@ export function montarTexto(formato: string, c: ConteudoRoteiro): string {
 
 // ---------- Checagem por código (grátis) ----------
 
-function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: string): ItemChecagem[] {
+function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: string, esperadas: Parte[]): ItemChecagem[] {
   const itens: ItemChecagem[] = [];
-  const noAr = [...c.ganchos, ...c.corpo, ...c.cta, c.legenda.titulo, c.legenda.textoPrincipal].join("\n");
+  const noAr = [...c.ganchos, ...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n");
+
+  // As partes vieram na ordem e com os rótulos da estrutura, e nenhuma está vazia?
+  const recebidas = c.partes.map((p) => p.rotulo.trim().toUpperCase());
+  const pedidas = esperadas.map((p) => p.rotulo);
+  const vazias = c.partes.filter((p) => p.falas.every((f) => !f.trim())).map((p) => p.rotulo);
+  const estruturaOk = recebidas.join("|") === pedidas.join("|") && vazias.length === 0;
+  itens.push({
+    regra: "Estrutura completa",
+    ok: estruturaOk,
+    detalhe: estruturaOk
+      ? `${pedidas.join(", ")}.`
+      : `Pedido: ${pedidas.join(", ")}. Veio: ${recebidas.join(", ") || "nada"}${vazias.length ? `. Vazias: ${vazias.join(", ")}` : ""}.`,
+  });
+
+  // Nada de "meu nome é", "hoje vim falar sobre": corta a atenção logo no começo.
+  const apresentacao = noAr.match(/(meu nome é|eu sou o |eu sou a |hoje (eu )?vim|neste vídeo|nesse vídeo|fala, galera|olá, pessoal)[^.?!\n]*/i);
+  itens.push({
+    regra: "Sem apresentação no começo",
+    ok: !apresentacao,
+    detalhe: apresentacao ? `"${apresentacao[0]}"` : "Nenhuma.",
+  });
 
   const travessoes = (noAr.match(/[—–]/g) ?? []).length;
   itens.push({
@@ -206,7 +232,13 @@ type Contexto = {
   textoEvidencias: string;
 };
 
-async function montarContexto(loteId: string): Promise<{ contexto: Contexto; clienteId: string }> {
+// Versões do método usadas na escrita. Sem elas (execuções antigas), vale o método gravado no lote.
+type MetodosUsados = { metodoGlobalId?: string | null; metodoClienteId?: string | null };
+
+async function montarContexto(
+  loteId: string,
+  usados: MetodosUsados = {},
+): Promise<{ contexto: Contexto; clienteId: string }> {
   const db = await getDb();
   const [lote] = await db.select().from(lotes).where(eq(lotes.id, loteId));
   if (!lote) throw new Error("Lote não encontrado.");
@@ -215,8 +247,10 @@ async function montarContexto(loteId: string): Promise<{ contexto: Contexto; cli
     ? await db.select().from(analises).where(eq(analises.id, lote.analiseId))
     : await db.select().from(analises).where(eq(analises.clienteId, lote.clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
   if (!analise) throw new Error("Análise não encontrada.");
-  const [mGlobal] = lote.metodoGlobalId ? await db.select().from(metodos).where(eq(metodos.id, lote.metodoGlobalId)) : [];
-  const [mCliente] = lote.metodoClienteId ? await db.select().from(metodos).where(eq(metodos.id, lote.metodoClienteId)) : [];
+  const idGlobal = usados.metodoGlobalId ?? lote.metodoGlobalId;
+  const idCliente = usados.metodoGlobalId !== undefined ? usados.metodoClienteId : lote.metodoClienteId;
+  const [mGlobal] = idGlobal ? await db.select().from(metodos).where(eq(metodos.id, idGlobal)) : [];
+  const [mCliente] = idCliente ? await db.select().from(metodos).where(eq(metodos.id, idCliente)) : [];
   if (!mGlobal) throw new Error("Método global não encontrado.");
 
   const conteudo = analise.conteudo as AnaliseGuardada;
@@ -228,7 +262,9 @@ async function montarContexto(loteId: string): Promise<{ contexto: Contexto; cli
     const e = porId.get(id);
     if (e) linhasEv.push(`[${codigo}] ${e.fonte} | ${e.titulo ?? ""} | ${e.url}\n${e.trecho}`);
   }
-  const textoEvidencias = linhasEv.join("\n\n");
+  // Lote de campanha: oferta, regras e materiais da campanha entram como fatos, junto das evidências.
+  const campanha = await blocoCampanha(lote.campanhaId);
+  const textoEvidencias = [linhasEv.join("\n\n"), campanha].filter(Boolean).join("\n\n");
   const { codigos: _c, ...analiseSemCodigos } = conteudo;
   void _c;
 
@@ -247,7 +283,7 @@ async function montarContexto(loteId: string): Promise<{ contexto: Contexto; cli
         cliente?.descricao ? `O que vende: ${cliente.descricao}` : "",
         "# ANÁLISE DA PESQUISA",
         JSON.stringify(analiseSemCodigos, null, 1),
-        "# EVIDÊNCIAS (a única fonte de fatos)",
+        "# EVIDÊNCIAS (a única fonte de fatos, com a campanha quando houver)",
         textoEvidencias,
       ]
         .filter(Boolean)
@@ -260,7 +296,13 @@ async function montarContexto(loteId: string): Promise<{ contexto: Contexto; cli
   return { contexto: { sistema, corpusFatos, textoEvidencias }, clienteId: lote.clienteId };
 }
 
-function pedidoDoRoteiro(d: Direcao, instrucao: string | null): string {
+function pedidoDoRoteiro(d: Direcao, instrucao: string | null, estrutura: Estrutura | null): string {
+  const partes = partesDoRoteiro(d.formato, estrutura);
+  const blocoEstrutura = [
+    d.formato.startsWith("video") && estrutura ? `\nEstrutura: ${estrutura.nome}.` : "",
+    "Depois dos 3 ganchos, escreva estas partes, nesta ordem e com estes rótulos exatos:",
+    ...partes.map((p, i) => `${i + 1}. ${p.rotulo}: ${p.instrucao}`),
+  ];
   return [
     "Escreva este criativo.",
     `Formato: ${FORMATOS[d.formato as keyof typeof FORMATOS] ?? d.formato}${d.duracao ? `, ${d.duracao}` : ""}`,
@@ -271,19 +313,25 @@ function pedidoDoRoteiro(d: Direcao, instrucao: string | null): string {
     `Promessa: ${d.promessa}`,
     `Evidências de base: ${(d.evidencias as string[]).join(", ")}`,
     `Por quê: ${d.porque}`,
+    ...blocoEstrutura,
     instrucao ? `\nAjuste pedido pelo Breno nesta versão: ${instrucao}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-function paramsRoteiro(ctx: Contexto, d: Direcao, instrucao: string | null): Anthropic.MessageCreateParamsNonStreaming {
+function paramsRoteiro(
+  ctx: Contexto,
+  d: Direcao,
+  instrucao: string | null,
+  estrutura: Estrutura | null,
+): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model: ESCRITA.modelo,
     max_tokens: ESCRITA.maxTokensRoteiro,
     system: ctx.sistema,
     output_config: { effort: "medium", format: zodOutputFormat(SaidaRoteiro) },
-    messages: [{ role: "user", content: pedidoDoRoteiro(d, instrucao) }],
+    messages: [{ role: "user", content: pedidoDoRoteiro(d, instrucao, estrutura) }],
   };
 }
 
@@ -296,7 +344,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro): Anthropic.MessageCre
     messages: [
       {
         role: "user",
-        content: `EVIDÊNCIAS DO CLIENTE:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...c.corpo, ...c.cta, c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `EVIDÊNCIAS DO CLIENTE:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
@@ -310,10 +358,18 @@ function lerJson<T>(resposta: Anthropic.Message, schema: z.ZodType<T>): T {
   return r.data;
 }
 
+// Estrutura de cada direção. Vídeo sem estrutura (direções antigas) usa a estrutura padrão (a clássica).
+async function estruturasDasDirecoes(lista: Direcao[]): Promise<(d: Direcao) => Estrutura | null> {
+  void lista;
+  const todas = new Map((await listarEstruturas()).map((e) => [e.id, e]));
+  const padrao = await estruturaPadrao();
+  return (d) => (d.formato.startsWith("video") ? (d.estruturaId ? todas.get(d.estruturaId) : undefined) ?? padrao : null);
+}
+
 // ---------- Estimativa ----------
 
-export async function estimarEscrita(loteId: string, quantidade: number) {
-  const { contexto } = await montarContexto(loteId);
+export async function estimarEscrita(loteId: string, quantidade: number, usados: MetodosUsados = {}) {
+  const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
   const tokensSistema = Math.ceil(contexto.sistema.map((b) => b.text).join("").length / 4);
   const tokensChecagem = Math.ceil(contexto.textoEvidencias.length / 4) + 1500;
@@ -334,7 +390,13 @@ async function proximaVersao(direcaoId: string): Promise<number> {
   return (r?.v ?? 0) + 1;
 }
 
-type Parametros = { loteId: string; direcaoIds: string[]; modo: "imediato" | "lote"; instrucao?: string | null; batchId?: string };
+type Parametros = {
+  loteId: string;
+  direcaoIds: string[];
+  modo: "imediato" | "lote";
+  instrucao?: string | null;
+  batchId?: string;
+} & MetodosUsados;
 
 function criarConsumo() {
   const consumo: Consumo = { entrada: 0, saida: 0, cacheEscrita: 0, cacheLeitura: 0, buscas: 0 };
@@ -374,9 +436,10 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
   let streamAtual: ReturnType<Anthropic["messages"]["stream"]> | null = null;
 
   try {
-    const { contexto } = await montarContexto(par.loteId);
+    const { contexto } = await montarContexto(par.loteId, par);
     const lista = await db.select().from(direcoes).where(inArray(direcoes.id, par.direcaoIds));
     lista.sort((a, b) => a.ordem - b.ordem);
+    const estruturaDe = await estruturasDasDirecoes(lista);
     const anthropic = new Anthropic();
     registrar("inicio", `Escrita imediata de ${lista.length} roteiro(s). Teto de ${usd(ESCRITA.tetoUsd)}.`);
 
@@ -389,7 +452,11 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const antes = gasto();
       registrar("etapa", `Roteiro ${i + 1} de ${lista.length}: direção #${d.ordem}, ${FORMATOS[d.formato as keyof typeof FORMATOS] ?? d.formato}`);
       registrar("nota", `Escrevendo: "${d.inicioGancho}..."`);
-      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null), { signal: controle.signal });
+      const estrutura = estruturaDe(d);
+      if (estrutura) registrar("nota", `Estrutura: ${estrutura.nome}.`);
+      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura), {
+        signal: controle.signal,
+      });
       streamAtual = stream;
       const resposta = await stream.finalMessage();
       streamAtual = null;
@@ -400,7 +467,10 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       registrar("nota", "Conferindo regras (produto no início, atributos pessoais, promessas com fato).");
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       somar(respChecagem.usage);
-      const checagem = [...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos), ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem))];
+      const checagem = [
+        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estrutura)),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem)),
+      ];
       const custoDeste = gasto() - antes;
       maiorUsd = Math.max(maiorUsd, custoDeste);
 
@@ -469,13 +539,17 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
   let batchId = par.batchId;
 
   try {
-    const { contexto } = await montarContexto(par.loteId);
+    const { contexto } = await montarContexto(par.loteId, par);
     const lista = await db.select().from(direcoes).where(inArray(direcoes.id, par.direcaoIds));
     const porId = new Map(lista.map((d) => [d.id, d]));
+    const estruturaDe = await estruturasDasDirecoes(lista);
 
     if (!batchId) {
       const batch = await anthropic.messages.batches.create({
-        requests: lista.map((d) => ({ custom_id: d.id, params: paramsRoteiro(contexto, d, par.instrucao ?? null) })),
+        requests: lista.map((d) => ({
+          custom_id: d.id,
+          params: paramsRoteiro(contexto, d, par.instrucao ?? null, estruturaDe(d)),
+        })),
       });
       batchId = batch.id;
       await db.update(execucoes).set({ parametros: { ...par, batchId } }).where(eq(execucoes.id, execucaoId));
@@ -521,7 +595,10 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const antesChecagem = custoUsd(ESCRITA.modelo, checagens.consumo);
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
-      const checagem = [...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos), ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem))];
+      const checagem = [
+        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estruturaDe(d))),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem)),
+      ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {
         const c = criarConsumo();
         c.somar(msg.usage);

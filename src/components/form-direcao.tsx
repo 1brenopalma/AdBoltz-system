@@ -8,6 +8,8 @@ import type { PedidoLote as Pedido } from "@/lib/direcao";
 export function FormDirecao({
   formatos,
   duracoes,
+  estruturas,
+  campanhas,
   desabilitado,
   motivoDesabilitado,
   estimar,
@@ -15,6 +17,8 @@ export function FormDirecao({
 }: {
   formatos: Record<string, string>;
   duracoes: readonly string[];
+  estruturas: { id: string; nome: string; descricao: string }[];
+  campanhas: { id: string; nome: string }[];
   desabilitado: boolean;
   motivoDesabilitado?: string;
   estimar: (p: Pedido) => Promise<number | null>;
@@ -24,12 +28,22 @@ export function FormDirecao({
   const [quantidade, setQuantidade] = useState(8);
   const [fmts, setFmts] = useState<Pedido["formatos"]>(Object.keys(formatos) as Pedido["formatos"]);
   const [durs, setDurs] = useState<string[]>([...duracoes]);
+  const [ests, setEsts] = useState<string[]>(estruturas.map((e) => e.id));
   const [observacao, setObservacao] = useState("");
+  const [campanhaId, setCampanhaId] = useState("");
   const [maximo, setMaximo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
   const usd = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
-  const pedido = (): Pedido => ({ quantidade, formatos: fmts, duracoes: durs, observacao });
+  const pedido = (): Pedido => ({
+    quantidade,
+    formatos: fmts,
+    duracoes: durs,
+    estruturas: ests,
+    campanhaId: campanhaId || null,
+    observacao,
+  });
+  const temVideo = fmts.some((f) => f.startsWith("video"));
   const alternar = <T extends string>(lista: T[], v: T) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 
   if (desabilitado) {
@@ -74,6 +88,27 @@ export function FormDirecao({
             ))}
           </select>
         </label>
+        {campanhas.length > 0 && (
+          <label className="flex items-center gap-2">
+            <span className="font-medium text-amber-900">Campanha</span>
+            <select
+              value={campanhaId}
+              onChange={(e) => {
+                setCampanhaId(e.target.value);
+                const id = e.target.value || null;
+                iniciar(async () => setMaximo(await estimar({ ...pedido(), campanhaId: id })));
+              }}
+              className="rounded-md border border-amber-300 bg-white px-2 py-1"
+            >
+              <option value="">Sem campanha (base)</option>
+              {campanhas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="mb-1 font-medium text-amber-900">Formatos</legend>
@@ -93,6 +128,28 @@ export function FormDirecao({
           </label>
         ))}
       </fieldset>
+      {temVideo && (
+        <fieldset className="space-y-1">
+          <legend className="mb-1 font-medium text-amber-900">
+            Estruturas dos vídeos{" "}
+            <span className="font-normal text-amber-800">(o Claude distribui entre as marcadas; você troca na revisão)</span>
+          </legend>
+          {estruturas.map((e) => (
+            <label key={e.id} className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={ests.includes(e.id)}
+                onChange={() => setEsts((l) => (l.includes(e.id) && l.length === 1 ? l : alternar(l, e.id)))}
+              />
+              <span>
+                <span className="font-medium">{e.nome}</span>
+                {e.descricao && <span className="text-amber-800">. {e.descricao}</span>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label className="block space-y-1">
         <span className="font-medium text-amber-900">Observação para este lote (opcional)</span>
         <textarea

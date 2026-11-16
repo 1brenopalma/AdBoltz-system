@@ -26,9 +26,12 @@ O usuário é o Breno, dono da AdBoltz. Fale com ele em português do Brasil.
 - Tarefas longas rodam com `after()` depois da resposta; a página acompanha pelo banco (tabela `execucoes`).
 - Toda chamada paga vira uma linha em `execucoes` com tokens, buscas e custo estimado (`src/lib/precos.ts`, preços oficiais conferidos em 2026-11-09).
 - Acompanhamento em tempo real: a execução usa streaming da API e grava cada passo em `eventos_execucao`; o componente `src/components/painel-execucao.tsx` consulta `/api/execucoes/[id]?depois=<id>` a cada 1,5 s. Toda execução nova deve registrar eventos legíveis do mesmo jeito.
-- Telas do cliente: `src/app/clientes/[id]/layout.tsx` tem o menu lateral (`src/components/menu-cliente.tsx`) com o estado de cada etapa e a faixa ao vivo (`src/components/aviso-execucao.tsx`) enquanto algo roda. Uma tela por etapa: `/clientes/[id]` (dados), `/pesquisa`, `/analise`, `/criativos`, `/roteiros`, `/execucoes`. Leituras comuns em `src/lib/cliente-dados.ts`; cartões em `src/components/bloco.tsx`. As actions revalidam com `revalidatePath("/clientes/[id]", "layout")` para atualizar o menu e todas as telas. Tudo recolhível começa fechado.
+- Navegação: menu lateral global (`src/components/menu-lateral.tsx`, no `src/app/layout.tsx`), recolhível só com ícones, com seletor de cliente no topo e os itens Estudo, Copy e Execuções daquele cliente, depois Clientes e Método. O estado recolhido e o último cliente ficam no localStorage (só conveniência).
+- Telas do cliente: `/clientes/[id]/estudo` (dados, materiais, coletas, evidências e análise: a base fixa do cliente), `/clientes/[id]/copy` (regras do cliente, campanhas, direção dos criativos e roteiros) e `/clientes/[id]/execucoes`. `/clientes/[id]` abre o Estudo. O layout do cliente (`src/app/clientes/[id]/layout.tsx`) mostra nome, foto e a faixa ao vivo (`src/components/aviso-execucao.tsx`). Seções recolhíveis em `Secao` (`src/components/bloco.tsx`), todas começam fechadas. Leituras comuns em `src/lib/cliente-dados.ts`. As actions revalidam com `revalidatePath("/clientes/[id]", "layout")`; mudanças em nome ou foto também revalidam `"/", "layout"` (menu lateral).
 - Foto do cliente: upload na tela de dados, arquivo em `data/fotos` (coluna `clientes.foto`), servido e trocado pela rota `/api/clientes/[id]/foto` (PNG, JPG, WEBP, GIF até 3 MB; SVG recusado). Sem foto, `src/components/avatar-cliente.tsx` mostra as iniciais.
 - Coleta de sites e notícias: 5 etapas por categoria, até 5 buscas e 4 páginas por etapa, nunca mais de US$ 1,00 por coleta (trava antes de cada chamada). Configuração em `COLETA_WEB` e `CATEGORIAS` (`src/lib/coleta-web.ts`).
+- Materiais do cliente: tabela `materiais`, arquivos em `data/materiais`. Upload, abrir e excluir pela rota `/api/clientes/[id]/materiais` (texto lido no computador com `unpdf` e `mammoth`). A extração paga de evidências (fonte `material`) fica em `src/lib/material.ts`, com a action `iniciarExtracaoMaterial`. Material com `campanha_id` é da campanha e não passa por extração.
+- Campanhas: tabela `campanhas` (`src/lib/campanha.ts`), editadas na tela Copy. `lotes.campanha_id` liga o lote à campanha. `blocoCampanha` monta o texto (oferta, regras e materiais) que entra na direção (`textoDoPedido`) e na escrita (`montarContexto`, junto das evidências usadas na checagem).
 - Botão "Parar": `src/lib/execucoes-ativas.ts` guarda um AbortController por execução rodando; a action `pararExecucao` corta a chamada.
 
 ## Pesquisa
@@ -40,6 +43,7 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 |---|---|---|
 | Sites, concorrentes, notícias | Claude com busca e leitura (`src/lib/coleta-web.ts`) | rodando (2 coletas no UOL Host) |
 | Anúncios da Meta | Apify, ator memo23 (`src/lib/apify.ts`, `src/lib/coleta-meta.ts`) | construído, não rodado; transcrição a fazer |
+| Materiais do cliente (call de onboarding, briefing) | Upload na tela; o Claude extrai trechos literais (`src/lib/material.ts`) | construído, não rodado |
 | Comentários | YouTube API oficial; Instagram e TikTok via Apify | a fazer |
 | Reclame Aqui e reviews | Apify | a fazer |
 | Análise (dores, concorrentes, saturação, frases) | Claude sobre as evidências, saída estruturada (`src/lib/analise.ts`, tabela `analises`) | construída, não rodada |
@@ -49,6 +53,8 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - Método de escrita versionado na tabela `metodos` (global e por cliente), editado nas telas `/metodo` e na página do cliente (`src/lib/metodo.ts`).
 - Direção do lote: `src/lib/direcao.ts` (uma chamada, saída estruturada) grava em `lotes` e `direcoes`; ações em `src/app/acoes-criativos.ts`.
 - Escrita dos roteiros: `src/lib/roteiro.ts` (saída estruturada, texto montado pelo código, checagem por código e por Claude, modos fila e imediato). Tabela `roteiros` com versões. Filas pendentes são retomadas ao abrir o banco (`src/db/index.ts`).
+- Estruturas de vídeo: tabela `estruturas` (`src/lib/estrutura.ts`), editadas em `/metodo` (`src/components/editor-estruturas.tsx`). Cada direção de vídeo aponta para uma (`direcoes.estrutura_id`; nula = a primeira, clássica). O pedido do lote diz quais valem; o roteiro segue as partes dela e a checagem confere.
+- A escrita usa sempre o método atual; a execução guarda `metodoGlobalId` e `metodoClienteId` em `parametros`.
 - A fazer: transformar motivos de reprovação em regras sugeridas para o método.
 
 ## Segurança

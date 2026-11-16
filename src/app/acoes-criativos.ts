@@ -4,12 +4,16 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, direcoes, execucoes, lotes, roteiros } from "@/db/schema";
+import { analises, campanhas, direcoes, estruturas, execucoes, lotes, materiais, roteiros } from "@/db/schema";
+import { blocoCampanha } from "@/lib/campanha";
+import { validarEstrutura, type Parte } from "@/lib/estrutura";
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
 import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import {
+  codigosDasEstruturas,
   custoMaximoDirecao,
   DURACOES,
+  estruturasDoPedido,
   executarDirecao,
   FORMATOS,
   montarEntradaDirecao,
@@ -42,7 +46,16 @@ function validarPedido(p: PedidoLote): PedidoLote {
   const duracoes = p.duracoes.filter((d) => (DURACOES as readonly string[]).includes(d));
   const temVideo = formatos.some((f) => f.startsWith("video"));
   if (temVideo && duracoes.length === 0) throw new Error("Escolha pelo menos uma duração para os vídeos.");
-  return { quantidade, formatos, duracoes, observacao: (p.observacao ?? "").trim().slice(0, 1000) };
+  const estruturasPedidas = (p.estruturas ?? []).filter((id) => typeof id === "string").slice(0, 20);
+  const campanhaId = typeof p.campanhaId === "string" && p.campanhaId ? p.campanhaId : null;
+  return {
+    quantidade,
+    formatos,
+    duracoes,
+    estruturas: estruturasPedidas,
+    campanhaId,
+    observacao: (p.observacao ?? "").trim().slice(0, 1000),
+  };
 }
 
 // Estimativa do custo máximo da direção, sem chamar a API.
@@ -58,6 +71,8 @@ export async function estimarDirecao(clienteId: string, pedido: PedidoLote): Pro
     analise: analise.conteudo as AnaliseGuardada,
     anuncios: maisAntigos.map((a) => a.trecho.slice(0, 300)).join("\n"),
     pedido,
+    estruturas: codigosDasEstruturas(await estruturasDoPedido(pedido)),
+    campanha: await blocoCampanha(pedido.campanhaId),
   });
   return custoMaximoDirecao(tokensDoTexto(texto));
 }
@@ -66,6 +81,13 @@ export async function iniciarDirecao(clienteId: string, pedidoBruto: PedidoLote)
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
   const pedido = validarPedido(pedidoBruto);
   const db = await getDb();
+  if (pedido.campanhaId) {
+    const [c] = await db
+      .select({ id: campanhas.id })
+      .from(campanhas)
+      .where(and(eq(campanhas.id, pedido.campanhaId), eq(campanhas.clienteId, clienteId)));
+    if (!c) throw new Error("Campanha não encontrada.");
+  }
   const emAndamento = await db
     .select({ id: execucoes.id })
     .from(execucoes)
@@ -102,6 +124,7 @@ export async function iniciarDirecao(clienteId: string, pedidoBruto: PedidoLote)
       analiseId: ultimaAnalise.id,
       metodoGlobalId: global.id,
       metodoClienteId: doCliente?.id ?? null,
+      campanhaId: pedido.campanhaId ?? null,
       pedido,
     })
     .returning({ id: lotes.id });
@@ -156,6 +179,7 @@ export async function editarDirecao(direcaoId: string, form: FormData) {
       promessa: campo("promessa"),
       consciencia: campo("consciencia") || undefined,
       duracao: campo("duracao") || null,
+      ...(campo("estruturaId") ? { estruturaId: campo("estruturaId") } : {}),
       editada: true,
       atualizadoEm: new Date(),
     })
@@ -164,7 +188,36 @@ export async function editarDirecao(direcaoId: string, form: FormData) {
   if (clienteId) revalidatePath("/clientes/[id]", "layout");
 }
 
+// ---------- Estruturas de vídeo ----------
+
+export async function salvarEstrutura(id: string | null, dados: { nome: string; descricao: string; partes: Parte[] }) {
+  const limpo = validarEstrutura(dados);
+  const db = await getDb();
+  if (id) await db.update(estruturas).set({ ...limpo, atualizadoEm: new Date() }).where(eq(estruturas.id, id));
+  else await db.insert(estruturas).values(limpo);
+  revalidatePath("/metodo");
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function definirEstruturaAtiva(id: string, ativa: boolean) {
+  const db = await getDb();
+  if (!ativa) {
+    const ativas = await db.select({ id: estruturas.id }).from(estruturas).where(eq(estruturas.ativa, true));
+    if (ativas.length <= 1) throw new Error("Deixe pelo menos uma estrutura ativa.");
+  }
+  await db.update(estruturas).set({ ativa, atualizadoEm: new Date() }).where(eq(estruturas.id, id));
+  revalidatePath("/metodo");
+  revalidatePath("/clientes/[id]", "layout");
+}
+
 // ---------- Roteiros ----------
+
+// A escrita usa sempre o método atual (global e do cliente); a execução registra quais versões usou.
+async function metodosAtuais(clienteId: string) {
+  const global = await metodoGlobal();
+  const doCliente = await metodoAtual(clienteId);
+  return { metodoGlobalId: global.id, metodoClienteId: doCliente?.id ?? null };
+}
 
 async function direcoesSemRoteiro(loteId: string): Promise<string[]> {
   const db = await getDb();
@@ -184,7 +237,9 @@ async function direcoesSemRoteiro(loteId: string): Promise<string[]> {
 export async function estimarEscritaAcao(loteId: string) {
   const pendentes = await direcoesSemRoteiro(loteId);
   if (pendentes.length === 0) return { quantidade: 0, imediatoMax: 0, loteMax: 0 };
-  const e = await estimarEscrita(loteId, pendentes.length);
+  const db = await getDb();
+  const [lote] = await db.select({ clienteId: lotes.clienteId }).from(lotes).where(eq(lotes.id, loteId));
+  const e = await estimarEscrita(loteId, pendentes.length, lote ? await metodosAtuais(lote.clienteId) : {});
   return { quantidade: pendentes.length, ...e };
 }
 
@@ -205,7 +260,8 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
   await semExecucaoRodando(lote.clienteId);
   const pendentes = await direcoesSemRoteiro(loteId);
   if (pendentes.length === 0) throw new Error("Aprove pelo menos uma direção que ainda não tenha roteiro.");
-  const estimativa = await estimarEscrita(loteId, pendentes.length);
+  const usados = await metodosAtuais(lote.clienteId);
+  const estimativa = await estimarEscrita(loteId, pendentes.length, usados);
   if (modo === "lote" && estimativa.loteMax > ESCRITA.tetoUsd) {
     throw new Error("O lote passaria do teto de US$ 1. Aprove menos direções de uma vez.");
   }
@@ -220,6 +276,7 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
         loteId,
         direcaoIds: pendentes,
         modo,
+        ...usados,
         tetoUsd: modo === "lote" ? estimativa.loteMax : Math.min(ESCRITA.tetoUsd, estimativa.imediatoMax),
       },
     })
@@ -235,7 +292,8 @@ export async function reescreverRoteiro(direcaoId: string, instrucao: string) {
   if (!d) throw new Error("Direção não encontrada.");
   const [lote] = await db.select().from(lotes).where(eq(lotes.id, d.loteId));
   await semExecucaoRodando(lote.clienteId);
-  const estimativa = await estimarEscrita(d.loteId, 1);
+  const usados = await metodosAtuais(lote.clienteId);
+  const estimativa = await estimarEscrita(d.loteId, 1, usados);
   const [execucao] = await db
     .insert(execucoes)
     .values({
@@ -247,6 +305,7 @@ export async function reescreverRoteiro(direcaoId: string, instrucao: string) {
         loteId: d.loteId,
         direcaoIds: [direcaoId],
         modo: "imediato",
+        ...usados,
         instrucao: instrucao.trim().slice(0, 1500) || null,
         tetoUsd: estimativa.imediatoMax,
       },
@@ -270,4 +329,49 @@ export async function avaliarRoteiro(roteiroId: string, status: "aprovado" | "re
     .innerJoin(lotes, eq(direcoes.loteId, lotes.id))
     .where(eq(roteiros.id, roteiroId));
   if (linha) revalidatePath("/clientes/[id]", "layout");
+}
+
+// ---------- Campanhas ----------
+
+function dataOuNulo(valor: FormDataEntryValue | null): string | null {
+  const v = String(valor ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+export async function salvarCampanha(clienteId: string, campanhaId: string | null, form: FormData) {
+  const nome = String(form.get("nome") ?? "").trim().slice(0, 120);
+  if (!nome) throw new Error("Dê um nome à campanha.");
+  const inicio = dataOuNulo(form.get("inicio"));
+  const fim = dataOuNulo(form.get("fim"));
+  if (inicio && fim && fim < inicio) throw new Error("O fim vem antes do início.");
+  const dados = {
+    nome,
+    inicio,
+    fim,
+    oferta: String(form.get("oferta") ?? "").trim().slice(0, 5000),
+    regras: String(form.get("regras") ?? "").trim().slice(0, 5000),
+  };
+  const db = await getDb();
+  if (campanhaId) {
+    await db
+      .update(campanhas)
+      .set({ ...dados, atualizadoEm: new Date() })
+      .where(and(eq(campanhas.id, campanhaId), eq(campanhas.clienteId, clienteId)));
+  } else {
+    await db.insert(campanhas).values({ clienteId, ...dados });
+  }
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+// Exclui a campanha e os materiais dela. Lotes feitos com ela ficam, sem a ligação.
+export async function excluirCampanha(campanhaId: string) {
+  const db = await getDb();
+  const lista = await db.select({ arquivo: materiais.arquivo }).from(materiais).where(eq(materiais.campanhaId, campanhaId));
+  await db.delete(campanhas).where(eq(campanhas.id, campanhaId));
+  const { unlink } = await import("node:fs/promises");
+  const path = await import("node:path");
+  for (const m of lista) {
+    if (m.arquivo) await unlink(path.join(process.cwd(), "data", "materiais", m.arquivo)).catch(() => undefined);
+  }
+  revalidatePath("/clientes/[id]", "layout");
 }

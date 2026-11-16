@@ -123,3 +123,46 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 **Decisão:** a página única do cliente virou um menu lateral com uma tela por etapa (Cliente, Pesquisa, Análise, Criativos, Roteiros, Execuções). Cada item do menu mostra o estado da etapa (evidências, data da análise, direções aprovadas, roteiros a revisar, custo total) e uma bolinha quando algo roda ali. Em cada tela, o botão da etapa e o resultado ficam juntos. Enquanto algo roda, uma faixa ao vivo aparece no topo de qualquer tela, com Parar e link para o passo a passo. Tudo que é recolhível começa fechado.
 **Descartado:** abas no topo (opção A) e página única com etapas recolhíveis (opção B, continuava longa).
 **Motivo:** a página única misturava botões em cima e resultados embaixo, longe da etapa que os gerou. O Breno escolheu o menu lateral.
+
+## D14. Método v2 e biblioteca de estruturas de vídeo (2026-11-10)
+
+**Contexto:** o Breno trouxe o "Manual do Anúncio de Alta Conversão" (Underblock e Hubla) para melhorar a qualidade dos roteiros.
+**Decisão:**
+- Método global v2 com os princípios do manual escritos com as nossas palavras (o material proíbe reprodução): abertura de conversa de rede social com o produto ou a categoria colado no começo (junta o manual com a regra do Breno), promessa tangível e crível logo depois do gancho, CTA antecipado, anúncio curto (só gera interesse e leva ao próximo passo; objeções ficam para a página), CTA que diz o que tem depois do clique, gancho visual na direção de cena, sem apresentação no começo.
+- Biblioteca de estruturas de vídeo (tabela `estruturas`, editada na tela Método): cada estrutura lista as partes depois dos 3 ganchos, com rótulo e instrução. Iniciais: "Clássica: desenvolvimento e CTA" (padrão, a dos primeiros roteiros) e "Promessa e CTA antecipado" (5 partes do manual).
+- Escolha no lote e por criativo: o Breno marca as estruturas que valem ao pedir o lote, o Claude distribui entre os vídeos e o Breno troca a de cada direção na revisão.
+- Checagem por código ganhou "Estrutura completa" (partes na ordem e sem parte vazia) e "Sem apresentação no começo".
+- A escrita (e a reescrita) passa a usar o método atual, não o gravado no lote; a execução registra as versões usadas.
+**Descartado:** estrutura fixa de 5 partes para todos (o Breno quer escolher); ganchos do manual sem o produto no começo (fere a regra do primeiro segundo); afirmações sem evidência como as do exemplo do manual (número e prova seguem só das evidências).
+**Fica para depois:** métricas do manual (CTR, CPC, CPL), quando a plataforma receber resultados das campanhas.
+
+## D15. Estudo e Copy, com menu lateral global (2026-11-10)
+
+**Decisão:** o cliente passa a ter duas telas: **Estudo** (dados do cliente, coletas, evidências e análise; a base fixa, rodada uma vez e atualizada quando precisar) e **Copy** (regras do cliente, direção dos criativos e roteiros). Execuções segue em tela própria. O cabeçalho horizontal virou um menu lateral global com ícones, recolhível, com seletor de cliente no topo (opção A): troca de cliente sem voltar à lista e mantém a tela em que está.
+**Descartado:** menu global só com Clientes e Método e abas dentro do cliente (opção B: para trocar de cliente era preciso voltar à lista). Substitui o menu lateral por etapa da D13.
+**Motivo:** separar o que é base do cliente (muda pouco) do que é produção contínua (muda todo dia).
+
+## D16. Materiais do cliente (2026-11-10)
+
+**Contexto:** o Estudo só conhecia o que achava na internet. A call de onboarding e os materiais do cliente trazem o que não está publicado: quem compra de verdade, objeções que o comercial ouve, o que já foi testado, o que a marca não aceita.
+**Decisão:**
+- Seção "Materiais do cliente" no Estudo (tabela `materiais`). Aceita PDF, DOCX, TXT ou MD até 10 MB, ou texto colado. O texto é lido no computador (bibliotecas `unpdf` e `mammoth`), sem custo. O arquivo original fica em `data/materiais`.
+- O botão "Extrair evidências" é uma execução paga. O Claude tira até 60 trechos literais, cada um com um tema (oferta, quem compra, objeção que o comercial ouve, fala do cliente final, o que já testaram, o que não pode dizer, tom...). O código confere cada trecho no texto do material e só então marca como verificado. As evidências entram com a fonte `material`. Extrair de novo substitui as evidências anteriores daquele material.
+- A análise trata a fonte `material` como fato do cliente e como visão de dentro sobre o público. Para chegar aos roteiros, é preciso refazer a análise.
+- Gravação de áudio ou vídeo: o Breno sobe a transcrição que o Meet, o Zoom ou o tl;dv geram.
+**Descartado:**
+- Mandar o texto bruto direto para a análise, que pesaria em toda análise e perderia o trecho conferido.
+- Transcrever áudio aqui, que exige outro serviço pago. Pode entrar depois, se fizer falta.
+**Custo:** cerca de US$ 0,05 a 0,30 por material, conforme o tamanho.
+
+## D17. Campanhas pontuais (2026-11-10)
+
+**Contexto:** clientes como o UOL Host rodam ofertas próprias em datas do ano, como a Black Friday, diferentes da oferta de sempre.
+**Decisão:**
+- Caminho A: seção "Campanhas" na tela Copy (tabela `campanhas`), com nome, início, fim, oferta, regras e materiais próprios. A situação da campanha (no ar, agendada, encerrada) é calculada pelas datas.
+- No pedido do lote, o Breno escolhe a campanha. O lote guarda a escolha em `lotes.campanha_id`.
+- A direção e a escrita recebem um bloco "CAMPANHA" com a oferta, as regras e o texto dos materiais da campanha, até 40 mil caracteres. Os fatos da campanha valem acima dos da base quando conflitarem. A base continua valendo para público, dores e objeções.
+- O bloco também entra nas evidências da checagem, para números e promessas da oferta não serem reprovados.
+- Os materiais de campanha não passam por extração: briefing costuma ser curto e entra inteiro, sem custo extra.
+- Excluir a campanha apaga os materiais dela. Os lotes feitos com ela continuam, sem a ligação.
+**Descartado:** campo de texto livre no pedido do lote (caminho B). Não guardava nada, a checagem não conhecia a oferta e era preciso repetir a cada lote.

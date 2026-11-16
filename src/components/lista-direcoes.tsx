@@ -22,6 +22,7 @@ export type DirecaoTela = {
   porque: string;
   status: string;
   editada: boolean;
+  estruturaId: string | null;
 };
 
 const COR_STATUS: Record<string, string> = {
@@ -42,12 +43,17 @@ export function ListaDirecoes({
   itens,
   formatos,
   niveis,
+  estruturas,
 }: {
   loteId: string;
   itens: DirecaoTela[];
   formatos: Record<string, string>;
   niveis: readonly string[];
+  // A primeira é a padrão (vale para vídeo sem estrutura escolhida).
+  estruturas: { id: string; nome: string; ativa: boolean }[];
 }) {
+  const nomeEstrutura = (id: string | null) =>
+    (estruturas.find((e) => e.id === id) ?? estruturas[0])?.nome ?? "";
   const [editando, setEditando] = useState<string | null>(null);
   const [todas, setTodas] = useState(false);
   const escondidas = Math.max(0, itens.length - VISIVEIS);
@@ -202,6 +208,12 @@ export function ListaDirecoes({
               <dd>{d.tipoGancho}</dd>
               <dt className="text-zinc-500">Promessa</dt>
               <dd>{d.promessa}</dd>
+              {d.formato.startsWith("video") && (
+                <>
+                  <dt className="text-zinc-500">Estrutura</dt>
+                  <dd>{nomeEstrutura(d.estruturaId)}</dd>
+                </>
+              )}
               <dt className="text-zinc-500">Por quê</dt>
               <dd className="text-zinc-600">
                 {d.porque}{" "}
@@ -248,6 +260,24 @@ export function ListaDirecoes({
               valor={d.tipoGancho}
             />
             <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} />
+            {d.formato.startsWith("video") && (
+              <label className="block space-y-1">
+                <span className="text-zinc-600">Estrutura do vídeo</span>
+                <select
+                  name="estruturaId"
+                  defaultValue={d.estruturaId ?? estruturas[0]?.id}
+                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5"
+                >
+                  {estruturas
+                    .filter((e) => e.ativa || e.id === d.estruturaId)
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.nome}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             {d.duracao !== null && (
               <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />
             )}

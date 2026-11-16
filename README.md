@@ -30,8 +30,11 @@ Para os anúncios da Meta, coloque também a chave da Apify no `.env.local`, em 
 - Botão "Parar" durante a coleta.
 - Acompanhamento em tempo real: o que o Claude está fazendo agora, cada busca, página aberta e trecho salvo, contadores e custo contra o teto.
 - Registro de cada execução: tokens, buscas, páginas lidas e custo estimado, na tela "Execuções" de cada cliente.
-- Cada cliente tem um menu lateral com uma tela por etapa: Cliente, Pesquisa, Análise, Criativos, Roteiros e Execuções.
+- Menu lateral com ícones (recolhível) e seletor de cliente. Cada cliente tem duas telas: Estudo (dados, pesquisa e análise, a base fixa) e Copy (regras, criativos e roteiros), mais Execuções.
 - Foto do cliente (upload na tela de dados), guardada em `data/fotos`.
+- Método de escrita e biblioteca de estruturas de vídeo, editáveis na tela Método.
+- Materiais do cliente (Estudo): suba a transcrição da call de onboarding, briefings e apresentações (PDF, DOCX, TXT, MD ou texto colado). Guardar é grátis; "Extrair evidências" é pago e mostra a estimativa antes. Os arquivos ficam em `data/materiais`.
+- Campanhas (Copy): Black Friday e outras datas com oferta, regras e materiais próprios. No pedido do lote, escolha a campanha.
 
 ## Onde ficam as coisas
 

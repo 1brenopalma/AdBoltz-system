@@ -1,0 +1,243 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e9f65443-c488-4f6d-96b9-9ef2b0385e6b",
+  "prevIds": [
+    "6436dbb6-43a9-44ff-b10e-8e70a74fdea1"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "estruturas"
+      ],
+      "writes": [
+        "s|tbl|public.estruturas",
+        "n|tbl|public.estruturas",
+        "e|tbl|public.estruturas",
+        "n|rel|public.estruturas",
+        "n|type|public.estruturas",
+        "n|rel|public.estruturas_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "estrutura_id"
+      ],
+      "writes": [
+        "s|col|public.direcoes.estrutura_id",
+        "n|col|public.direcoes.estrutura_id",
+        "e|col|public.direcoes.estrutura_id"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|fk|public.direcoes.direcoes_estrutura_id_estruturas_id_fkey",
+        "n|fk|public.direcoes.direcoes_estrutura_id_estruturas_id_fkey",
+        "e|fk|public.direcoes.direcoes_estrutura_id_estruturas_id_fkey",
+        "n|con|public.direcoes.direcoes_estrutura_id_estruturas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public",
+        "n|tbl|public.estruturas",
+        "n|sch|public",
+        "n|col|public.direcoes.estrutura_id",
+        "n|col|public.estruturas.id",
+        "e|uniqueness|public.estruturas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "estruturas",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "estrutura_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "nome",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "descricao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "partes",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "ativa",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "direcoes_estrutura_id_estruturas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "estrutura_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "estruturas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "estruturas_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

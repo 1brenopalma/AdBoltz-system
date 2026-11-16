@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, clientes, evidencias, execucoes } from "@/db/schema";
+import { analises, clientes, evidencias, execucoes, materiais } from "@/db/schema";
+import { custoMaximoExtracao, executarExtracaoMaterial, MATERIAL } from "@/lib/material";
 import { COLETA_WEB, executarColetaWeb } from "@/lib/coleta-web";
 import { pararExecucaoAtiva } from "@/lib/execucoes-ativas";
 import { COLETA_META, executarColetaMeta } from "@/lib/coleta-meta";
@@ -40,7 +41,8 @@ export async function criarCliente(form: FormData) {
       publico: texto(form, "publico"),
     })
     .returning({ id: clientes.id });
-  redirect(`/clientes/${novo.id}`);
+  revalidatePath("/", "layout");
+  redirect(`/clientes/${novo.id}/estudo`);
 }
 
 export async function atualizarCliente(clienteId: string, form: FormData) {
@@ -57,7 +59,8 @@ export async function atualizarCliente(clienteId: string, form: FormData) {
       publico: texto(form, "publico"),
     })
     .where(eq(clientes.id, clienteId));
-  redirect(`/clientes/${clienteId}`);
+  revalidatePath("/", "layout");
+  redirect(`/clientes/${clienteId}/estudo`);
 }
 
 export async function iniciarColetaWeb(clienteId: string) {
@@ -151,6 +154,34 @@ export async function iniciarAnalise(clienteId: string) {
     .returning({ id: execucoes.id });
 
   after(() => executarAnalise(execucao.id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function iniciarExtracaoMaterial(materialId: string) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  }
+  const db = await getDb();
+  const [material] = await db.select().from(materiais).where(eq(materiais.id, materialId));
+  if (!material) throw new Error("Material não encontrado.");
+  const emAndamento = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, material.clienteId), eq(execucoes.status, "rodando")));
+  if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
+
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId: material.clienteId,
+      tipo: "extracao_material",
+      status: "rodando",
+      modelo: MATERIAL.modelo,
+      parametros: { materialId, tetoUsd: custoMaximoExtracao(material.texto.length) },
+    })
+    .returning({ id: execucoes.id });
+
+  after(() => executarExtracaoMaterial(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }
 

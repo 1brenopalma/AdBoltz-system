@@ -64,7 +64,7 @@ async function ListaClientes() {
     <ul className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
       {lista.map((c) => (
         <li key={c.id}>
-          <Link href={`/clientes/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50">
+          <Link href={`/clientes/${c.id}/estudo`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50">
             <AvatarCliente nome={c.nome} url={urlFoto(c.id, c.foto)} />
             <span className="min-w-0">
               <span className="block font-medium">{c.nome}</span>

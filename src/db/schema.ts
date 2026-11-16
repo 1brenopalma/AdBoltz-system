@@ -1,5 +1,6 @@
 import {
   boolean,
+  date,
   doublePrecision,
   integer,
   jsonb,
@@ -72,7 +73,7 @@ export const evidencias = pgTable("evidencias", {
     .notNull()
     .references(() => clientes.id, { onDelete: "cascade" }),
   execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
-  // site_cliente | concorrente | noticia | mercado | publico
+  // site_cliente | concorrente | noticia | mercado | publico | anuncio_meta | material
   fonte: text("fonte").notNull(),
   url: text("url").notNull(),
   titulo: text("titulo"),
@@ -84,6 +85,45 @@ export const evidencias = pgTable("evidencias", {
   // Dados extras da fonte (ex.: anúncio da Meta: id, dias no ar, vídeo, transcrição).
   metadados: jsonb("metadados"),
   coletadoEm: timestamp("coletado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Campanha pontual do cliente (Black Friday, aniversário, lançamento): oferta e regras que valem só no período.
+// Um lote de criativos pode ser de uma campanha; a base do Estudo continua valendo por baixo.
+export const campanhas = pgTable("campanhas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  nome: text("nome").notNull(),
+  inicio: date("inicio", { mode: "string" }),
+  fim: date("fim", { mode: "string" }),
+  // O que muda na oferta: preço, condição, prazo, bônus. Vale acima da base quando conflitar.
+  oferta: text("oferta").notNull().default(""),
+  // O que dizer e o que não dizer nesta campanha: mensagem central, CTA, urgência, proibições.
+  regras: text("regras").notNull().default(""),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Material enviado pelo Breno (transcrição da call de onboarding, briefing, apresentação...).
+// O texto é extraído no computador e guardado aqui; o Claude só lê quando o Breno manda extrair evidências.
+export const materiais = pgTable("materiais", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  // Preenchido = material de uma campanha (entra inteiro nos lotes dela, sem extração). Nulo = material do Estudo.
+  campanhaId: uuid("campanha_id").references(() => campanhas.id, { onDelete: "cascade" }),
+  nome: text("nome").notNull(), // nome do arquivo, ou "Texto colado"
+  descricao: text("descricao"), // o que é, nas palavras do Breno (ex.: "Call de onboarding, 05/11")
+  // Nome do arquivo original em data/materiais; nulo quando o texto foi colado.
+  arquivo: text("arquivo"),
+  tipo: text("tipo").notNull(), // pdf | docx | txt | md | texto
+  texto: text("texto").notNull(),
+  // Última extração de evidências feita com este material.
+  execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
+  extraidoEm: timestamp("extraido_em", { withTimezone: true }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // Resultado de cada análise da pesquisa (a mais recente é a que vale; as antigas ficam como histórico).
@@ -109,6 +149,18 @@ export const metodos = pgTable("metodos", {
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Estrutura de anúncio de vídeo: as partes que vêm depois dos 3 ganchos, em ordem, cada uma com a instrução
+// de como escrevê-la. Editável na tela "Método". Arquivar em vez de apagar: direções antigas apontam para ela.
+export const estruturas = pgTable("estruturas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nome: text("nome").notNull(),
+  descricao: text("descricao").notNull().default(""), // quando usar
+  partes: jsonb("partes").notNull(), // [{ rotulo: "PROMESSA", instrucao: "..." }]
+  ativa: boolean("ativa").notNull().default(true),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Um lote de criativos: primeiro as direções (aprovadas pelo Breno), depois os roteiros.
 export const lotes = pgTable("lotes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -117,6 +169,8 @@ export const lotes = pgTable("lotes", {
     .references(() => clientes.id, { onDelete: "cascade" }),
   execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
   analiseId: uuid("analise_id").references(() => analises.id, { onDelete: "set null" }),
+  // Campanha do lote (nula = criativos da base, sem campanha).
+  campanhaId: uuid("campanha_id").references(() => campanhas.id, { onDelete: "set null" }),
   // Versões do método usadas, para saber depois com que regras o lote foi feito.
   metodoGlobalId: uuid("metodo_global_id").references(() => metodos.id, { onDelete: "set null" }),
   metodoClienteId: uuid("metodo_cliente_id").references(() => metodos.id, { onDelete: "set null" }),
@@ -141,6 +195,8 @@ export const direcoes = pgTable("direcoes", {
   promessa: text("promessa").notNull(),
   evidencias: jsonb("evidencias").notNull(), // códigos E1, E2... da análise usada
   porque: text("porque").notNull(),
+  // Estrutura do vídeo (nula em estático e carrossel; nula em vídeo antigo = estrutura clássica).
+  estruturaId: uuid("estrutura_id").references(() => estruturas.id, { onDelete: "set null" }),
   // proposta | aprovada | descartada
   status: text("status").notNull().default("proposta"),
   editada: boolean("editada").notNull().default(false),
@@ -175,8 +231,11 @@ export const roteiros = pgTable("roteiros", {
 export type Cliente = typeof clientes.$inferSelect;
 export type Roteiro = typeof roteiros.$inferSelect;
 export type Metodo = typeof metodos.$inferSelect;
+export type Estrutura = typeof estruturas.$inferSelect;
 export type Lote = typeof lotes.$inferSelect;
 export type Direcao = typeof direcoes.$inferSelect;
 export type Execucao = typeof execucoes.$inferSelect;
 export type Evidencia = typeof evidencias.$inferSelect;
+export type Material = typeof materiais.$inferSelect;
+export type Campanha = typeof campanhas.$inferSelect;
 export type EventoExecucao = typeof eventosExecucao.$inferSelect;

@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/cliente
   if (cliente.foto) await unlink(path.join(PASTA, cliente.foto)).catch(() => undefined);
 
   revalidatePath("/clientes/[id]", "layout");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return Response.json({ ok: true });
 }
 
@@ -74,6 +74,6 @@ export async function DELETE(_request: NextRequest, ctx: RouteContext<"/api/clie
   await db.update(clientes).set({ foto: null }).where(eq(clientes.id, id));
   if (cliente.foto) await unlink(path.join(PASTA, cliente.foto)).catch(() => undefined);
   revalidatePath("/clientes/[id]", "layout");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return Response.json({ ok: true });
 }

@@ -34,3 +34,17 @@ export function Bloco({
 export function Carregando() {
   return <p className="text-sm text-zinc-500">Carregando...</p>;
 }
+
+// Seção recolhível de uma tela (começa fechada): título, estado à direita e conteúdo.
+export function Secao({ titulo, estado, children }: { titulo: string; estado?: ReactNode; children: ReactNode }) {
+  return (
+    <details className="group/secao rounded-lg border border-zinc-200 bg-white">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 hover:bg-zinc-50 [&::-webkit-details-marker]:hidden">
+        <span className="inline-block w-3 text-zinc-400 transition-transform group-open/secao:rotate-90">▸</span>
+        <h2 className="font-semibold">{titulo}</h2>
+        {estado && <span className="ml-auto text-sm text-zinc-500">{estado}</span>}
+      </summary>
+      <div className="space-y-3 border-t border-zinc-100 px-4 py-4">{children}</div>
+    </details>
+  );
+}
