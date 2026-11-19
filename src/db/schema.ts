@@ -2,12 +2,14 @@ import {
   boolean,
   date,
   doublePrecision,
+  index,
   integer,
   jsonb,
   pgTable,
   serial,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -23,6 +25,10 @@ export const clientes = pgTable("clientes", {
   publico: text("publico"),
   // Nome do arquivo da foto em data/fotos (muda a cada troca, o que também renova o cache do navegador).
   foto: text("foto"),
+  // Conta de anúncios do cliente na Meta, no formato act_123 (compartilhada com o Business Manager da AdBoltz).
+  metaContaId: text("meta_conta_id"),
+  // O que a Meta devolveu no último teste de conexão: { nome, moeda, fuso, status, conferidaEm }.
+  metaConta: jsonb("meta_conta"),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -228,7 +234,58 @@ export const roteiros = pgTable("roteiros", {
   avaliadoEm: timestamp("avaliado_em", { withTimezone: true }),
 });
 
+// Campanhas da conta de anúncios do cliente na Meta (não confundir com `campanhas`, que são ofertas pontuais da Copy).
+// O id é o da Meta. Atualizadas a cada teste de conexão e a cada sincronização.
+export const metaCampanhas = pgTable("meta_campanhas", {
+  id: text("id").primaryKey(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  contaId: text("conta_id").notNull(),
+  nome: text("nome").notNull(),
+  // Objetivo da campanha na Meta (ex.: OUTCOME_LEADS, OUTCOME_SALES, OUTCOME_ENGAGEMENT).
+  objetivo: text("objetivo"),
+  // Situação efetiva na Meta (ACTIVE, PAUSED, ARCHIVED...).
+  status: text("status"),
+  criadaNaMeta: timestamp("criada_na_meta", { withTimezone: true }),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Números de cada anúncio por dia, como a Meta devolve no Insights. Uma linha por anúncio e dia;
+// sincronizar de novo o mesmo dia substitui a linha (a Meta ainda ajusta os números por alguns dias).
+export const metaMetricas = pgTable(
+  "meta_metricas",
+  {
+    id: serial("id").primaryKey(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => clientes.id, { onDelete: "cascade" }),
+    contaId: text("conta_id").notNull(),
+    campanhaId: text("campanha_id").notNull(),
+    conjuntoId: text("conjunto_id").notNull(),
+    conjuntoNome: text("conjunto_nome"),
+    anuncioId: text("anuncio_id").notNull(),
+    // O nome do anúncio leva o código do roteiro (ex.: UOL-L3-R07), que liga o desempenho ao roteiro.
+    anuncioNome: text("anuncio_nome"),
+    data: date("data", { mode: "string" }).notNull(),
+    gasto: doublePrecision("gasto").notNull().default(0), // na moeda da conta
+    impressoes: integer("impressoes").notNull().default(0),
+    alcance: integer("alcance"),
+    cliques: integer("cliques").notNull().default(0), // todos os cliques
+    cliquesLink: integer("cliques_link").notNull().default(0),
+    // Lista de ações da Meta ([{ action_type, value }]): leads, compras, conversas iniciadas...
+    // Guardada inteira para o resultado de cada campanha ser escolhido na leitura, sem sincronizar de novo.
+    acoes: jsonb("acoes"),
+    // Valor das ações ([{ action_type, value }]), para receita e ROAS.
+    valores: jsonb("valores"),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("meta_metricas_anuncio_data").on(t.anuncioId, t.data), index("meta_metricas_cliente_data").on(t.clienteId, t.data)],
+);
+
 export type Cliente = typeof clientes.$inferSelect;
+export type MetaCampanha = typeof metaCampanhas.$inferSelect;
+export type MetaMetrica = typeof metaMetricas.$inferSelect;
 export type Roteiro = typeof roteiros.$inferSelect;
 export type Metodo = typeof metodos.$inferSelect;
 export type Estrutura = typeof estruturas.$inferSelect;

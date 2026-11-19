@@ -166,3 +166,45 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 - Os materiais de campanha não passam por extração: briefing costuma ser curto e entra inteiro, sem custo extra.
 - Excluir a campanha apaga os materiais dela. Os lotes feitos com ela continuam, sem a ligação.
 **Descartado:** campo de texto livre no pedido do lote (caminho B). Não guardava nada, a checagem não conhecia a oferta e era preciso repetir a cada lote.
+
+## D18. Acompanhamento de campanhas na Meta (2026-11-18)
+
+**Contexto:** quarto pilar da plataforma. O Breno quer ligar o sistema ao Gerenciador de Anúncios da Meta de cada cliente e acompanhar as campanhas numa dashboard. A AdBoltz ainda não tem Business Manager, e nenhum cliente compartilha conta de anúncios.
+**Decisão:**
+- Caminho A: Marketing API oficial com um usuário do sistema (permissão `ads_read`) no Business Manager da AdBoltz. Cada cliente adiciona o Business Manager da AdBoltz como parceiro na conta de anúncios dele. O token fica só no `.env.local`.
+- Os números por anúncio e por dia ficam no banco da plataforma: sincronização diária e um botão de atualizar. A dashboard é uma tela do cliente.
+- Cada roteiro ganha um código que vai no nome do anúncio. Assim o desempenho volta para o roteiro, a direção e a estrutura, e alimenta as regras do método.
+- Nível de acesso: começa no "Limited access", que a Meta libera sozinha ao adicionar o produto Marketing API. Ele aceita contas sem limite de quantidade, mas com limite forte de chamadas e marcado como "para desenvolvimento". Para operar com os clientes reais, pedir o "Full access" (App Review), que exige 500 chamadas nos últimos 15 dias com menos de 15% de erro, e verificação da empresa se a Meta pedir. O próprio uso no teste gera essas chamadas.
+**Descartado:**
+- Botão "Conectar com Facebook" (OAuth): exige App Review, verificação da empresa, site publicado com HTTPS e política de privacidade. Volta a ser opção quando a plataforma for publicada para a equipe.
+- Ferramentas de terceiros (Windsor.ai, Supermetrics com Looker Studio): de US$ 20 a 100 por mês, dados fora da plataforma e sem ligação com os roteiros.
+**Custo:** a Marketing API não cobra pelas chamadas.
+**A confirmar no primeiro teste:** se o token do usuário do sistema lê, no nível Limited, a conta que o cliente compartilhou como parceiro.
+
+## D19. Growper: um cliente por nicho e por público (2026-11-19)
+
+**Contexto:** a Growper é uma agência de geração de leads para o nicho jurídico. Hoje atende escritórios e assessorias de revisional e está começando a atender escritórios de direito empresarial. A AdBoltz vai fazer anúncios para dois públicos: o cliente final dos escritórios e os próprios escritórios, que a Growper quer conquistar como clientes.
+**Decisão:** caminho A. Quatro clientes na plataforma, cada um com Estudo, análise, regras de copy e conta de anúncios próprios:
+- Growper · Revisional: cliente final dos escritórios de revisional.
+- Growper · Empresarial: empresários, cliente final dos escritórios empresariais.
+- Growper · Captação Revisional: escritórios e assessorias de revisional, como clientes da Growper.
+- Growper · Captação Empresarial: escritórios de direito empresarial, como clientes da Growper.
+**Descartado:**
+- Um cliente só: a análise misturaria públicos, dores e concorrentes diferentes, e os roteiros sairiam genéricos.
+- "Frentes" dentro do cliente (caminho B): reforma grande (evidências, análises, materiais, métodos, lotes e Desempenho passariam a depender da frente) antes do primeiro roteiro. Volta a ser opção se surgir outro nicho ou se a repetição incomodar.
+- Empresarial como campanha do revisional: campanha é oferta temporária sobre a mesma base de público.
+**Custo da escolha:** as regras comuns (publicidade da advocacia pela OAB, dados da Growper) ficam repetidas nas regras de cada cliente. Se dois clientes usarem a mesma conta de anúncios, a tela Desempenho vai precisar de filtro por campanha.
+
+## D20. Identidade visual "Painel elétrico" (2026-11-19)
+
+**Contexto:** a interface era o kit padrão (cinzas, fonte Geist, linhas iguais em caixas iguais). O problema maior era de informação: o Estudo é uma sequência de etapas e a tela mostrava seis linhas idênticas e fechadas, sem dizer o que estava feito, o que faltava e o que custava dinheiro.
+**Decisão:**
+- Cores a partir da logo: Tinta `#141B2D` (texto, menu ativo), Papel `#F2F4F7` (fundo), Folha `#FFFFFF`, Faísca `#004FFD` (o azul da logo: etapa atual, ação principal, o que está rodando), Moeda (âmbar, só ações pagas) e Feito (verde). As escalas `zinc` e `sky` do Tailwind foram trocadas pelas da marca em `src/app/globals.css`, então as classes de sempre já saem nas cores novas.
+- Fontes: Bricolage Grotesque nos títulos (já era a fonte da marca) e IBM Plex Sans no texto, com números em coluna.
+- Elemento marcante, um só: o trilho de etapas (`Trilho` em `src/components/bloco.tsx`), com a situação de cada etapa (feita, rodando, pede atenção, a fazer). As seções de uma sequência levam número e situação, e toda seção com ação paga leva a marca de custo (`Pago`).
+- Menu lateral sempre só com ícones em tela de celular.
+- Fatias: (1) cores, fontes, menu, cabeçalho do cliente, trilho e Estudo; depois Copy, Desempenho (com a dashboard), Execuções e Método.
+**Descartado:**
+- taste-skill (github.com/Leonxlnx/taste-skill): feita para sites institucionais e landing pages ("uma seção por tela", fotos, animações de página, conferência como site estático). Pioraria uma ferramenta de trabalho densa.
+- Fundo creme com títulos serifados e fundo escuro com destaque verde-limão: são a cara de interface feita por IA e não têm relação com a marca.
+- Só polir cores e fontes: não resolvia o "não sei em que pé está".

@@ -11,7 +11,8 @@ import {
   iniciarExtracaoMaterial,
 } from "@/app/actions";
 import { AvatarCliente, urlFoto } from "@/components/avatar-cliente";
-import { CabecalhoTela, Carregando, Secao } from "@/components/bloco";
+import { AbrirAncora } from "@/components/abrir-ancora";
+import { CabecalhoTela, Carregando, Secao, Trilho, type Etapa, type Situacao } from "@/components/bloco";
 import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { FormFoto } from "@/components/form-foto";
@@ -19,7 +20,7 @@ import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { ListaEvidencias } from "@/components/lista-evidencias";
 import { VisaoAnalise } from "@/components/visao-analise";
 import { custoMaximoAnalise, tokensEstimados, type AnaliseGuardada } from "@/lib/analise";
-import { AGUARDE, carregarCliente, SEM_APIFY, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
+import { AGUARDE, carregarCliente, execucoesRodando, SEM_APIFY, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
 import { CATEGORIAS, COLETA_WEB } from "@/lib/coleta-web";
 import { COLETA_META } from "@/lib/coleta-meta";
 import { dataHora } from "@/lib/formato";
@@ -80,6 +81,65 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     lista.filter((e) => e.url === `/api/clientes/${id}/materiais/${materialId}`);
   const maximoAnalise = custoMaximoAnalise(tokensEstimados(lista));
 
+  // Situação de cada etapa, para o trilho e para o número de cada seção.
+  const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
+  const camposFaltando = [
+    ["site", cliente.site],
+    ["concorrentes", cliente.concorrentes],
+    ["público", cliente.publico],
+  ].filter(([, v]) => !v).map(([n]) => n);
+  const semExtrair = listaMateriais.filter((m) => !m.extraidoEm).length;
+  const conferidas = lista.filter((e) => e.verificado).length;
+  const analiseVelha = Boolean(analise && lista[0] && lista[0].coletadoEm > analise.criadoEm);
+  const etapa = (rodando: string | null, feito: boolean, atencao = false): Situacao =>
+    rodando && tiposRodando.has(rodando) ? "rodando" : atencao ? "atencao" : feito ? "feito" : "afazer";
+  const etapas: Etapa[] = [
+    {
+      nome: "Dados",
+      ancora: "dados",
+      // Sem o que vende: a fazer. Com o que vende mas faltando campos que ajudam a coleta: pede atenção.
+      situacao: etapa(null, Boolean(cliente.descricao), Boolean(cliente.descricao) && camposFaltando.length > 0),
+      detalhe: !cliente.descricao ? "falta o que vende" : camposFaltando.length ? `faltam: ${camposFaltando.join(", ")}` : "completos",
+    },
+    {
+      nome: "Materiais",
+      ancora: "materiais",
+      situacao: etapa("extracao_material", listaMateriais.length > 0, semExtrair > 0),
+      detalhe: listaMateriais.length === 0 ? "nenhum ainda" : semExtrair > 0 ? `${semExtrair} sem extrair` : `${listaMateriais.length} extraídos`,
+    },
+    {
+      nome: "Sites e notícias",
+      ancora: "sites",
+      situacao: etapa("coleta_web", web.length > 0),
+      detalhe: tiposRodando.has("coleta_web") ? "coletando agora" : web.length ? `${web.length} trechos` : "não coletado",
+    },
+    {
+      nome: "Anúncios da Meta",
+      ancora: "anuncios",
+      situacao: etapa("coleta_meta", meta.length > 0),
+      detalhe: tiposRodando.has("coleta_meta") ? "coletando agora" : meta.length ? `${meta.length} anúncios` : "não coletado",
+    },
+    {
+      nome: "Evidências",
+      ancora: "evidencias",
+      situacao: etapa(null, lista.length > 0),
+      detalhe: lista.length ? `${lista.length} (${conferidas} conferidas)` : "nenhuma ainda",
+    },
+    {
+      nome: "Análise",
+      ancora: "analise",
+      situacao: etapa("analise", Boolean(analise), analiseVelha),
+      detalhe: tiposRodando.has("analise")
+        ? "analisando agora"
+        : !analise
+          ? "não feita"
+          : analiseVelha
+            ? "há evidências novas"
+            : `feita em ${dataHora(analise.criadoEm).slice(0, 5)}`,
+    },
+  ];
+  const sit = Object.fromEntries(etapas.map((e) => [e.ancora, e.situacao])) as Record<string, Situacao>;
+
   // Anunciantes sugeridos: o próprio cliente, os concorrentes cadastrados e os da última análise.
   const nomesDaAnalise = analise ? (analise.conteudo as AnaliseGuardada).concorrentes.map((c) => c.nome) : [];
   const sugeridos: string[] = [];
@@ -95,8 +155,11 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         mercado ou o cliente mudar.
       </CabecalhoTela>
 
+      <AbrirAncora />
+      <Trilho etapas={etapas} />
+
       <div className="space-y-2">
-        <Secao titulo="Dados do cliente" estado={cliente.site ?? undefined}>
+        <Secao titulo="Dados do cliente" numero={1} ancora="dados" situacao={sit.dados} estado={etapas[0].detalhe}>
           <div className="flex items-center gap-4">
             <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} tamanho="g" />
             <FormFoto clienteId={cliente.id} temFoto={Boolean(cliente.foto)} />
@@ -123,7 +186,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           </details>
         </Secao>
 
-        <Secao titulo="Materiais do cliente" estado={`${listaMateriais.length} materiais`}>
+        <Secao
+          titulo="Materiais do cliente"
+          numero={2}
+          ancora="materiais"
+          situacao={sit.materiais}
+          pago="extração paga"
+          estado={`${listaMateriais.length} materiais`}
+        >
           <p className="text-sm text-zinc-600">
             Transcrição da call de onboarding, briefing, apresentação comercial: o que o cliente sabe e não está na internet.
             Depois de guardar, extraia as evidências: o Claude tira trechos literais e o código confere cada um no texto.
@@ -176,7 +246,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           <FormMaterial clienteId={id} />
         </Secao>
 
-        <Secao titulo="Sites e notícias" estado={`${web.length} trechos${ultima(web)}`}>
+        <Secao
+          titulo="Sites e notícias"
+          numero={3}
+          ancora="sites"
+          situacao={sit.sites}
+          pago="pago"
+          estado={`${web.length} trechos${ultima(web)}`}
+        >
           <p className="text-sm text-zinc-600">
             Em etapas (site do cliente, concorrentes, falas do público, notícias, mercado), o Claude busca e lê páginas.
             Trechos encontrados na página lida aparecem como verificados.
@@ -191,7 +268,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           />
         </Secao>
 
-        <Secao titulo="Anúncios da Meta" estado={`${meta.length} anúncios${ultima(meta)}`}>
+        <Secao
+          titulo="Anúncios da Meta"
+          numero={4}
+          ancora="anuncios"
+          situacao={sit.anuncios}
+          pago="pago"
+          estado={`${meta.length} anúncios${ultima(meta)}`}
+        >
           <p className="text-sm text-zinc-600">
             Anúncios ativos no Brasil de cada anunciante, pela Biblioteca de Anúncios (via Apify), com texto, tempo no ar,
             formato e botão.
@@ -207,7 +291,13 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           />
         </Secao>
 
-        <Secao titulo="Evidências coletadas" estado={`${lista.length} no total`}>
+        <Secao
+          titulo="Evidências coletadas"
+          numero={5}
+          ancora="evidencias"
+          situacao={sit.evidencias}
+          estado={`${lista.length} no total`}
+        >
           {lista.length === 0 ? (
             <p className="text-sm text-zinc-500">Nada coletado ainda.</p>
           ) : (
@@ -227,7 +317,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           )}
         </Secao>
 
-        <Secao titulo="Análise" estado={analise ? `feita em ${dataHora(analise.criadoEm)}` : "não feita"}>
+        <Secao
+          titulo="Análise"
+          numero={6}
+          ancora="analise"
+          situacao={sit.analise}
+          pago="pago"
+          estado={analise ? `feita em ${dataHora(analise.criadoEm)}` : "não feita"}
+        >
           <p className="text-sm text-zinc-600">
             O Claude lê todas as evidências e organiza dores, desejos, objeções, reclamações contra o cliente,
             concorrentes, o que o mercado já satura e frases do público. Cada item aponta para os trechos que o sustentam.

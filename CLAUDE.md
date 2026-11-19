@@ -26,8 +26,9 @@ O usuário é o Breno, dono da AdBoltz. Fale com ele em português do Brasil.
 - Tarefas longas rodam com `after()` depois da resposta; a página acompanha pelo banco (tabela `execucoes`).
 - Toda chamada paga vira uma linha em `execucoes` com tokens, buscas e custo estimado (`src/lib/precos.ts`, preços oficiais conferidos em 2026-11-09).
 - Acompanhamento em tempo real: a execução usa streaming da API e grava cada passo em `eventos_execucao`; o componente `src/components/painel-execucao.tsx` consulta `/api/execucoes/[id]?depois=<id>` a cada 1,5 s. Toda execução nova deve registrar eventos legíveis do mesmo jeito.
-- Navegação: menu lateral global (`src/components/menu-lateral.tsx`, no `src/app/layout.tsx`), recolhível só com ícones, com seletor de cliente no topo e os itens Estudo, Copy e Execuções daquele cliente, depois Clientes e Método. O estado recolhido e o último cliente ficam no localStorage (só conveniência).
-- Telas do cliente: `/clientes/[id]/estudo` (dados, materiais, coletas, evidências e análise: a base fixa do cliente), `/clientes/[id]/copy` (regras do cliente, campanhas, direção dos criativos e roteiros) e `/clientes/[id]/execucoes`. `/clientes/[id]` abre o Estudo. O layout do cliente (`src/app/clientes/[id]/layout.tsx`) mostra nome, foto e a faixa ao vivo (`src/components/aviso-execucao.tsx`). Seções recolhíveis em `Secao` (`src/components/bloco.tsx`), todas começam fechadas. Leituras comuns em `src/lib/cliente-dados.ts`. As actions revalidam com `revalidatePath("/clientes/[id]", "layout")`; mudanças em nome ou foto também revalidam `"/", "layout"` (menu lateral).
+- Navegação: menu lateral global (`src/components/menu-lateral.tsx`, no `src/app/layout.tsx`), recolhível só com ícones, com seletor de cliente no topo e os itens Estudo, Copy, Desempenho e Execuções daquele cliente, depois Clientes e Método. O estado recolhido e o último cliente ficam no localStorage (só conveniência).
+- Telas do cliente: `/clientes/[id]/estudo` (dados, materiais, coletas, evidências e análise: a base fixa do cliente), `/clientes/[id]/copy` (regras do cliente, campanhas, direção dos criativos e roteiros), `/clientes/[id]/desempenho` (campanhas do cliente na Meta) e `/clientes/[id]/execucoes`. `/clientes/[id]` abre o Estudo. O layout do cliente (`src/app/clientes/[id]/layout.tsx`) mostra nome, foto e a faixa ao vivo (`src/components/aviso-execucao.tsx`). Seções recolhíveis em `Secao` (`src/components/bloco.tsx`), todas começam fechadas. Leituras comuns em `src/lib/cliente-dados.ts`. As actions revalidam com `revalidatePath("/clientes/[id]", "layout")`; mudanças em nome ou foto também revalidam `"/", "layout"` (menu lateral).
+- Visual (D20, "Painel elétrico"): cores da marca em `src/app/globals.css` (as escalas `zinc` e `sky` do Tailwind foram trocadas pelas da marca; use essas classes, não hex soltos), Bricolage Grotesque nos títulos e IBM Plex Sans no texto. Telas que são sequência usam `Trilho` e `Secao` com `numero`, `situacao` e `ancora` (`src/components/bloco.tsx`); toda seção com ação paga leva `pago`. O azul (Faísca) é só para etapa atual, ação principal e o que está rodando; o âmbar é só para custo e alerta.
 - Foto do cliente: upload na tela de dados, arquivo em `data/fotos` (coluna `clientes.foto`), servido e trocado pela rota `/api/clientes/[id]/foto` (PNG, JPG, WEBP, GIF até 3 MB; SVG recusado). Sem foto, `src/components/avatar-cliente.tsx` mostra as iniciais.
 - Coleta de sites e notícias: 5 etapas por categoria, até 5 buscas e 4 páginas por etapa, nunca mais de US$ 1,00 por coleta (trava antes de cada chamada). Configuração em `COLETA_WEB` e `CATEGORIAS` (`src/lib/coleta-web.ts`).
 - Materiais do cliente: tabela `materiais`, arquivos em `data/materiais`. Upload, abrir e excluir pela rota `/api/clientes/[id]/materiais` (texto lido no computador com `unpdf` e `mammoth`). A extração paga de evidências (fonte `material`) fica em `src/lib/material.ts`, com a action `iniciarExtracaoMaterial`. Material com `campanha_id` é da campanha e não passa por extração.
@@ -57,8 +58,16 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - A escrita usa sempre o método atual; a execução guarda `metodoGlobalId` e `metodoClienteId` em `parametros`.
 - A fazer: transformar motivos de reprovação em regras sugeridas para o método.
 
+## Desempenho (acompanhamento das campanhas na Meta)
+
+- Marketing API oficial, só leitura (`ads_read`), versão em `META_API` (`src/lib/meta-ads.ts`). Token de usuário do sistema do Business Manager da AdBoltz em `META_ACCESS_TOKEN` (`.env.local`), no cabeçalho Authorization; `META_APP_SECRET` opcional gera o `appsecret_proof`. Sem custo, então não vira linha em `execucoes`.
+- O cliente compartilha a conta de anúncios com o Business Manager da AdBoltz como parceiro. A conta fica em `clientes.meta_conta_id` (`act_...`); o último teste de conexão guarda nome, moeda e fuso em `clientes.meta_conta`.
+- Tabelas: `meta_campanhas` (campanhas da conta, id da Meta; não confundir com `campanhas`, as ofertas pontuais da Copy) e `meta_metricas` (uma linha por anúncio e dia, com `acoes` e `valores` inteiros da Meta para escolher o resultado de cada campanha na leitura).
+- Ações em `src/app/acoes-desempenho.ts`. Estado: conexão e lista de campanhas construídas, não testadas com conta real; sincronização diária dos números e dashboard a fazer.
+- Cada roteiro vai ganhar um código no nome do anúncio, para ligar o desempenho ao roteiro, à direção e à estrutura (D18).
+
 ## Segurança
 
-- A chave da API fica só em `.env.local` (ignorado pelo git). Nunca ler, imprimir ou registrar a chave.
+- As chaves (Claude, Apify, token da Meta) ficam só em `.env.local` (ignorado pelo git). Nunca ler, imprimir ou registrar.
 - A pasta `data/` tem dados de clientes e não vai para o git.
 - Sem login enquanto só o Breno usa, localmente. Ao publicar para a equipe, toda Server Action passa a conferir o usuário.

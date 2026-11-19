@@ -37,6 +37,15 @@ export function IconeExecucoes({ className = "h-5 w-5" }: P) {
   );
 }
 
+export function IconeDesempenho({ className = "h-5 w-5" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 4v16h16" />
+      <path d="m7.5 14.5 3.5-4 3 3 5-6" />
+    </svg>
+  );
+}
+
 export function IconeClientes({ className = "h-5 w-5" }: P) {
   return (
     <svg {...base} className={className}>

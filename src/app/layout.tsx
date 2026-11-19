@@ -4,26 +4,23 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { asc } from "drizzle-orm";
-import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Sans } from "next/font/google";
 import { getDb } from "@/db";
 import { clientes } from "@/db/schema";
 import { MenuLateral } from "@/components/menu-lateral";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Texto: IBM Plex Sans (números em coluna para custos e métricas).
+const plex = IBM_Plex_Sans({
+  variable: "--font-texto",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-// Fonte da marca: só no nome AdBoltz do menu.
+// Títulos e marca: Bricolage Grotesque, a fonte do nome AdBoltz.
 const bricolage = Bricolage_Grotesque({
+  variable: "--font-titulo",
   subsets: ["latin"],
-  weight: "700",
 });
 
 export const metadata: Metadata = {
@@ -32,7 +29,7 @@ export const metadata: Metadata = {
 };
 
 const logo = (
-  <Link href="/" className={`${bricolage.className} flex items-center gap-2 text-xl tracking-tight`}>
+  <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
     <Image src="/logo-adboltz.svg" alt="" width={28} height={28} className="size-7" priority />
     AdBoltz
   </Link>
@@ -40,11 +37,11 @@ const logo = (
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="pt-BR" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${plex.variable} ${bricolage.variable} h-full antialiased`}>
       <body className="flex min-h-full bg-zinc-50 text-zinc-900">
         <Suspense
           // Esqueleto sem hooks: o menu de verdade lê a URL e precisa ficar dentro do Suspense.
-          fallback={<aside className="sticky top-0 h-screen w-60 shrink-0 border-r border-zinc-200 bg-white" />}
+          fallback={<aside className="sticky top-0 h-screen w-60 shrink-0 border-r border-zinc-200 bg-white max-md:w-16" />}
         >
           <Menu />
         </Suspense>

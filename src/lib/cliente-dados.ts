@@ -28,9 +28,11 @@ export async function situacao(clienteId: string) {
     rodando,
     temChave: Boolean(process.env.ANTHROPIC_API_KEY),
     temApify: Boolean(process.env.APIFY_TOKEN),
+    temMeta: Boolean(process.env.META_ACCESS_TOKEN),
   };
 }
 
 export const SEM_CHAVE = "Falta a chave ANTHROPIC_API_KEY no arquivo .env.local (veja o README).";
 export const SEM_APIFY = "Falta a chave APIFY_TOKEN no arquivo .env.local (veja o README).";
+export const SEM_META = "Falta o token META_ACCESS_TOKEN no arquivo .env.local (veja o README).";
 export const AGUARDE = "Aguarde a execução em andamento.";

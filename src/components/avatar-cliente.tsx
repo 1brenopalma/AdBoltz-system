@@ -34,7 +34,8 @@ export function AvatarCliente({
   }
   const iniciais = nome
     .split(/\s+/)
-    .filter(Boolean)
+    // Só palavras que começam com letra ou número (ignora "·", "-", "&"...).
+    .filter((p) => /^[\p{L}\p{N}]/u.test(p))
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join("");

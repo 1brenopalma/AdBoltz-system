@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AvatarCliente } from "@/components/avatar-cliente";
-import { IconeClientes, IconeCopy, IconeEstudo, IconeExecucoes, IconeMetodo, IconeRecolher, IconeSeta } from "@/components/icones";
+import { IconeClientes, IconeCopy, IconeDesempenho, IconeEstudo, IconeExecucoes, IconeMetodo, IconeRecolher, IconeSeta } from "@/components/icones";
 
 export type ClienteMenu = { id: string; nome: string; foto: string | null };
 
@@ -42,15 +42,27 @@ function useGuardado(chave: string): string | null {
 const SECOES = [
   { pedaco: "estudo", nome: "Estudo", Icone: IconeEstudo },
   { pedaco: "copy", nome: "Copy", Icone: IconeCopy },
+  { pedaco: "desempenho", nome: "Desempenho", Icone: IconeDesempenho },
   { pedaco: "execucoes", nome: "Execuções", Icone: IconeExecucoes },
 ] as const;
 
-// Menu lateral da plataforma: logo, seletor de cliente, Estudo, Copy e Execuções do cliente, Clientes e Método.
+// Menu lateral da plataforma: logo, seletor de cliente, Estudo, Copy, Desempenho e Execuções do cliente, Clientes e Método.
 // Recolhido, mostra só os ícones.
 export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo: ReactNode }) {
   const caminho = usePathname();
   const router = useRouter();
-  const recolhido = useGuardado(CHAVE_RECOLHIDO) === "1";
+  // Em tela estreita (celular), o menu fica sempre só com os ícones.
+  const estreita = useSyncExternalStore(
+    (f) => {
+      const mq = window.matchMedia("(max-width: 767px)");
+      mq.addEventListener("change", f);
+      return () => mq.removeEventListener("change", f);
+    },
+    () => window.matchMedia("(max-width: 767px)").matches,
+    () => false,
+  );
+  const recolhidoGuardado = useGuardado(CHAVE_RECOLHIDO) === "1";
+  const recolhido = estreita || recolhidoGuardado;
   const guardado = useGuardado(CHAVE_CLIENTE);
   const [listaAberta, setListaAberta] = useState(false);
 
@@ -64,24 +76,26 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
     if (daUrl && ler(CHAVE_CLIENTE) !== daUrl) gravar(CHAVE_CLIENTE, daUrl);
   }, [daUrl]);
 
-  const largura = recolhido ? "w-16" : "w-60";
+  const largura = recolhido ? "w-16" : "w-60 max-md:w-16";
   const urlFoto = (c: ClienteMenu) => (c.foto ? `/api/clientes/${c.id}/foto?v=${encodeURIComponent(c.foto)}` : null);
 
   return (
     <aside
       className={`${largura} sticky top-0 flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200`}
     >
-      <div className={`flex items-center px-3 pt-4 pb-3 ${recolhido ? "justify-center" : "justify-between"}`}>
-        {!recolhido && logo}
-        <button
-          type="button"
-          onClick={() => gravar(CHAVE_RECOLHIDO, recolhido ? "0" : "1")}
-          className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-          aria-label={recolhido ? "Abrir menu" : "Recolher menu"}
-          title={recolhido ? "Abrir menu" : "Recolher menu"}
-        >
-          <IconeRecolher virado={recolhido} />
-        </button>
+      <div className={`flex items-center px-3 pt-4 pb-3 ${recolhido ? "justify-center" : "justify-between max-md:justify-center"}`}>
+        {!recolhido && <span className="max-md:hidden">{logo}</span>}
+        {!estreita && (
+          <button
+            type="button"
+            onClick={() => gravar(CHAVE_RECOLHIDO, recolhido ? "0" : "1")}
+            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 max-md:hidden"
+            aria-label={recolhido ? "Abrir menu" : "Recolher menu"}
+            title={recolhido ? "Abrir menu" : "Recolher menu"}
+          >
+            <IconeRecolher virado={recolhido} />
+          </button>
+        )}
       </div>
 
       {/* Seletor de cliente */}
@@ -89,10 +103,10 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
         <button
           type="button"
           onClick={() => {
-            if (recolhido) gravar(CHAVE_RECOLHIDO, "0");
+            if (recolhido && !estreita) gravar(CHAVE_RECOLHIDO, "0");
             setListaAberta((v) => !v);
           }}
-          className={`flex w-full items-center gap-2 rounded-md border border-zinc-200 p-1.5 text-left text-sm hover:bg-zinc-50 ${recolhido ? "justify-center border-transparent" : ""}`}
+          className={`flex w-full items-center gap-2 rounded-md border border-zinc-200 p-1.5 text-left text-sm hover:bg-zinc-50 ${recolhido ? "justify-center border-transparent" : "max-md:justify-center max-md:border-transparent"}`}
           title={cliente?.nome ?? "Escolher cliente"}
         >
           {cliente ? (
@@ -104,13 +118,16 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
           )}
           {!recolhido && (
             <>
-              <span className="min-w-0 flex-1 truncate font-medium">{cliente?.nome ?? "Escolher cliente"}</span>
-              <IconeSeta />
+              <span className="min-w-0 flex-1 truncate font-medium max-md:hidden">{cliente?.nome ?? "Escolher cliente"}</span>
+              <span className="max-md:hidden">
+                <IconeSeta />
+              </span>
             </>
           )}
         </button>
-        {listaAberta && !recolhido && (
-          <div className="absolute inset-x-2 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg">
+        {listaAberta && (!recolhido || estreita) && (
+          // No celular a lista abre por cima da tela, mais larga que o menu de ícones.
+          <div className={`absolute top-full z-20 ${estreita ? "left-2 w-64" : "inset-x-2"} mt-1 max-h-80 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg`}>
             {clientes.map((c) => (
               <button
                 key={c.id}
@@ -169,12 +186,12 @@ function Item({
   icone: ReactNode;
   recolhido: boolean;
 }) {
-  const classe = `flex items-center gap-3 rounded-md px-2.5 py-2 text-sm ${recolhido ? "justify-center" : ""}`;
+  const classe = `flex items-center gap-3 rounded-md px-2.5 py-2 text-sm ${recolhido ? "justify-center" : "max-md:justify-center"}`;
   if (!href) {
     return (
       <span className={`${classe} cursor-not-allowed text-zinc-300`} title={`${nome}: escolha um cliente`}>
         {icone}
-        {!recolhido && nome}
+        {!recolhido && <span className="max-md:hidden">{nome}</span>}
       </span>
     );
   }
@@ -186,7 +203,7 @@ function Item({
       className={`${classe} ${ativo ? "bg-zinc-900 text-white" : "text-zinc-700 hover:bg-zinc-100"}`}
     >
       {icone}
-      {!recolhido && nome}
+      {!recolhido && <span className="max-md:hidden">{nome}</span>}
     </Link>
   );
 }

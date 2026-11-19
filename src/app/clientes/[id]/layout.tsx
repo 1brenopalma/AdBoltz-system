@@ -25,11 +25,20 @@ async function Topo({ params }: { params: Promise<{ id: string }> }) {
   const rodando = await execucoesRodando(id);
   return (
     <>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 border-b border-zinc-200 pb-5">
         <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} />
         <div className="min-w-0">
-          <p className="text-lg font-semibold leading-tight">{cliente.nome}</p>
-          {cliente.site && <p className="truncate text-sm text-zinc-500">{cliente.site}</p>}
+          <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{cliente.nome}</p>
+          {cliente.site && (
+            <a
+              href={cliente.site}
+              target="_blank"
+              rel="noreferrer"
+              className="block truncate text-sm text-zinc-500 hover:text-sky-700"
+            >
+              {cliente.site.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+            </a>
+          )}
         </div>
       </div>
       {rodando.map((e) => (

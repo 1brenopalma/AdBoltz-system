@@ -1,10 +1,74 @@
 @import "tailwindcss";
 
+/*
+  Identidade "Painel elétrico" (D20).
+  Tinta #141B2D (texto, menu ativo) · Papel #F2F4F7 (fundo) · Folha #FFFFFF (áreas de trabalho)
+  Faísca #004FFD (azul da logo: etapa atual, ação principal, o que está rodando)
+  Moeda (âmbar: só ações pagas) · Feito (verde: etapa concluída).
+  Os cinzas (zinc) e o azul (sky) do Tailwind foram trocados pela escala da marca: as classes de sempre
+  já saem nas cores novas. Para uma cor nova, use as escalas abaixo, não um hex solto.
+*/
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-texto);
+  --font-display: var(--font-titulo);
 }
 
-body {
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+@theme {
+  /* Tinta: neutros frios puxados para o azul-marinho. */
+  --color-zinc-50: #f2f4f7;
+  --color-zinc-100: #e7eaf0;
+  --color-zinc-200: #d9dee7;
+  --color-zinc-300: #bfc6d3;
+  --color-zinc-400: #8c95a8;
+  --color-zinc-500: #626c81;
+  --color-zinc-600: #4b5468;
+  --color-zinc-700: #353d50;
+  --color-zinc-800: #232a3c;
+  --color-zinc-900: #141b2d;
+  --color-zinc-950: #0b1020;
+
+  /* Faísca: o azul da logo (#004FFD) no 600. */
+  --color-sky-50: #eef3ff;
+  --color-sky-100: #dde7ff;
+  --color-sky-200: #bcd0ff;
+  --color-sky-300: #8daeff;
+  --color-sky-400: #5c8bff;
+  --color-sky-500: #2a6bff;
+  --color-sky-600: #004ffd;
+  --color-sky-700: #0040d1;
+  --color-sky-800: #0236a6;
+  --color-sky-900: #062e80;
+  --color-sky-950: #071d4d;
+
+  --animate-pulso: pulso 1.6s ease-in-out infinite;
+  @keyframes pulso {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgb(0 79 253 / 0.45);
+    }
+    50% {
+      box-shadow: 0 0 0 6px rgb(0 79 253 / 0);
+    }
+  }
+}
+
+@layer base {
+  body {
+    font-family: var(--font-texto), system-ui, sans-serif;
+    /* Números em coluna: custos, contagens e métricas alinham. */
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-titulo), var(--font-texto), system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-sky-600);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-sky-100);
+  }
 }

@@ -13,7 +13,8 @@ import {
   iniciarEscrita,
   salvarMetodoAcao,
 } from "@/app/acoes-criativos";
-import { CabecalhoTela, Carregando, Secao } from "@/components/bloco";
+import { AbrirAncora } from "@/components/abrir-ancora";
+import { CabecalhoTela, Carregando, Secao, Trilho, type Etapa, type Situacao } from "@/components/bloco";
 import { EditorMetodo } from "@/components/editor-metodo";
 import { BotaoExcluirCampanha, FormCampanha, NovaCampanha } from "@/components/form-campanha";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
@@ -22,7 +23,7 @@ import { FormEscrita } from "@/components/form-escrita";
 import { ListaDirecoes } from "@/components/lista-direcoes";
 import { ListaRoteiros } from "@/components/lista-roteiros";
 import { periodoCampanha, situacaoCampanha } from "@/lib/campanha";
-import { AGUARDE, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
+import { AGUARDE, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
 import { DURACOES, FORMATOS, NIVEIS_CONSCIENCIA } from "@/lib/direcao";
 import { listarEstruturas } from "@/lib/estrutura";
 import { dataHora } from "@/lib/formato";
@@ -88,6 +89,68 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const aRevisar = [...atuais.values()].filter((s) => s === "a_revisar").length;
   const aprovadosRot = [...atuais.values()].filter((s) => s === "aprovado").length;
 
+  // Trilho: o que já está pronto e o que espera uma decisão sua (âmbar) no lote mais recente.
+  const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
+  const paraDecidir = lista.filter((d) => d.status === "proposta").length;
+  const semRoteiro = aprovadas.filter((d) => !atuais.has(d.id)).length;
+  const escrevendo = tiposRodando.has("escrita") || tiposRodando.has("escrita_lote");
+  const situacaoDirecao: Situacao = tiposRodando.has("direcao")
+    ? "rodando"
+    : !lote
+      ? "afazer"
+      : paraDecidir > 0
+        ? "atencao"
+        : aprovadas.length > 0
+          ? "feito"
+          : "afazer";
+  const situacaoRoteiros: Situacao = escrevendo
+    ? "rodando"
+    : aRevisar > 0
+      ? "atencao"
+      : atuais.size > 0 && semRoteiro === 0
+        ? "feito"
+        : "afazer";
+  const etapas: Etapa[] = [
+    {
+      nome: "Regras do cliente",
+      ancora: "regras",
+      situacao: regras ? "feito" : "afazer",
+      detalhe: regras ? `versão ${regras.versao}` : "nenhuma ainda",
+    },
+    {
+      nome: "Campanhas",
+      ancora: "campanhas",
+      situacao: listaCampanhas.length ? "feito" : "afazer",
+      detalhe: noAr.length ? `no ar: ${noAr.map((c) => c.nome).join(", ")}` : listaCampanhas.length ? `${listaCampanhas.length} cadastradas` : "opcional",
+    },
+    {
+      nome: "Direção",
+      ancora: "direcao",
+      situacao: situacaoDirecao,
+      detalhe: tiposRodando.has("direcao")
+        ? "propondo agora"
+        : !lote
+          ? "nenhum lote"
+          : paraDecidir > 0
+            ? `${paraDecidir} para decidir`
+            : `${aprovadas.length}/${lista.length} aprovadas`,
+    },
+    {
+      nome: "Roteiros",
+      ancora: "roteiros",
+      situacao: situacaoRoteiros,
+      detalhe: escrevendo
+        ? "escrevendo agora"
+        : aRevisar > 0
+          ? `${aRevisar} a revisar`
+          : semRoteiro > 0
+            ? `${semRoteiro} sem roteiro`
+            : atuais.size
+              ? `${aprovadosRot}/${atuais.size} aprovados`
+              : "nenhum ainda",
+    },
+  ];
+
   return (
     <>
       <CabecalhoTela titulo="Copy">
@@ -99,8 +162,17 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         .
       </CabecalhoTela>
 
+      <AbrirAncora />
+      <Trilho etapas={etapas} />
+
       <div className="space-y-2">
-        <Secao titulo="Regras deste cliente" estado={regras ? `versão ${regras.versao}` : "nenhuma ainda"}>
+        <Secao
+          titulo="Regras deste cliente"
+          numero={1}
+          ancora="regras"
+          situacao={etapas[0].situacao}
+          estado={regras ? `versão ${regras.versao}` : "nenhuma ainda"}
+        >
           <EditorMetodo
             texto={regras?.texto ?? ""}
             versao={regras?.versao ?? null}
@@ -112,6 +184,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
         <Secao
           titulo="Campanhas"
+          numero={2}
+          ancora="campanhas"
+          situacao={etapas[1].situacao}
           estado={noAr.length ? `no ar: ${noAr.map((c) => c.nome).join(", ")}` : `${listaCampanhas.length} campanhas`}
         >
           <p className="text-sm text-zinc-600">
@@ -128,7 +203,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   <span className="font-medium">{c.nome}</span>
                   <span className="text-zinc-500">{periodoCampanha(c)}</span>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${sit === "no ar" ? "bg-emerald-100 text-emerald-800" : sit === "agendada" ? "bg-sky-100 text-sky-800" : "bg-zinc-100 text-zinc-600"}`}
+                    className={`rounded-full px-2 py-0.5 text-xs ${sit === "no ar" ? "bg-emerald-100 text-emerald-800" : sit === "agendada" ? "bg-zinc-200 text-zinc-800" : "bg-zinc-100 text-zinc-500"}`}
                   >
                     {sit}
                   </span>
@@ -177,6 +252,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
         <Secao
           titulo="Criativos: direção"
+          numero={3}
+          ancora="direcao"
+          situacao={situacaoDirecao}
+          pago="pago"
           estado={
             lote
               ? `${aprovadas.length}/${lista.length} aprovadas · lote de ${dataHora(lote.criadoEm).slice(0, 5)}${campanhaDoLote ? ` · ${campanhaDoLote.nome}` : ""}`
@@ -230,6 +309,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
         <Secao
           titulo="Roteiros"
+          numero={4}
+          ancora="roteiros"
+          situacao={situacaoRoteiros}
+          pago="pago"
           estado={
             atuais.size
               ? aRevisar

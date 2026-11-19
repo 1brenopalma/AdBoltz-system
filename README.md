@@ -22,6 +22,8 @@ Por enquanto roda só no computador do Breno.
 
 Para os anúncios da Meta, coloque também a chave da Apify no `.env.local`, em `APIFY_TOKEN=` (console.apify.com, Settings, API & Integrations). Não cole chaves no chat.
 
+Para a tela Desempenho (campanhas do cliente na Meta), coloque no `.env.local` o token do usuário do sistema do Business Manager da AdBoltz, em `META_ACCESS_TOKEN=` (permissão `ads_read`, validade "Nunca"). Se o app da Meta exigir a chave secreta, coloque também `META_APP_SECRET=`. O cliente precisa compartilhar a conta de anúncios com o Business Manager da AdBoltz, e a conta precisa estar atribuída ao usuário do sistema. Depois de mudar o `.env.local`, reinicie o `npm run dev`.
+
 ## O que já funciona
 
 - Cadastro de cliente (nome, site, o que vende, concorrentes conhecidos, público imaginado).
@@ -30,17 +32,19 @@ Para os anúncios da Meta, coloque também a chave da Apify no `.env.local`, em 
 - Botão "Parar" durante a coleta.
 - Acompanhamento em tempo real: o que o Claude está fazendo agora, cada busca, página aberta e trecho salvo, contadores e custo contra o teto.
 - Registro de cada execução: tokens, buscas, páginas lidas e custo estimado, na tela "Execuções" de cada cliente.
-- Menu lateral com ícones (recolhível) e seletor de cliente. Cada cliente tem duas telas: Estudo (dados, pesquisa e análise, a base fixa) e Copy (regras, criativos e roteiros), mais Execuções.
+- Menu lateral com ícones (recolhível) e seletor de cliente. Cada cliente tem três telas: Estudo (dados, pesquisa e análise, a base fixa), Copy (regras, criativos e roteiros) e Desempenho (campanhas na Meta), mais Execuções.
 - Foto do cliente (upload na tela de dados), guardada em `data/fotos`.
 - Método de escrita e biblioteca de estruturas de vídeo, editáveis na tela Método.
 - Materiais do cliente (Estudo): suba a transcrição da call de onboarding, briefings e apresentações (PDF, DOCX, TXT, MD ou texto colado). Guardar é grátis; "Extrair evidências" é pago e mostra a estimativa antes. Os arquivos ficam em `data/materiais`.
 - Campanhas (Copy): Black Friday e outras datas com oferta, regras e materiais próprios. No pedido do lote, escolha a campanha.
+- Desempenho: ligue a conta de anúncios do cliente na Meta (número `act_...`) e teste a conexão. A tela lista as campanhas da conta, com objetivo e situação. Só leitura, sem custo. Os números (gasto, resultados, custo por resultado) e a dashboard vêm na próxima etapa.
 
 ## Onde ficam as coisas
 
 - `data/banco/`: banco de dados local com os dados dos clientes. Faça uma cópia desta pasta de vez em quando (com a plataforma desligada).
 - `docs/decisoes.md`: todas as decisões do projeto e o motivo de cada uma.
 - `src/lib/coleta-web.ts`: instrução e regras da coleta de sites e notícias.
+- `src/lib/meta-ads.ts`: leitura da conta de anúncios na Meta (Marketing API).
 - `src/lib/precos.ts`: preços usados para calcular o custo estimado. A fatura oficial está na Claude Console.
 
 ## Próximos passos
