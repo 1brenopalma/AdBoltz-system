@@ -156,7 +156,7 @@ export function FormDirecao({
           value={observacao}
           onChange={(e) => setObservacao(e.target.value)}
           rows={2}
-          placeholder="Ex.: foco em quem já tem site e quer trocar de hospedagem"
+          placeholder="Ex.: foco em quem já conhece o problema e está comparando opções"
           className="w-full rounded-md border border-amber-300 bg-white px-3 py-2"
         />
       </label>

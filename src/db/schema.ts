@@ -23,6 +23,9 @@ export const clientes = pgTable("clientes", {
   concorrentes: text("concorrentes"),
   // Público que o Breno imagina, se souber.
   publico: text("publico"),
+  // Regras de compliance do cliente (ex.: política da Meta, conselho de classe). Vazio = sem regra (D24).
+  // Entra na direção, na escrita e na checagem dos roteiros.
+  compliance: text("compliance"),
   // Nome do arquivo da foto em data/fotos (muda a cada troca, o que também renova o cache do navegador).
   foto: text("foto"),
   // Conta de anúncios do cliente na Meta, no formato act_123 (compartilhada com o Business Manager da AdBoltz).
@@ -33,7 +36,7 @@ export const clientes = pgTable("clientes", {
 });
 
 // Toda chamada que gasta dinheiro vira uma execução, com custo registrado.
-// Tipos previstos: coleta_web, coleta_meta, coleta_comentarios, coleta_reviews, analise
+// Tipos previstos: coleta_web, coleta_meta, descoberta_meta, coleta_comentarios, coleta_reviews, analise
 // (e, no futuro, roteiro, geracao_imagem, geracao_video...).
 export const execucoes = pgTable("execucoes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -54,6 +57,8 @@ export const execucoes = pgTable("execucoes", {
   leituras: integer("leituras").notNull().default(0),
   // Resumo final escrito pelo Claude e observações da execução.
   resumo: text("resumo"),
+  // Saída estruturada da execução quando ela não vira evidência (ex.: ranking da descoberta de anunciantes).
+  resultado: jsonb("resultado"),
   erro: text("erro"),
   iniciadoEm: timestamp("iniciado_em", { withTimezone: true }).notNull().defaultNow(),
   concluidoEm: timestamp("concluido_em", { withTimezone: true }),

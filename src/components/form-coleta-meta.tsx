@@ -2,9 +2,16 @@
 
 import { useState, useTransition } from "react";
 
-// Lista editável de anunciantes + estimativa + confirmação antes de gastar.
+// Lista editável (anunciantes ou termos) + estimativa + confirmação antes de gastar.
+// Serve à coleta por anunciante e à descoberta de anunciantes por tema.
 export function FormColetaMeta({
   sugeridos,
+  rotuloBotao = "Buscar anúncios dos concorrentes",
+  instrucao,
+  unidade = "anunciantes",
+  exemplo,
+  custoExtra = 0,
+  notaCusto,
   custoPorAnunciante,
   maxAnunciantes,
   tetoUsd,
@@ -13,6 +20,12 @@ export function FormColetaMeta({
   acao,
 }: {
   sugeridos: string[];
+  rotuloBotao?: string;
+  instrucao?: string;
+  unidade?: string;
+  exemplo?: string;
+  custoExtra?: number;
+  notaCusto?: string;
   custoPorAnunciante: number;
   maxAnunciantes: number;
   tetoUsd: number;
@@ -36,7 +49,7 @@ export function FormColetaMeta({
     return (
       <div className="space-y-1">
         <button disabled className="rounded-md bg-zinc-300 px-4 py-2 text-sm text-zinc-600">
-          Buscar anúncios dos concorrentes
+          {rotuloBotao}
         </button>
         {motivoDesabilitado && <p className="text-sm text-amber-700">{motivoDesabilitado}</p>}
       </div>
@@ -49,7 +62,7 @@ export function FormColetaMeta({
         onClick={() => setAberto(true)}
         className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
       >
-        Buscar anúncios dos concorrentes
+        {rotuloBotao}
       </button>
     );
   }
@@ -58,19 +71,20 @@ export function FormColetaMeta({
     <div className="max-w-xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
       <label className="block space-y-1">
         <span className="font-medium text-amber-900">
-          Anunciantes para buscar (um por linha, até {maxAnunciantes}). Use o nome como aparece no Facebook.
+          {instrucao ?? `Anunciantes para buscar (um por linha, até ${maxAnunciantes}). Use o nome como aparece no Facebook.`}
         </span>
         <textarea
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
+          placeholder={exemplo}
           rows={Math.min(10, Math.max(4, lista.length + 1))}
           className="w-full rounded-md border border-amber-300 bg-white px-3 py-2"
         />
       </label>
       <p className="font-semibold text-amber-900">Esta execução gasta crédito da Apify.</p>
       <p className="text-amber-900">
-        Estimativa: <strong>cerca de {usd(lista.length * custoPorAnunciante)}</strong> ({lista.length} anunciantes, até
-        30 anúncios ativos no Brasil cada). Teto: {usd(tetoUsd)}. Sem transcrição de vídeo nesta etapa.
+        Estimativa: <strong>cerca de {usd(lista.length * custoPorAnunciante + custoExtra)}</strong> ({lista.length} {unidade}, até
+        30 anúncios ativos no Brasil cada){notaCusto ? ` ${notaCusto}` : ""}. Teto: {usd(tetoUsd)}. Sem transcrição de vídeo nesta etapa.
       </p>
       {erro && <p className="text-red-700">{erro}</p>}
       <div className="flex gap-2">

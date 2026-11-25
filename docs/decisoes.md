@@ -208,3 +208,58 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 - taste-skill (github.com/Leonxlnx/taste-skill): feita para sites institucionais e landing pages ("uma seção por tela", fotos, animações de página, conferência como site estático). Pioraria uma ferramenta de trabalho densa.
 - Fundo creme com títulos serifados e fundo escuro com destaque verde-limão: são a cara de interface feita por IA e não têm relação com a marca.
 - Só polir cores e fontes: não resolvia o "não sei em que pé está".
+
+## D21. Dashboard de desempenho (2026-11-19)
+
+**Contexto:** desenhar a dashboard antes de ter números reais da Meta, para o Breno já ver como fica.
+**Decisão:**
+- Cada campanha conta o próprio resultado pelo objetivo: Leads (lead), Engajamento (conversa iniciada), Vendas (compra, com receita e ROAS), Tráfego (clique no link). Tipos diferentes nunca se somam num "custo por resultado" único.
+- Topo: período (7, 14 ou 30 dias, terminando ontem, porque o dia de hoje ainda muda na Meta) comparado com o período anterior de mesmo tamanho. Número principal: investimento. Um cartão por tipo de resultado, com quantidade e custo.
+- Dois gráficos separados, nunca dois eixos no mesmo gráfico: investimento por dia (colunas) e custo por resultado por dia do tipo com mais investimento (linha). Tabela dos números por dia logo abaixo.
+- Tabelas de campanhas e de anúncios. O anúncio mostra o código do roteiro tirado do nome (ex.: UH-L3-R07) e marca o menor custo por resultado de cada tipo (só entre anúncios com 3 ou mais resultados).
+- Enquanto a conta não tem números, a tela mostra um exemplo gerado no código, com aviso "Números de exemplo, inventados". Nada de exemplo vai para o banco.
+- Gráficos em SVG próprio (`src/components/grafico-diario.tsx`), sem biblioteca; números formatados no servidor (`src/lib/formato.ts`).
+**Descartado:** um custo por resultado geral (mistura lead com compra); gráfico com dois eixos (investimento e custo juntos); biblioteca de gráficos (peso extra para dois gráficos simples).
+**A conferir com a primeira resposta real:** os `action_type` de cada resultado (`TIPOS` em `src/lib/desempenho.ts`).
+
+## D22. Descoberta de anunciantes por tema na Meta (2026-11-24)
+
+> **Superada em parte por D23 (2026-11-24):** a ordem por número de anúncios encontrados e a entrada automática dos 4 mais ativos na lista sugerida. Continua valendo: busca por tema, sem evidência, ranking em `execucoes.resultado`.
+
+**Contexto:** a coleta de sites da Growper · Revisional achou só escritórios pequenos que aparecem no Google (Sangiogo, VR Advogados, Daniela Rocha, Silvio Guilen), não os concorrentes fortes do nicho. A etapa Concorrentes usou 1 das 5 buscas, e quem ranqueia no Google não é necessariamente quem anuncia forte na Meta.
+**Decisão:**
+- Nova execução `descoberta_meta`: busca por tema (sem nome de anunciante) na Biblioteca de Anúncios, Brasil, só ativos, mesmo ator da coleta (memo23). Até 5 termos, 30 anúncios por termo, teto de US$ 0,50.
+- Junta os anúncios por página e ordena por número de anúncios encontrados, depois em quantos termos a página apareceu e pelo anúncio mais antigo no ar. A contagem é entre os anúncios encontrados, não o total da página.
+- Não grava evidência: a busca por tema traz páginas que só citam o termo. O ranking fica na nova coluna `execucoes.resultado` (jsonb) e aparece na seção Anúncios da Meta do Estudo.
+- Os 4 mais ativos (com 2 ou mais anúncios, sem contar o próprio cliente) entram na lista sugerida da busca por anunciante, que continua sendo onde os anúncios viram evidência.
+**Descartado:**
+- Reforçar a etapa Concorrentes da coleta web: continua enxergando o Google, não a Meta.
+- Salvar como evidência os anúncios da busca por tema: misturaria páginas fora do nicho na análise.
+**Limite conhecido:** no plano grátis da Apify cada busca traz só 30 anúncios, então o ranking é aproximado.
+
+## D23. Descoberta em duas etapas: descobrir e medir (2026-11-24)
+
+**Contexto:** a primeira descoberta (D22) trouxe no topo Creditas, InfinitePay e Autocred, fora do nicho, e não mostrou o tamanho real de ninguém. Cada busca traz só 30 anúncios, na ordem padrão do Facebook, que é uma amostra pequena de termos amplos.
+**Decisão:**
+- Descobrir: a busca por tema usa frase exata (`keyword_exact_phrase`) e os anúncios mais vistos primeiro (`sorting: total_impressions`). O ranking provisório ordena por em quantos termos a página apareceu.
+- Medir: na mesma execução, os 15 primeiros candidatos têm o total de anúncios ativos no Brasil contado numa só chamada do ator (`advertisers` + `onlyTotal`). O ranking final é por esse total. Teste em 2026-11-24: Triê Soluções Financeiras Nacional 42, Domo Negociações 16, por US$ 0,006 as duas.
+- Você marca no ranking quem é do nicho (até 8) e a coleta busca os anúncios pela página (código da página), sem depender do nome exato. A busca por nome continua para quem não apareceu na descoberta.
+- A coleta por anunciante também passa a trazer os anúncios mais vistos primeiro.
+- Anúncio de catálogo com texto-modelo (`{{product.name}}`) não serve de exemplo nem de evidência.
+**Descartado:**
+- Descobrir concorrentes na coleta de sites e notícias: mostra quem ranqueia no Google, não quem anuncia na Meta. Fica para aprofundar os que a Meta apontar.
+- Filtro automático de nicho pelo Claude: gasta API e erra; marcar à mão leva segundos.
+**Custo:** cerca de US$ 0,10 para 5 termos e US$ 0,01 para medir 15 páginas.
+
+## D24. Método sem exemplos de nicho e compliance por cliente (2026-11-24)
+
+**Contexto:** o método global e a checagem traziam exemplos do UOL Host (hospedagem, site, domínio) e uma regra fixa de atributos pessoais da Meta (não falar de finanças, dívidas, saúde de quem assiste). A regra fixa bate de frente com nichos como revisional de financiamento e reprovaria ganchos como os que o próprio Breno pede.
+**Decisão:**
+- Método global versão 3: sem exemplos de nicho. A seção "Fatos e compliance" virou "Fatos", sem a regra da Meta, e ganhou uma seção "Compliance" que manda seguir o compliance do cliente quando houver.
+- Novo campo `clientes.compliance` (texto livre), editado na tela Copy, seção 1 ("Regras e compliance deste cliente"). Vazio = nenhuma regra de compliance.
+- Quando preenchido, entra na direção (`textoDoPedido`) e na escrita (`montarContexto`) como obrigatório, acima do método, e a checagem confere o roteiro contra ele (regra "Compliance do cliente"). Sem compliance, a checagem tem só produto no início e promessas com fato.
+- Exemplos de nicho também saíram da checagem e do campo de observação do pedido.
+**Descartado:**
+- Manter a regra da Meta ligada para todos: travaria nichos financeiros e de saúde.
+- Compliance dentro das regras do cliente: misturaria estilo com obrigação, e a checagem não teria como saber o que é obrigatório.
+- Versões do compliance: é pouco texto e muda raramente; a regra do cliente já tem versões.

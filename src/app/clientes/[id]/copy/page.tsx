@@ -9,6 +9,7 @@ import {
   estimarEscritaAcao,
   excluirCampanha,
   salvarCampanha,
+  salvarCompliance,
   iniciarDirecao,
   iniciarEscrita,
   salvarMetodoAcao,
@@ -16,6 +17,7 @@ import {
 import { AbrirAncora } from "@/components/abrir-ancora";
 import { CabecalhoTela, Carregando, Secao, Trilho, type Etapa, type Situacao } from "@/components/bloco";
 import { EditorMetodo } from "@/components/editor-metodo";
+import { FormCompliance } from "@/components/form-compliance";
 import { BotaoExcluirCampanha, FormCampanha, NovaCampanha } from "@/components/form-campanha";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { FormDirecao } from "@/components/form-direcao";
@@ -23,7 +25,7 @@ import { FormEscrita } from "@/components/form-escrita";
 import { ListaDirecoes } from "@/components/lista-direcoes";
 import { ListaRoteiros } from "@/components/lista-roteiros";
 import { periodoCampanha, situacaoCampanha } from "@/lib/campanha";
-import { AGUARDE, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
+import { AGUARDE, carregarCliente, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
 import { DURACOES, FORMATOS, NIVEIS_CONSCIENCIA } from "@/lib/direcao";
 import { listarEstruturas } from "@/lib/estrutura";
 import { dataHora } from "@/lib/formato";
@@ -45,6 +47,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const db = await getDb();
   const { rodando, temChave } = await situacao(id);
   const regras = await metodoAtual(id);
+  const compliance = (await carregarCliente(id)).compliance?.trim() ?? "";
   const todasEstruturas = await listarEstruturas();
   const [analise] = await db
     .select({ id: analises.id })
@@ -115,7 +118,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
       nome: "Regras do cliente",
       ancora: "regras",
       situacao: regras ? "feito" : "afazer",
-      detalhe: regras ? `versão ${regras.versao}` : "nenhuma ainda",
+      detalhe: [regras ? `versão ${regras.versao}` : "nenhuma ainda", compliance ? "com compliance" : null]
+        .filter(Boolean)
+        .join(" · "),
     },
     {
       nome: "Campanhas",
@@ -167,19 +172,23 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
       <div className="space-y-2">
         <Secao
-          titulo="Regras deste cliente"
+          titulo="Regras e compliance deste cliente"
           numero={1}
           ancora="regras"
           situacao={etapas[0].situacao}
-          estado={regras ? `versão ${regras.versao}` : "nenhuma ainda"}
+          estado={etapas[0].detalhe}
         >
           <EditorMetodo
             texto={regras?.texto ?? ""}
             versao={regras?.versao ?? null}
             linhas={8}
-            dica="Regras que valem só para este cliente: o que nunca dizer, números ou promessas proibidos, CTA e destino, tom, categoria sensível na Meta."
+            dica="Regras que valem só para este cliente: o que nunca dizer, números ou promessas proibidos, CTA e destino, tom."
             acao={salvarMetodoAcao.bind(null, id)}
           />
+          <div className="space-y-2 border-t border-zinc-100 pt-4">
+            <h3 className="font-semibold text-zinc-900">Compliance</h3>
+            <FormCompliance texto={compliance} acao={salvarCompliance.bind(null, id)} />
+          </div>
         </Secao>
 
         <Secao

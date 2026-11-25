@@ -5,6 +5,7 @@ import type { ResumoExecucao } from "@/components/painel-execucao";
 export const TITULO_TIPO: Record<string, string> = {
   coleta_web: "Coleta de sites e notícias",
   coleta_meta: "Coleta de anúncios da Meta",
+  descoberta_meta: "Descoberta de anunciantes da Meta",
   analise: "Análise da pesquisa",
   extracao_material: "Evidências de material",
   direcao: "Direção dos criativos",

@@ -3,10 +3,11 @@ import { desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { metodos, type Metodo } from "@/db/schema";
 
-// Método global usado quando ainda não há versão salva (versão 2, com os princípios do manual de anúncios).
-// Junta: regra global do Breno (produto no primeiro segundo do gancho), as escolhas feitas
+// Método global usado quando ainda não há versão salva (versão 3). Vale para qualquer cliente: sem exemplos
+// de nicho (D24). Junta: regra global do Breno (produto no primeiro segundo do gancho), as escolhas feitas
 // nesta plataforma (formato de entrega, direção aprovada antes, fato só do cliente) e
 // princípios de copy (clareza, especificidade, língua do público, uma ideia por bloco).
+// Compliance não fica aqui: cada cliente tem o seu campo (clientes.compliance).
 export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 
 ## O que é um bom criativo aqui
@@ -19,7 +20,7 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 
 ## Gancho (os 3 primeiros segundos)
 - A primeira palavra ou o primeiro segundo já diz do que se trata: o produto ou a categoria aparece no começo da frase, não no meio nem no fim. Teste: lido em voz alta, em 1 segundo o ouvinte já sabe o assunto? Se não, refaça.
-- Aberturas de conversa de rede social funcionam (aviso de utilidade pública, "ninguém vai gostar de ouvir isso", segredo de bastidor), desde que o produto ou a categoria venha colado no começo. Ex.: "Hospedagem de site: isso aqui é utilidade pública pra quem tem loja online."
+- Aberturas de conversa de rede social funcionam (aviso de utilidade pública, "ninguém vai gostar de ouvir isso", segredo de bastidor), desde que o produto ou a categoria venha colado no começo.
 - Frase falada e completa, como alguém fala, com no máximo 20 palavras.
 - Tipos que funcionam: filtro mais promessa ("se você tem X e Y, precisa ver isso"), pergunta como o público pergunta, número concreto com tempo curto, a frase literal de uma reclamação do público, o contrário do que a pessoa espera ouvir, a objeção dita com descrença ("duvido que dá pra..."), a promessa disfarçada de pergunta.
 - Cada roteiro de vídeo traz 3 ganchos diferentes (H1, H2, H3) para o mesmo corpo. Diferentes de verdade: tipo de gancho diferente, não a mesma frase reescrita.
@@ -50,10 +51,12 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 - Varie a mensagem, não só o formato: público e nível de consciência, ângulo, tipo de gancho, promessa e estrutura diferentes.
 - Fuja do que a pesquisa marcou como saturação (o que todos os concorrentes já dizem).
 
-## Fatos e compliance
+## Fatos
 - Todo número, preço, prazo, garantia, prova ou promessa sai dos fatos e evidências do cliente. Se não está lá, não use; se faltar, diga nas dúvidas.
-- Nunca pergunte nem afirme nada sobre a situação pessoal de quem assiste: finanças, saúde, dívidas, aparência e afins (política de atributos pessoais da Meta).
 - Reclamações públicas contra o próprio cliente não viram dor do anúncio; no máximo viram objeção respondida com fato.
+
+## Compliance
+- Siga as regras de compliance do cliente, quando houver. Elas valem acima das outras regras deste método.
 
 ## Cara de IA (evitar)
 - Travessão (o traço longo). Use vírgula, dois pontos, parênteses ou reescreva.

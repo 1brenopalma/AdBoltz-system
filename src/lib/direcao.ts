@@ -152,7 +152,7 @@ export async function montarEntradaDirecao(clienteId: string) {
 export function textoDoPedido(args: {
   metodoGlobal: string;
   metodoCliente: string | null;
-  cliente: { nome: string; site: string | null; descricao: string | null; publico: string | null };
+  cliente: { nome: string; site: string | null; descricao: string | null; publico: string | null; compliance: string | null };
   analise: AnaliseGuardada;
   anuncios: string;
   pedido: PedidoLote;
@@ -169,6 +169,9 @@ export function textoDoPedido(args: {
     "# REGRAS DESTE CLIENTE",
     args.metodoCliente?.trim() || "Nenhuma regra específica cadastrada.",
     "",
+    args.cliente.compliance?.trim()
+      ? `# COMPLIANCE DESTE CLIENTE (obrigatório, vale acima do método)\n${args.cliente.compliance.trim()}\n`
+      : "",
     "# CLIENTE",
     `Nome: ${args.cliente.nome}`,
     args.cliente.site ? `Site: ${args.cliente.site}` : "",

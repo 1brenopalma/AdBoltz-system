@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "acaf38da-c6db-4bdc-94af-285b562f8dcc",
+  "prevIds": [
+    "cf0d2dae-8b81-45e9-a3ab-aa51ce9d4bd0"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "execucoes",
+        "resultado"
+      ],
+      "writes": [
+        "s|col|public.execucoes.resultado",
+        "n|col|public.execucoes.resultado",
+        "e|col|public.execucoes.resultado"
+      ],
+      "reads": [
+        "n|tbl|public.execucoes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "execucoes",
+        "name": "resultado",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

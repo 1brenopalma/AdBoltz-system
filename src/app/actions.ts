@@ -9,7 +9,13 @@ import { analises, clientes, evidencias, execucoes, materiais } from "@/db/schem
 import { custoMaximoExtracao, executarExtracaoMaterial, MATERIAL } from "@/lib/material";
 import { COLETA_WEB, executarColetaWeb } from "@/lib/coleta-web";
 import { pararExecucaoAtiva } from "@/lib/execucoes-ativas";
-import { COLETA_META, executarColetaMeta } from "@/lib/coleta-meta";
+import {
+  COLETA_META,
+  DESCOBERTA_META,
+  executarColetaMeta,
+  executarDescobertaMeta,
+  type AlvoColeta,
+} from "@/lib/coleta-meta";
 import {
   ANALISE,
   carregarEvidenciasParaAnalise,
@@ -100,11 +106,26 @@ export async function iniciarColetaWeb(clienteId: string) {
   revalidatePath("/clientes/[id]", "layout");
 }
 
-export async function iniciarColetaMeta(clienteId: string, anunciantes: string[]) {
+// Anunciante pelo nome (texto) ou pela página (nome + código, vindo da descoberta).
+export async function iniciarColetaMeta(clienteId: string, anunciantes: AlvoColeta[]) {
   if (!process.env.APIFY_TOKEN) {
     throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
   }
-  const lista = [...new Set(anunciantes.map((a) => a.trim()).filter(Boolean))].slice(0, COLETA_META.maxAnunciantes);
+  const vistos = new Set<string>();
+  const lista: AlvoColeta[] = [];
+  for (const a of anunciantes) {
+    const alvo: AlvoColeta | null =
+      typeof a === "string"
+        ? a.trim() || null
+        : /^\d+$/.test(a.paginaId) && a.nome.trim()
+          ? { nome: a.nome.trim(), paginaId: a.paginaId }
+          : null;
+    const chave = alvo === null ? "" : typeof alvo === "string" ? alvo.toLowerCase() : alvo.paginaId;
+    if (!alvo || vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push(alvo);
+  }
+  lista.splice(COLETA_META.maxAnunciantes);
   if (lista.length === 0) throw new Error("Informe pelo menos um anunciante.");
   const db = await getDb();
   const emAndamento = await db
@@ -125,6 +146,34 @@ export async function iniciarColetaMeta(clienteId: string, anunciantes: string[]
     .returning({ id: execucoes.id });
 
   after(() => executarColetaMeta(execucao.id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function iniciarDescobertaMeta(clienteId: string, termos: string[]) {
+  if (!process.env.APIFY_TOKEN) {
+    throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
+  }
+  const lista = [...new Set(termos.map((t) => t.trim()).filter(Boolean))].slice(0, DESCOBERTA_META.maxTermos);
+  if (lista.length === 0) throw new Error("Informe pelo menos um termo.");
+  const db = await getDb();
+  const emAndamento = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
+  if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
+
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId,
+      tipo: "descoberta_meta",
+      status: "rodando",
+      modelo: COLETA_META.ator,
+      parametros: { tetoUsd: DESCOBERTA_META.tetoUsd, termos: lista },
+    })
+    .returning({ id: execucoes.id });
+
+  after(() => executarDescobertaMeta(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }
 

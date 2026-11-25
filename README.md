@@ -36,14 +36,17 @@ Para a tela Desempenho (campanhas do cliente na Meta), coloque no `.env.local` o
 - Foto do cliente (upload na tela de dados), guardada em `data/fotos`.
 - Método de escrita e biblioteca de estruturas de vídeo, editáveis na tela Método.
 - Materiais do cliente (Estudo): suba a transcrição da call de onboarding, briefings e apresentações (PDF, DOCX, TXT, MD ou texto colado). Guardar é grátis; "Extrair evidências" é pago e mostra a estimativa antes. Os arquivos ficam em `data/materiais`.
+- Compliance (Copy, seção 1): campo opcional por cliente (política da Meta para a categoria, conselho de classe, termos proibidos). Quando preenchido, a direção e os roteiros seguem, e a checagem de cada roteiro confere.
 - Campanhas (Copy): Black Friday e outras datas com oferta, regras e materiais próprios. No pedido do lote, escolha a campanha.
-- Desempenho: ligue a conta de anúncios do cliente na Meta (número `act_...`) e teste a conexão. A tela lista as campanhas da conta, com objetivo e situação. Só leitura, sem custo. Os números (gasto, resultados, custo por resultado) e a dashboard vêm na próxima etapa.
+- Anúncios da Meta (Estudo): "Descobrir anunciantes por tema" busca os anúncios mais vistos de até 5 termos do nicho, junta por página e mede o total de anúncios ativos das 15 que mais aparecem (cerca de US$ 0,11, teto de US$ 0,50, sem salvar evidência). No ranking, marque quem é do nicho e clique em "Buscar anúncios dos marcados": os anúncios deles viram evidência (até 8 páginas, teto de US$ 1,00). Quem não apareceu pode ser buscado pelo nome. Tudo mostra a estimativa antes de gastar.
+- Desempenho: dashboard com investimento, resultados por tipo (leads, conversas, compras) e custo de cada um, gráficos por dia e tabelas de campanhas e anúncios (com o código do roteiro). Embaixo, ligue a conta de anúncios do cliente na Meta (número `act_...`) e teste a conexão. Só leitura, sem custo. Enquanto a sincronização dos números não existe, a dashboard mostra números de exemplo, avisados na tela.
 
 ## Onde ficam as coisas
 
 - `data/banco/`: banco de dados local com os dados dos clientes. Faça uma cópia desta pasta de vez em quando (com a plataforma desligada).
 - `docs/decisoes.md`: todas as decisões do projeto e o motivo de cada uma.
 - `src/lib/coleta-web.ts`: instrução e regras da coleta de sites e notícias.
+- `src/lib/coleta-meta.ts`: busca de anúncios da Meta, por anunciante e por tema (descoberta).
 - `src/lib/meta-ads.ts`: leitura da conta de anúncios na Meta (Marketing API).
 - `src/lib/precos.ts`: preços usados para calcular o custo estimado. A fatura oficial está na Claude Console.
 

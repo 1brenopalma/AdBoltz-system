@@ -65,7 +65,8 @@ const SaidaChecagem = z.object({
       explicacao: z.string(),
     }),
   ),
-  atributosPessoais: z.object({ ok: z.boolean(), explicacao: z.string() }),
+  // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
+  compliance: z.object({ ok: z.boolean(), explicacao: z.string() }),
   promessasSemFato: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
 });
 
@@ -77,8 +78,8 @@ Siga o método da agência e as regras do cliente. Use só fatos das evidências
 Não mude a direção aprovada: público, ângulo, promessa e o começo do gancho vêm dela.`;
 
 const SISTEMA_CHECAGEM = `Você confere um anúncio contra três regras, sem opinar sobre gosto. Responda só o que se pede.
-1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria (ex.: hospedagem, site, domínio) aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
-2. Atributos pessoais: o texto pergunta ou afirma algo sobre a situação pessoal de quem assiste (finanças, dívidas, saúde, aparência, crença, orientação)? ok = true se NÃO faz isso.
+1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
+2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 3. Promessas sem fato: liste promessas, garantias ou afirmações sobre o produto que não estão sustentadas pelas evidências fornecidas. Lista vazia se tudo estiver sustentado.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
@@ -201,18 +202,13 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
   return itens;
 }
 
-function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>): ItemChecagem[] {
+function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean): ItemChecagem[] {
   const falhas = s.produtoNoInicio.filter((p) => !p.ok);
-  return [
+  const itens: ItemChecagem[] = [
     {
       regra: "Produto ou categoria no início do gancho",
       ok: falhas.length === 0,
       detalhe: falhas.length ? falhas.map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ") : "Todos os ganchos começam pelo assunto.",
-    },
-    {
-      regra: "Nada sobre a situação pessoal de quem assiste",
-      ok: s.atributosPessoais.ok,
-      detalhe: s.atributosPessoais.explicacao,
     },
     {
       regra: "Promessas sustentadas pelas evidências",
@@ -222,6 +218,11 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>): ItemChecagem[]
         : "Tudo sustentado.",
     },
   ];
+  // Compliance só é conferido quando o cliente tem regras cadastradas (D24).
+  if (temCompliance) {
+    itens.splice(1, 0, { regra: "Compliance do cliente", ok: s.compliance.ok, detalhe: s.compliance.explicacao });
+  }
+  return itens;
 }
 
 // ---------- Contexto comum a todos os roteiros do lote ----------
@@ -230,6 +231,7 @@ type Contexto = {
   sistema: Anthropic.TextBlockParam[];
   corpusFatos: string;
   textoEvidencias: string;
+  compliance: string | null;
 };
 
 // Versões do método usadas na escrita. Sem elas (execuções antigas), vale o método gravado no lote.
@@ -268,6 +270,7 @@ async function montarContexto(
   const { codigos: _c, ...analiseSemCodigos } = conteudo;
   void _c;
 
+  const compliance = cliente?.compliance?.trim() || null;
   const sistema: Anthropic.TextBlockParam[] = [
     { type: "text", text: SISTEMA_ESCRITA },
     {
@@ -277,6 +280,7 @@ async function montarContexto(
         mGlobal.texto,
         "# REGRAS DESTE CLIENTE",
         mCliente?.texto?.trim() || "Nenhuma regra específica cadastrada.",
+        compliance ? `# COMPLIANCE DESTE CLIENTE (obrigatório, vale acima do método)\n${compliance}` : "",
         "# CLIENTE",
         `Nome: ${cliente?.nome}`,
         cliente?.site ? `Site: ${cliente.site}` : "",
@@ -293,7 +297,7 @@ async function montarContexto(
     },
   ];
   const corpusFatos = [textoEvidencias, cliente?.descricao ?? "", cliente?.site ?? ""].join("\n");
-  return { contexto: { sistema, corpusFatos, textoEvidencias }, clienteId: lote.clienteId };
+  return { contexto: { sistema, corpusFatos, textoEvidencias, compliance }, clienteId: lote.clienteId };
 }
 
 function pedidoDoRoteiro(d: Direcao, instrucao: string | null, estrutura: Estrutura | null): string {
@@ -344,7 +348,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro): Anthropic.MessageCre
     messages: [
       {
         role: "user",
-        content: `EVIDÊNCIAS DO CLIENTE:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\nEVIDÊNCIAS DO CLIENTE:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
@@ -464,12 +468,17 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       await salvar();
       const conteudo = lerJson(resposta, SaidaRoteiro);
 
-      registrar("nota", "Conferindo regras (produto no início, atributos pessoais, promessas com fato).");
+      registrar(
+        "nota",
+        contexto.compliance
+          ? "Conferindo regras (produto no início, compliance do cliente, promessas com fato)."
+          : "Conferindo regras (produto no início, promessas com fato).",
+      );
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
         ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estrutura)),
-        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem)),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = gasto() - antes;
       maiorUsd = Math.max(maiorUsd, custoDeste);
@@ -597,7 +606,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       checagens.somar(respChecagem.usage);
       const checagem = [
         ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estruturaDe(d))),
-        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem)),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {
         const c = criarConsumo();

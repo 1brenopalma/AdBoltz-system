@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "aa42878c-180d-403f-b42e-4a1ce1cb124b",
+  "prevIds": [
+    "acaf38da-c6db-4bdc-94af-285b562f8dcc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "compliance"
+      ],
+      "writes": [
+        "s|col|public.clientes.compliance",
+        "n|col|public.clientes.compliance",
+        "e|col|public.clientes.compliance"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "compliance",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

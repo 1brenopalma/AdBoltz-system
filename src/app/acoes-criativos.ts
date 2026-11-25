@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, campanhas, direcoes, estruturas, execucoes, lotes, materiais, roteiros } from "@/db/schema";
+import { analises, campanhas, clientes, direcoes, estruturas, execucoes, lotes, materiais, roteiros } from "@/db/schema";
 import { blocoCampanha } from "@/lib/campanha";
 import { validarEstrutura, type Parte } from "@/lib/estrutura";
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
@@ -36,6 +36,14 @@ export async function salvarMetodoAcao(clienteId: string | null, form: FormData)
   await salvarMetodo(clienteId, texto, nota);
   if (clienteId) revalidatePath("/clientes/[id]", "layout");
   else revalidatePath("/metodo");
+}
+
+// Compliance do cliente (D24): texto livre; vazio desliga a regra na escrita e na checagem.
+export async function salvarCompliance(clienteId: string, form: FormData) {
+  const texto = String(form.get("texto") ?? "").trim().slice(0, 6000);
+  const db = await getDb();
+  await db.update(clientes).set({ compliance: texto || null }).where(eq(clientes.id, clienteId));
+  revalidatePath("/clientes/[id]", "layout");
 }
 
 function validarPedido(p: PedidoLote): PedidoLote {

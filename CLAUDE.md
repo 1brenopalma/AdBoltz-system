@@ -43,7 +43,7 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 | Fonte | Como | Estado |
 |---|---|---|
 | Sites, concorrentes, notícias | Claude com busca e leitura (`src/lib/coleta-web.ts`) | rodando (2 coletas no UOL Host) |
-| Anúncios da Meta | Apify, ator memo23 (`src/lib/apify.ts`, `src/lib/coleta-meta.ts`) | construído, não rodado; transcrição a fazer |
+| Anúncios da Meta | Apify, ator memo23 (`src/lib/apify.ts`, `src/lib/coleta-meta.ts`). Descoberta por tema (`descoberta_meta`, D22 e D23): descobrir (frase exata, mais vistos) e medir (total de anúncios ativos por página, `onlyTotal`); ranking em `execucoes.resultado`, sem evidência. Os marcados no ranking (`src/components/ranking-anunciantes.tsx`) são coletados pelo código da página | busca por anunciante rodada; descoberta rodada uma vez na versão de D22, a de duas etapas ainda não; transcrição a fazer |
 | Materiais do cliente (call de onboarding, briefing) | Upload na tela; o Claude extrai trechos literais (`src/lib/material.ts`) | construído, não rodado |
 | Comentários | YouTube API oficial; Instagram e TikTok via Apify | a fazer |
 | Reclame Aqui e reviews | Apify | a fazer |
@@ -56,6 +56,7 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - Escrita dos roteiros: `src/lib/roteiro.ts` (saída estruturada, texto montado pelo código, checagem por código e por Claude, modos fila e imediato). Tabela `roteiros` com versões. Filas pendentes são retomadas ao abrir o banco (`src/db/index.ts`).
 - Estruturas de vídeo: tabela `estruturas` (`src/lib/estrutura.ts`), editadas em `/metodo` (`src/components/editor-estruturas.tsx`). Cada direção de vídeo aponta para uma (`direcoes.estrutura_id`; nula = a primeira, clássica). O pedido do lote diz quais valem; o roteiro segue as partes dela e a checagem confere.
 - A escrita usa sempre o método atual; a execução guarda `metodoGlobalId` e `metodoClienteId` em `parametros`.
+- O método global não cita exemplos de nicho (D24). Compliance é por cliente (`clientes.compliance`, tela Copy): quando preenchido, entra na direção e na escrita como obrigatório e vira regra da checagem; vazio, não há regra de compliance.
 - A fazer: transformar motivos de reprovação em regras sugeridas para o método.
 
 ## Desempenho (acompanhamento das campanhas na Meta)
@@ -63,7 +64,8 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - Marketing API oficial, só leitura (`ads_read`), versão em `META_API` (`src/lib/meta-ads.ts`). Token de usuário do sistema do Business Manager da AdBoltz em `META_ACCESS_TOKEN` (`.env.local`), no cabeçalho Authorization; `META_APP_SECRET` opcional gera o `appsecret_proof`. Sem custo, então não vira linha em `execucoes`.
 - O cliente compartilha a conta de anúncios com o Business Manager da AdBoltz como parceiro. A conta fica em `clientes.meta_conta_id` (`act_...`); o último teste de conexão guarda nome, moeda e fuso em `clientes.meta_conta`.
 - Tabelas: `meta_campanhas` (campanhas da conta, id da Meta; não confundir com `campanhas`, as ofertas pontuais da Copy) e `meta_metricas` (uma linha por anúncio e dia, com `acoes` e `valores` inteiros da Meta para escolher o resultado de cada campanha na leitura).
-- Ações em `src/app/acoes-desempenho.ts`. Estado: conexão e lista de campanhas construídas, não testadas com conta real; sincronização diária dos números e dashboard a fazer.
+- Ações em `src/app/acoes-desempenho.ts`. Estado: conexão e lista de campanhas construídas, não testadas com conta real; sincronização diária dos números a fazer.
+- Dashboard (D21): leitura e contas em `src/lib/desempenho.ts` (`resumir`, `TIPOS` de resultado por objetivo, `exemplo` enquanto não há números), gráfico em `src/components/grafico-diario.tsx`. Sem números da conta, a tela usa o exemplo com aviso; o exemplo nunca vai para o banco.
 - Cada roteiro vai ganhar um código no nome do anúncio, para ligar o desempenho ao roteiro, à direção e à estrutura (D18).
 
 ## Segurança

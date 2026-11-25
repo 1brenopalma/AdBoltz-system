@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, evidencias, materiais } from "@/db/schema";
+import { analises, evidencias, execucoes, materiais } from "@/db/schema";
 import {
   atualizarCliente,
   iniciarAnalise,
   iniciarColetaMeta,
   iniciarColetaWeb,
+  iniciarDescobertaMeta,
   iniciarExtracaoMaterial,
 } from "@/app/actions";
 import { AvatarCliente, urlFoto } from "@/components/avatar-cliente";
@@ -16,13 +17,14 @@ import { CabecalhoTela, Carregando, Secao, Trilho, type Etapa, type Situacao } f
 import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { FormFoto } from "@/components/form-foto";
+import { RankingAnunciantes } from "@/components/ranking-anunciantes";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { ListaEvidencias } from "@/components/lista-evidencias";
 import { VisaoAnalise } from "@/components/visao-analise";
 import { custoMaximoAnalise, tokensEstimados, type AnaliseGuardada } from "@/lib/analise";
 import { AGUARDE, carregarCliente, execucoesRodando, SEM_APIFY, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
 import { CATEGORIAS, COLETA_WEB } from "@/lib/coleta-web";
-import { COLETA_META } from "@/lib/coleta-meta";
+import { COLETA_META, DESCOBERTA_META, paginaDoAnunciante, type ResultadoDescoberta } from "@/lib/coleta-meta";
 import { dataHora } from "@/lib/formato";
 import { custoMaximoExtracao } from "@/lib/material";
 import { formatarUsd } from "@/lib/precos";
@@ -80,6 +82,16 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const evidenciasDoMaterial = (materialId: string) =>
     lista.filter((e) => e.url === `/api/clientes/${id}/materiais/${materialId}`);
   const maximoAnalise = custoMaximoAnalise(tokensEstimados(lista));
+  // Última descoberta de anunciantes com ranking (mesmo parada no meio, o que já veio vale).
+  const [descoberta] = await db
+    .select({ resultado: execucoes.resultado, iniciadoEm: execucoes.iniciadoEm, status: execucoes.status })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, id), eq(execucoes.tipo, "descoberta_meta"), sql`${execucoes.resultado} is not null`))
+    .orderBy(desc(execucoes.iniciadoEm))
+    .limit(1);
+  const resultadoDescoberta = descoberta?.resultado as ResultadoDescoberta | undefined;
+  const ranking = resultadoDescoberta?.ranking ?? [];
+  const ehCliente = (pagina: string) => paginaDoAnunciante(pagina, cliente.nome);
 
   // Situação de cada etapa, para o trilho e para o número de cada seção.
   const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
@@ -116,8 +128,12 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     {
       nome: "Anúncios da Meta",
       ancora: "anuncios",
-      situacao: etapa("coleta_meta", meta.length > 0),
-      detalhe: tiposRodando.has("coleta_meta") ? "coletando agora" : meta.length ? `${meta.length} anúncios` : "não coletado",
+      situacao: etapa(tiposRodando.has("descoberta_meta") ? "descoberta_meta" : "coleta_meta", meta.length > 0),
+      detalhe: tiposRodando.has("descoberta_meta")
+        ? "descobrindo anunciantes"
+        : tiposRodando.has("coleta_meta")
+          ? "coletando agora"
+          : meta.length ? `${meta.length} anúncios` : "não coletado",
     },
     {
       nome: "Evidências",
@@ -140,7 +156,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   ];
   const sit = Object.fromEntries(etapas.map((e) => [e.ancora, e.situacao])) as Record<string, Situacao>;
 
-  // Anunciantes sugeridos: o próprio cliente, os concorrentes cadastrados e os da última análise.
+  // Anunciantes sugeridos para a busca por nome: o próprio cliente, os concorrentes cadastrados e os da última
+  // análise. Os da descoberta são marcados direto no ranking (busca pela página).
   const nomesDaAnalise = analise ? (analise.conteudo as AnaliseGuardada).concorrentes.map((c) => c.nome) : [];
   const sugeridos: string[] = [];
   for (const nome of [cliente.nome, ...(cliente.concorrentes ?? "").split("\n"), ...nomesDaAnalise]) {
@@ -276,6 +293,55 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           pago="pago"
           estado={`${meta.length} anúncios${ultima(meta)}`}
         >
+          <div className="space-y-3 border-b border-zinc-100 pb-4">
+            <h3 className="font-semibold text-zinc-900">Descobrir quem anuncia no nicho</h3>
+            <p className="text-sm text-zinc-600">
+              Em duas etapas: busca os anúncios mais vistos de cada tema (frase exata) e junta por página; depois mede o
+              total de anúncios ativos das {DESCOBERTA_META.candidatosParaMedir} páginas que mais aparecem. Os maiores
+              ficam no topo. Não salva evidência: marque quem é do nicho e busque os anúncios deles.
+            </p>
+            {descoberta && resultadoDescoberta && ranking.length > 0 && (
+              <RankingAnunciantes
+                linhas={ranking.map((p) => ({
+                  pagina: p.pagina,
+                  paginaId: p.paginaId,
+                  anuncios: p.anuncios,
+                  termos: p.termos.length,
+                  maiorTempoNoAr: p.maiorTempoNoAr,
+                  videos: p.videos,
+                  exemplo: p.exemplo,
+                  totalAtivos: p.totalAtivos ?? null,
+                  totalExato: p.totalExato !== false,
+                  doCliente: ehCliente(p.pagina),
+                }))}
+                cabecalho={`Descoberta de ${dataHora(descoberta.iniciadoEm).slice(0, 5)}${descoberta.status === "concluida" ? "" : " (parcial)"}, termos: ${resultadoDescoberta.termos.map((t) => `"${t}"`).join(", ")}. ${resultadoDescoberta.medido ? "Ordem: total de anúncios ativos da página no Brasil." : "Sem medição: ordem por em quantos termos a página apareceu."}`}
+                medido={Boolean(resultadoDescoberta.medido)}
+                totalTermos={resultadoDescoberta.termos.length}
+                maxSelecao={COLETA_META.maxAnunciantes}
+                custoPorAnunciante={COLETA_META.custoEstimadoPorAnuncianteUsd}
+                tetoUsd={COLETA_META.tetoUsd}
+                desabilitado={rodando || !temApify}
+                motivoDesabilitado={!temApify ? SEM_APIFY : rodando ? AGUARDE : undefined}
+                acao={iniciarColetaMeta.bind(null, id)}
+              />
+            )}
+            <FormColetaMeta
+              sugeridos={[]}
+              rotuloBotao="Descobrir anunciantes por tema"
+              instrucao={`Termos para buscar (um por linha, até ${DESCOBERTA_META.maxTermos}). Use as palavras que os anúncios do nicho usam.`}
+              unidade="termos"
+              exemplo={"revisão de financiamento\nparcela do carro\njuros abusivos"}
+              custoPorAnunciante={DESCOBERTA_META.custoEstimadoPorTermoUsd}
+              custoExtra={DESCOBERTA_META.custoEstimadoMedicaoUsd}
+              notaCusto={`, mais a medição de ${DESCOBERTA_META.candidatosParaMedir} páginas`}
+              maxAnunciantes={DESCOBERTA_META.maxTermos}
+              tetoUsd={DESCOBERTA_META.tetoUsd}
+              desabilitado={rodando || !temApify}
+              motivoDesabilitado={!temApify ? SEM_APIFY : rodando ? AGUARDE : undefined}
+              acao={iniciarDescobertaMeta.bind(null, id)}
+            />
+          </div>
+          <h3 className="font-semibold text-zinc-900">Buscar anúncios por nome do anunciante</h3>
           <p className="text-sm text-zinc-600">
             Anúncios ativos no Brasil de cada anunciante, pela Biblioteca de Anúncios (via Apify), com texto, tempo no ar,
             formato e botão.
@@ -390,3 +456,4 @@ function Campo({
     </label>
   );
 }
+
