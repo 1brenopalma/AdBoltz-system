@@ -1,0 +1,259 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2b0d3f40-8244-4007-9d20-67b1d5eb113c",
+  "prevIds": [
+    "928d7022-233f-41ed-a620-d28895224da3"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "referencias"
+      ],
+      "writes": [
+        "s|tbl|public.referencias",
+        "n|tbl|public.referencias",
+        "e|tbl|public.referencias",
+        "n|rel|public.referencias",
+        "n|type|public.referencias",
+        "n|rel|public.referencias_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "formatos_anuncio",
+        "partes"
+      ],
+      "writes": [
+        "s|col|public.formatos_anuncio.partes",
+        "n|col|public.formatos_anuncio.partes",
+        "e|col|public.formatos_anuncio.partes"
+      ],
+      "reads": [
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "referencias"
+      ],
+      "writes": [
+        "s|fk|public.referencias.referencias_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "n|fk|public.referencias.referencias_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "e|fk|public.referencias.referencias_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "n|con|public.referencias.referencias_formato_anuncio_id_formatos_anuncio_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.referencias",
+        "n|sch|public",
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public",
+        "n|col|public.referencias.formato_anuncio_id",
+        "n|col|public.formatos_anuncio.id",
+        "e|uniqueness|public.formatos_anuncio.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "referencias",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "partes",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "titulo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "formato_anuncio_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "texto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "porque",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "ativa",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "referencias_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "formato_anuncio_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "formatos_anuncio",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "referencias_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

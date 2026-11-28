@@ -100,7 +100,7 @@ export function VisaoAnalise({
   evidencias: Record<string, Ev>;
   criadoEm: string;
 }) {
-  const secoes = ["reclamacoes", "cliente", "dores", "desejos", "objecoes", "concorrentes", "saturacao", "frases", "lacunas"];
+  const secoes = ["personas", "reclamacoes", "cliente", "dores", "desejos", "objecoes", "concorrentes", "saturacao", "frases", "lacunas"];
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const alternar = (s: string) =>
     setAbertas((a) => {
@@ -112,6 +112,7 @@ export function VisaoAnalise({
 
   const fontes: Fontes = { codigos: analise.codigos, evidencias };
   const reclamacoes = analise.reclamacoesContraCliente;
+  const personas = analise.personas;
   const literais = analise.frases.filter((f) => f.literal).length;
 
   return (
@@ -134,6 +135,38 @@ export function VisaoAnalise({
       </div>
 
       <div className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
+        {personas === undefined ? (
+          <p className="px-4 py-2.5 text-sm text-zinc-500">
+            Esta análise é anterior às personas. Refaça a análise para a direção dos criativos poder se espalhar entre
+            elas.
+          </p>
+        ) : (
+          <Secao aberta={abertas.has("personas")} aoAlternar={() => alternar("personas")} titulo="Personas" qtd={personas.length}>
+            {personas.length === 0 ? (
+              <p className="text-zinc-500">As evidências não mostraram grupos diferentes de quem compra.</p>
+            ) : (
+              <ol className="space-y-3">
+                {personas.map((p, i) => (
+                  <li key={i}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`rounded px-1.5 text-xs ${FORCA[p.forca]?.cor ?? ""}`}>{FORCA[p.forca]?.nome ?? p.forca}</span>
+                      <span className="font-medium">{p.nome}</span>
+                      <span className="text-xs text-zinc-500">{p.consciencia}</span>
+                      <Refs codigos={p.evidencias} fontes={fontes} />
+                    </div>
+                    <p className="text-zinc-600">{p.quem}</p>
+                    <dl className="mt-1 grid gap-x-4 sm:grid-cols-[60px_1fr]">
+                      <dt className="text-zinc-500">Quer</dt>
+                      <dd>{p.quer}</dd>
+                      <dt className="text-zinc-500">Trava</dt>
+                      <dd>{p.trava}</dd>
+                    </dl>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Secao>
+        )}
         {reclamacoes === undefined ? (
           <p className="px-4 py-2.5 text-sm text-zinc-500">
             Esta análise é anterior à separação das reclamações contra o cliente. Refaça a análise para ver essa seção.

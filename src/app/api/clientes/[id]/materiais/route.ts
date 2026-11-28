@@ -1,13 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { campanhas, clientes, materiais } from "@/db/schema";
-import { lerTexto, limparTexto, MATERIAL } from "@/lib/material";
+import { abrirExtracao, executarExtracaoMaterial, lerTexto, limparTexto, MATERIAL, NATUREZAS } from "@/lib/material";
 
-// Material do cliente: arquivo (PDF, DOCX, TXT, MD) ou texto colado. Fica em data/materiais (fora do git).
+// Material do cliente ou falas do público: arquivo (PDF, DOCX, TXT, MD, CSV) ou texto colado. Fica em data/materiais (fora do git).
+// Guardar é grátis; a extração das evidências, paga, começa logo depois (menos em material de campanha).
 const PASTA = path.join(process.cwd(), "data", "materiais");
 
 export async function POST(request: NextRequest, ctx: RouteContext<"/api/clientes/[id]/materiais">) {
@@ -21,6 +22,9 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/cliente
   const arquivo = form.get("arquivo");
   const colado = String(form.get("texto") ?? "");
   const campanhaId = String(form.get("campanhaId") ?? "") || null;
+  const naturezaPedida = String(form.get("natureza") ?? "");
+  // Material de campanha é sempre interno (entra inteiro no lote, sem extração).
+  const natureza = !campanhaId && naturezaPedida in NATUREZAS ? naturezaPedida : "interno";
   if (campanhaId) {
     const [c] = await db
       .select({ id: campanhas.id })
@@ -64,7 +68,18 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/api/cliente
     );
   }
 
-  await db.insert(materiais).values({ clienteId: id, campanhaId, nome, descricao, arquivo: arquivoSalvo, tipo, texto });
+  const [material] = await db
+    .insert(materiais)
+    .values({ clienteId: id, campanhaId, nome, descricao, arquivo: arquivoSalvo, tipo, natureza, texto })
+    .returning({ id: materiais.id });
+  // Arquivo do cliente (não de campanha): a extração das evidências começa em seguida (D45). A tela mostra o
+  // custo máximo antes de enviar. Se não der para começar agora, o arquivo fica guardado e a tela avisa.
+  let aviso: string | null = null;
+  if (!campanhaId) {
+    const extracao = await abrirExtracao(material.id);
+    if ("execucaoId" in extracao) after(() => executarExtracaoMaterial(extracao.execucaoId));
+    else aviso = `Arquivo guardado, mas a extração não começou: ${extracao.motivo} Use "Extrair evidências" nele.`;
+  }
   revalidatePath("/clientes/[id]", "layout");
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, aviso });
 }

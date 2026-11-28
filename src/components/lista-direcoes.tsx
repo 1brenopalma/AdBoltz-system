@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import {
+  aceitarSugestoesDeFormato,
   aprovarPropostas,
   definirStatusDirecao,
   editarDirecao,
+  escolherFormato,
+  excluirPauta,
 } from "@/app/acoes-criativos";
+import { Selo, type Tom } from "@/components/bloco";
+import { BotaoExcluir } from "@/components/botao-excluir";
 
 export type DirecaoTela = {
   id: string;
@@ -23,42 +28,65 @@ export type DirecaoTela = {
   status: string;
   editada: boolean;
   estruturaId: string | null;
+  persona: string | null;
+  // A dor que a pauta ataca, a força dela na análise e quantas falas do público a sustentam (nulos em pautas antigas).
+  dor: string | null;
+  forcaDor: string | null;
+  falasPublico: number | null;
+  // Formato escolhido por você (nulo = ainda não escolheu).
+  formatoAnuncioId: string | null;
+  // O que o Claude sugeriu, e até duas alternativas.
+  formatoSugeridoId: string | null;
+  formatosAlternativos: string[];
 };
 
-const COR_STATUS: Record<string, string> = {
-  proposta: "bg-zinc-100 text-zinc-700",
-  aprovada: "bg-emerald-100 text-emerald-800",
-  descartada: "bg-red-100 text-red-700",
+const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atencao" }> = {
+  proposta: { nome: "a decidir", tom: "ambar", icone: "atencao" },
+  aprovada: { nome: "aprovada", tom: "verde", icone: "feito" },
+  descartada: { nome: "descartada", tom: "cinza" },
 };
-const NOME_STATUS: Record<string, string> = {
-  proposta: "a revisar",
-  aprovada: "aprovada",
-  descartada: "descartada",
+// Força da dor na análise (D38). A cor é a intensidade da dor, pedida pelo Breno: forte vermelha, média amarela, fraca cinza.
+const FORCA: Record<string, { nome: string; tom: Tom }> = {
+  alta: { nome: "dor forte", tom: "vermelho" },
+  media: { nome: "dor média", tom: "ambar" },
+  baixa: { nome: "dor fraca", tom: "cinza" },
 };
-// Quantas direções aparecem antes do fade; o resto abre no botão.
-const VISIVEIS = 2;
 
+const BOTAO = "rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
+const CAMPO = "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2";
+
+// As pautas de um lote, uma por linha, todas fechadas. Abrir uma mostra o gancho, a dor, a escolha do formato
+// e os botões de decisão.
 export function ListaDirecoes({
   loteId,
   itens,
-  formatos,
+  midias,
   niveis,
-  estruturas,
+  formatosAnuncio,
+  personas,
 }: {
   loteId: string;
   itens: DirecaoTela[];
-  formatos: Record<string, string>;
+  midias: Record<string, string>;
+  // Todos os formatos de anúncio (os arquivados só aparecem se a direção já aponta para eles).
+  // partes: os rótulos do esqueleto do formato (as partes do vídeo depois dos 3 ganchos).
+  formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[] }[];
+  // Nomes das personas da análise do lote (vazio em análise antiga).
+  personas: string[];
   niveis: readonly string[];
-  // A primeira é a padrão (vale para vídeo sem estrutura escolhida).
-  estruturas: { id: string; nome: string; ativa: boolean }[];
 }) {
-  const nomeEstrutura = (id: string | null) =>
-    (estruturas.find((e) => e.id === id) ?? estruturas[0])?.nome ?? "";
+  const nomeFormato = (id: string | null) => formatosAnuncio.find((f) => f.id === id)?.nome ?? null;
+  const serve = (f: { midia: string }, midia: string) =>
+    f.midia === "ambos" || (midia.startsWith("video") ? f.midia === "video" : f.midia === "estatico");
+  const [aberta, setAberta] = useState<string | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
-  const [todas, setTodas] = useState(false);
-  const escondidas = Math.max(0, itens.length - VISIVEIS);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
+  // Pautas ainda sem formato, havendo formato ativo que sirva à mídia.
+  const precisaDeFormato = (d: DirecaoTela) =>
+    !d.formatoAnuncioId && d.status !== "descartada" && formatosAnuncio.some((f) => f.ativa && serve(f, d.formato));
+  const semFormato = itens.filter(precisaDeFormato).length;
+  const comSugestao = itens.filter((d) => precisaDeFormato(d) && d.formatoSugeridoId).length;
   const aprovadas = itens.filter((d) => d.status === "aprovada").length;
   const propostas = itens.filter((d) => d.status === "proposta").length;
   const rodar = (f: () => Promise<void>) =>
@@ -73,246 +101,325 @@ export function ListaDirecoes({
 
   return (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-zinc-600">
-          {aprovadas} aprovadas, {propostas} a revisar,{" "}
-          {itens.length - aprovadas - propostas} descartadas.
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-zinc-500">
+          {aprovadas} aprovadas, {propostas} a decidir, {itens.length - aprovadas - propostas} descartadas
+          {semFormato > 0 ? `, ${semFormato} sem formato escolhido` : ""}.
         </span>
+        {comSugestao > 0 && (
+          <button disabled={pendente} onClick={() => rodar(() => aceitarSugestoesDeFormato(loteId))} className={BOTAO}>
+            Aceitar as {comSugestao} sugestões de formato
+          </button>
+        )}
         {propostas > 0 && (
           <button
             disabled={pendente}
             onClick={() => rodar(() => aprovarPropostas(loteId))}
-            className="ml-auto rounded-md border border-emerald-300 bg-white px-3 py-1.5 font-medium text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+            className="rounded-lg bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
           >
-            Aprovar as {propostas} a revisar
+            Aprovar as {propostas} a decidir
           </button>
         )}
       </div>
-      {erro && <p className="text-red-700">{erro}</p>}
+      {erro && <p className="rounded-xl bg-red-100 px-3 py-2 text-red-700">{erro}</p>}
 
-      <ol className="space-y-2">
-        {(todas ? itens : itens.slice(0, VISIVEIS)).map(cartao)}
-      </ol>
-      {escondidas > 0 && !todas && (
-        <div className="relative">
-          {/* Prévia da próxima direção, cortada e sumindo no fade. */}
-          <ol
-            aria-hidden
-            className="pointer-events-none max-h-24 overflow-hidden select-none"
-            style={{
-              maskImage:
-                "linear-gradient(to bottom, black 0, transparent 100%)",
-            }}
-          >
-            {cartao(itens[VISIVEIS])}
-          </ol>
-          <button
-            onClick={() => setTodas(true)}
-            className="absolute inset-x-0 bottom-0 mx-auto w-fit rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 shadow-sm hover:bg-zinc-50"
-          >
-            Mostrar mais {escondidas}{" "}
-            {escondidas === 1 ? "direção" : "direções"}
-          </button>
-        </div>
-      )}
-      {todas && itens.length > VISIVEIS && (
-        <button
-          onClick={() => setTodas(false)}
-          className="text-zinc-600 hover:underline"
-        >
-          Mostrar só as {VISIVEIS} primeiras
-        </button>
-      )}
+      <ol className="space-y-2">{itens.map(cartao)}</ol>
     </div>
   );
 
   function cartao(d: DirecaoTela) {
+    const estaAberta = aberta === d.id;
+    const st = STATUS[d.status] ?? { nome: d.status, tom: "cinza" as Tom };
+    const forca = d.forcaDor ? FORCA[d.forcaDor] : null;
+    const formato = nomeFormato(d.formatoAnuncioId);
+    const midia = `${midias[d.formato] ?? d.formato}${d.duracao ? ` · ${d.duracao}` : ""}`;
     return (
-      <li
-        key={d.id}
-        className={`rounded-lg border bg-white p-3 ${d.status === "descartada" ? "border-zinc-200 opacity-60" : "border-zinc-200"}`}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-zinc-400">#{d.ordem}</span>
-          <span className="font-medium">
-            {formatos[d.formato] ?? d.formato}
-            {d.duracao ? ` · ${d.duracao}` : ""}
-          </span>
-          <span
-            className={`rounded px-1.5 text-xs ${COR_STATUS[d.status] ?? ""}`}
-          >
-            {NOME_STATUS[d.status] ?? d.status}
-          </span>
-          {d.editada && (
-            <span className="rounded bg-sky-50 px-1.5 text-xs text-sky-700">
-              editada por você
-            </span>
-          )}
-          <span className="ml-auto flex gap-2">
-            {d.status !== "aprovada" && (
-              <button
-                disabled={pendente}
-                onClick={() =>
-                  rodar(() => definirStatusDirecao(d.id, "aprovada"))
-                }
-                className="text-emerald-700 hover:underline"
-              >
-                Aprovar
-              </button>
-            )}
-            {d.status !== "descartada" && (
-              <button
-                disabled={pendente}
-                onClick={() =>
-                  rodar(() => definirStatusDirecao(d.id, "descartada"))
-                }
-                className="text-red-700 hover:underline"
-              >
-                Descartar
-              </button>
-            )}
+      <li key={d.id} className={`rounded-xl border bg-white ${estaAberta ? "border-zinc-300" : "border-zinc-200"} ${d.status === "descartada" ? "opacity-60" : ""}`}>
+        {/* Linha fechada: uma linha só, com o ângulo resumido. Decidir é dentro da pauta aberta. */}
+        <button
+          type="button"
+          aria-expanded={estaAberta}
+          onClick={() => {
+            setAberta(estaAberta ? null : d.id);
+            setEditando(null);
+          }}
+          className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-zinc-100/60"
+        >
+          <svg viewBox="0 0 16 16" className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform motion-reduce:transition-none ${estaAberta ? "rotate-90" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+            <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="shrink-0 font-mono text-xs text-zinc-400">#{d.ordem}</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{d.angulo}</span>
+          <span className="flex shrink-0 items-center gap-2">
+            {/* A força da dor aparece sempre: pauta anterior à regra da dor (D38) não tem a dor registrada. */}
+            {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">dor não registrada</Selo>}
+            {/* "A decidir" é o estado padrão: já aparece na linha do lote. Só aprovada e descartada ganham selo. */}
             {d.status !== "proposta" && (
-              <button
-                disabled={pendente}
-                onClick={() =>
-                  rodar(() => definirStatusDirecao(d.id, "proposta"))
-                }
-                className="text-zinc-600 hover:underline"
-              >
-                Voltar para revisão
-              </button>
+              <Selo tom={st.tom} icone={st.icone}>
+                {st.nome}
+              </Selo>
             )}
-            <button
-              onClick={() => setEditando(editando === d.id ? null : d.id)}
-              className="text-sky-700 hover:underline"
-            >
-              {editando === d.id ? "Fechar edição" : "Editar"}
-            </button>
           </span>
-        </div>
+        </button>
 
-        {editando !== d.id ? (
-          <div className="mt-2 space-y-1">
-            <p className="text-base font-medium text-zinc-900">
-              “{d.inicioGancho}...”
-            </p>
-            <dl className="grid gap-x-3 gap-y-0.5 sm:grid-cols-[110px_1fr]">
-              <dt className="text-zinc-500">Público</dt>
-              <dd>
-                {d.publico}{" "}
-                <span className="text-zinc-500">({d.consciencia})</span>
-              </dd>
-              <dt className="text-zinc-500">Ângulo</dt>
-              <dd>{d.angulo}</dd>
-              <dt className="text-zinc-500">Gancho</dt>
-              <dd>{d.tipoGancho}</dd>
-              <dt className="text-zinc-500">Promessa</dt>
-              <dd>{d.promessa}</dd>
-              {d.formato.startsWith("video") && (
-                <>
-                  <dt className="text-zinc-500">Estrutura</dt>
-                  <dd>{nomeEstrutura(d.estruturaId)}</dd>
-                </>
-              )}
-              <dt className="text-zinc-500">Por quê</dt>
-              <dd className="text-zinc-600">
-                {d.porque}{" "}
-                <span className="text-xs text-sky-700">
-                  {d.evidencias.join(" ")}
-                </span>
-              </dd>
-            </dl>
+        {estaAberta && (
+          <div className="space-y-4 border-t border-zinc-200 px-4 py-4">
+            {editando === d.id ? (
+              formularioDeEdicao(d)
+            ) : (
+              <>
+                <p className="text-zinc-500">{[formato, midia].filter(Boolean).join(" · ")}</p>
+                <p className="text-base leading-7 font-medium text-zinc-900">{d.angulo}</p>
+                <blockquote className="border-l-2 border-acao pl-3 leading-7 text-zinc-900">“{d.inicioGancho}...”</blockquote>
+
+                {!d.dor && (
+                  <Parte rotulo="Dor que a pauta ataca">
+                    <p className="text-zinc-500">
+                      Não registrada: esta pauta foi criada antes de o sistema guardar a dor e a força dela. As pautas dos próximos lotes
+                      trazem os dois.
+                    </p>
+                  </Parte>
+                )}
+                {d.dor && (
+                  <Parte rotulo="Dor que a pauta ataca">
+                    <p className="text-zinc-900">{d.dor}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-zinc-500">
+                      {forca && <Selo tom={forca.tom}>{forca.nome}</Selo>}
+                      {d.falasPublico != null &&
+                        (d.falasPublico === 0 ? "nenhuma fala do público sustenta" : d.falasPublico === 1 ? "1 fala do público sustenta" : `${d.falasPublico} falas do público sustentam`)}
+                    </p>
+                  </Parte>
+                )}
+
+                {d.status !== "descartada" && seletorDeFormato(d)}
+
+                <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                  {d.persona && <Dado rotulo="Persona">{d.persona}</Dado>}
+                  <Dado rotulo="Público">
+                    {d.publico} <span className="text-zinc-500">({d.consciencia})</span>
+                  </Dado>
+                  <Dado rotulo="Tipo de gancho">{d.tipoGancho}</Dado>
+                  <Dado rotulo="Promessa">{d.promessa}</Dado>
+                  {d.formato.startsWith("video") && (formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)?.partes.length ?? 0) > 0 && (
+                    <Dado rotulo="Partes do vídeo" largo>
+                      3 ganchos · {formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)!.partes.join(" · ")}
+                    </Dado>
+                  )}
+                  <Dado rotulo="Por que esta pauta" largo>
+                    {d.porque} <span className="text-xs text-sky-700">{d.evidencias.join(" ")}</span>
+                  </Dado>
+                </dl>
+                {d.editada && <p className="text-xs text-zinc-500">Editada por você.</p>}
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
+                  {d.status !== "aprovada" && (
+                    <button
+                      disabled={pendente}
+                      onClick={() => rodar(() => definirStatusDirecao(d.id, "aprovada"))}
+                      className="rounded-lg bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                    >
+                      Aprovar
+                    </button>
+                  )}
+                  <button onClick={() => setEditando(d.id)} className={BOTAO}>
+                    Editar
+                  </button>
+                  {d.status !== "descartada" && (
+                    <button disabled={pendente} onClick={() => rodar(() => definirStatusDirecao(d.id, "descartada"))} className={BOTAO}>
+                      Descartar
+                    </button>
+                  )}
+                  {d.status !== "proposta" && (
+                    <button disabled={pendente} onClick={() => rodar(() => definirStatusDirecao(d.id, "proposta"))} className={BOTAO}>
+                      Voltar para decisão
+                    </button>
+                  )}
+                  <span className="ml-auto">
+                    <BotaoExcluir
+                      rotulo="Excluir pauta"
+                      confirmacao={`Excluir a pauta #${d.ordem}? Os roteiros dela também são apagados.`}
+                      acao={() => excluirPauta(d.id)}
+                    />
+                  </span>
+                </div>
+              </>
+            )}
           </div>
-        ) : (
-          <form
-            className="mt-3 grid gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = new FormData(e.currentTarget);
-              rodar(async () => {
-                await editarDirecao(d.id, form);
-                setEditando(null);
-              });
-            }}
-          >
-            <Campo
-              nome="inicioGancho"
-              rotulo="Primeiras palavras do gancho"
-              valor={d.inicioGancho}
-            />
-            <Campo nome="publico" rotulo="Público" valor={d.publico} />
-            <label className="block space-y-1">
-              <span className="text-zinc-600">Nível de consciência</span>
-              <select
-                name="consciencia"
-                defaultValue={d.consciencia}
-                className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5"
-              >
-                {niveis.map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            <Campo nome="angulo" rotulo="Ângulo" valor={d.angulo} />
-            <Campo
-              nome="tipoGancho"
-              rotulo="Tipo de gancho"
-              valor={d.tipoGancho}
-            />
-            <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} />
-            {d.formato.startsWith("video") && (
-              <label className="block space-y-1">
-                <span className="text-zinc-600">Estrutura do vídeo</span>
-                <select
-                  name="estruturaId"
-                  defaultValue={d.estruturaId ?? estruturas[0]?.id}
-                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5"
-                >
-                  {estruturas
-                    .filter((e) => e.ativa || e.id === d.estruturaId)
-                    .map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.nome}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            {d.duracao !== null && (
-              <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />
-            )}
-            <div>
-              <button
-                disabled={pendente}
-                className="rounded-md bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700 disabled:opacity-50"
-              >
-                Salvar edição
-              </button>
-            </div>
-          </form>
         )}
       </li>
     );
   }
+
+  // Escolha do formato: a sugestão do Claude, as alternativas e o resto da lista. Quem decide é você (D30).
+  function seletorDeFormato(d: DirecaoTela) {
+    const disponiveis = formatosAnuncio.filter((f) => f.ativa && serve(f, d.formato));
+    if (disponiveis.length === 0 && !d.formatoAnuncioId) return null;
+    const escolhido = nomeFormato(d.formatoAnuncioId);
+    const sugerido = nomeFormato(d.formatoSugeridoId);
+    if (escolhido) {
+      return (
+        <Parte rotulo="Formato do anúncio">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-zinc-900">{escolhido}</span>
+            {sugerido && <span className="text-zinc-500">{sugerido === escolhido ? "sugestão aceita" : `você trocou (a sugestão era ${sugerido})`}</span>}
+            {d.status !== "aprovada" && (
+              <button type="button" disabled={pendente} onClick={() => rodar(() => escolherFormato(d.id, null))} className="ml-auto text-sky-700 hover:underline">
+                Trocar formato
+              </button>
+            )}
+          </p>
+        </Parte>
+      );
+    }
+    const alternativas = d.formatosAlternativos.filter((id) => id !== d.formatoSugeridoId && nomeFormato(id));
+    const jaMostrados = new Set([d.formatoSugeridoId, ...alternativas]);
+    return (
+      <Parte rotulo="Escolha o formato do anúncio" destaque>
+        <div className="flex flex-wrap items-center gap-2">
+          {sugerido && d.formatoSugeridoId && (
+            <BotaoFormato nome={sugerido} marca="sugerido" principal desabilitado={pendente} aoClicar={() => rodar(() => escolherFormato(d.id, d.formatoSugeridoId))} />
+          )}
+          {alternativas.map((id) => (
+            <BotaoFormato key={id} nome={nomeFormato(id) ?? ""} marca="alternativa" desabilitado={pendente} aoClicar={() => rodar(() => escolherFormato(d.id, id))} />
+          ))}
+          <select
+            value=""
+            disabled={pendente}
+            onChange={(e) => {
+              const id = e.target.value;
+              if (id) rodar(() => escolherFormato(d.id, id));
+            }}
+            className="rounded-lg border border-zinc-300 bg-zinc-50 px-2 py-1.5 text-zinc-700"
+          >
+            <option value="">Outro formato...</option>
+            {disponiveis
+              .filter((f) => !jaMostrados.has(f.id))
+              .map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.nome}
+                </option>
+              ))}
+          </select>
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">Sem formato escolhido a pauta não é aprovada.</p>
+      </Parte>
+    );
+  }
+
+  function formularioDeEdicao(d: DirecaoTela) {
+    return (
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          rodar(async () => {
+            await editarDirecao(d.id, form);
+            setEditando(null);
+          });
+        }}
+      >
+        <Campo nome="inicioGancho" rotulo="Primeiras palavras do gancho" valor={d.inicioGancho} largo />
+        <Campo nome="angulo" rotulo="Ângulo" valor={d.angulo} largo />
+        {(personas.length > 0 || d.persona) && (
+          <label className="block space-y-1">
+            <span className="text-zinc-500">Persona</span>
+            <select name="persona" defaultValue={d.persona ?? ""} className={CAMPO}>
+              <option value="">Sem persona</option>
+              {[...new Set([...(d.persona ? [d.persona] : []), ...personas])].map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <Campo nome="publico" rotulo="Público" valor={d.publico} />
+        <label className="block space-y-1">
+          <span className="text-zinc-500">Formato do anúncio</span>
+          <select name="formatoAnuncioId" defaultValue={d.formatoAnuncioId ?? ""} className={CAMPO}>
+            <option value="">Sem formato definido</option>
+            {formatosAnuncio
+              .filter((f) => f.id === d.formatoAnuncioId || (f.ativa && serve(f, d.formato)))
+              .map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.nome}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="block space-y-1">
+          <span className="text-zinc-500">Nível de consciência</span>
+          <select name="consciencia" defaultValue={d.consciencia} className={CAMPO}>
+            {niveis.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <Campo nome="tipoGancho" rotulo="Tipo de gancho" valor={d.tipoGancho} />
+        {d.duracao !== null && <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />}
+        <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} largo />
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <button disabled={pendente} className="rounded-lg bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+            {pendente ? "Salvando..." : "Salvar edição"}
+          </button>
+          <button type="button" onClick={() => setEditando(null)} className={BOTAO}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    );
+  }
 }
 
-function Campo({
+// Um bloco com rótulo dentro da pauta aberta. `destaque`: pede uma escolha sua (borda azul).
+function Parte({ rotulo, destaque, children }: { rotulo: string; destaque?: boolean; children: ReactNode }) {
+  return (
+    <div className={`rounded-xl border px-3 py-2.5 ${destaque ? "border-sky-300 bg-sky-50" : "border-zinc-200 bg-zinc-50"}`}>
+      <p className={`mb-1 text-xs font-medium ${destaque ? "text-sky-700" : "text-zinc-500"}`}>{rotulo}</p>
+      {children}
+    </div>
+  );
+}
+
+function Dado({ rotulo, largo, children }: { rotulo: string; largo?: boolean; children: ReactNode }) {
+  return (
+    <div className={largo ? "sm:col-span-2" : ""}>
+      <dt className="text-xs text-zinc-500">{rotulo}</dt>
+      <dd className="mt-0.5 leading-6 text-zinc-900">{children}</dd>
+    </div>
+  );
+}
+
+function BotaoFormato({
   nome,
-  rotulo,
-  valor,
+  marca,
+  principal,
+  desabilitado,
+  aoClicar,
 }: {
   nome: string;
-  rotulo: string;
-  valor: string;
+  marca?: string;
+  principal?: boolean;
+  desabilitado: boolean;
+  aoClicar: () => void;
 }) {
   return (
-    <label className="block space-y-1">
-      <span className="text-zinc-600">{rotulo}</span>
-      <input
-        name={nome}
-        defaultValue={valor}
-        className="w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5"
-      />
+    <button
+      type="button"
+      disabled={desabilitado}
+      onClick={aoClicar}
+      className={`rounded-lg px-3 py-1.5 disabled:opacity-50 ${principal ? "bg-acao font-medium text-sobre-acao hover:brightness-110" : "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"}`}
+    >
+      {nome}
+      {marca && <span className="ml-1.5 text-xs font-normal opacity-70">{marca}</span>}
+    </button>
+  );
+}
+
+function Campo({ nome, rotulo, valor, largo }: { nome: string; rotulo: string; valor: string; largo?: boolean }) {
+  return (
+    <label className={`block space-y-1 ${largo ? "sm:col-span-2" : ""}`}>
+      <span className="text-zinc-500">{rotulo}</span>
+      <input name={nome} defaultValue={valor} className={CAMPO} />
     </label>
   );
 }

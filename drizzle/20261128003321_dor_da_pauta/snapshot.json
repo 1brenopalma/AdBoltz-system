@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2f74c68f-3386-4405-b5fd-e674061358c9",
+  "prevIds": [
+    "98e6d201-7886-41f4-ae2d-d806bfa56074"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "dor"
+      ],
+      "writes": [
+        "s|col|public.direcoes.dor",
+        "n|col|public.direcoes.dor",
+        "e|col|public.direcoes.dor"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "forca_dor"
+      ],
+      "writes": [
+        "s|col|public.direcoes.forca_dor",
+        "n|col|public.direcoes.forca_dor",
+        "e|col|public.direcoes.forca_dor"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "falas_publico"
+      ],
+      "writes": [
+        "s|col|public.direcoes.falas_publico",
+        "n|col|public.direcoes.falas_publico",
+        "e|col|public.direcoes.falas_publico"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "dor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "forca_dor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "falas_publico",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

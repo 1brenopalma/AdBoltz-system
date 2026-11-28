@@ -263,3 +263,459 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 - Manter a regra da Meta ligada para todos: travaria nichos financeiros e de saúde.
 - Compliance dentro das regras do cliente: misturaria estilo com obrigação, e a checagem não teria como saber o que é obrigatório.
 - Versões do compliance: é pouco texto e muda raramente; a regra do cliente já tem versões.
+
+## D25. Plano para copy excelente: refazer a geração e trazer matéria-prima melhor (2026-11-26)
+
+**Contexto:** o Breno acha os roteiros genéricos, os ganchos ruins e o desenvolvimento vago. Lendo o código, as causas são: o Estudo não tem a voz do público (comentários, Reclame Aqui, reviews), a direção lê só o resumo da análise e não os trechos literais, o método não tem exemplos do que é bom, pautas e ganchos saem de uma tacada só, a checagem confere regras e não qualidade, não há etapa de insight e o sistema não aprende com reprovações nem desempenho.
+**Decisão:** caminhos A e B, em fatias, nesta ordem:
+- A1. **Superada pela D26 (revertida).** Funil de ganchos: por direção, o Claude escreve 20 candidatos, um crítico dá nota (assunto no primeiro segundo, específico, tensão, fala natural) e escolhe 3 de tipos diferentes. O corpo é escrito para os 3 escolhidos. Os 20 ficam guardados para o Breno ver.
+- A2. Crítico de qualidade do roteiro (teste do concorrente: trocando o nome do cliente, o anúncio ainda serve? então é genérico), com uma reescrita automática quando reprovar.
+- A3. Etapa de insights entre a análise e a direção (tensão, crença errada, inimigo, mecanismo), cada um ancorado em trechos literais. O Breno aprova os insights e as pautas saem deles.
+- A4. Direção lendo os trechos literais das evidências e funil de pautas (gera muitas, um crítico pontua, o Breno vê as melhores).
+- A5. Biblioteca de referências: anúncios vencedores com o porquê, usados como exemplo na direção e na escrita.
+- B1. Transcrição da fala dos vídeos dos concorrentes.
+- B2. Comentários (YouTube pela API oficial, Instagram e TikTok pela Apify), Reclame Aqui e reviews.
+**Descartado:**
+- Só ajustar o prompt: não resolve matéria-prima fraca nem a geração de uma tacada.
+- C (ciclo de aprendizado com reprovações e desempenho) agora: depende de volume e da sincronização da Meta. Fica como próxima fase.
+**Custo:** a escrita fica de 2 a 3 vezes mais cara por roteiro (estimativa de US$ 0,15–0,25 para US$ 0,40–0,70). B soma Apify e transcrição por cliente, confirmado antes de rodar.
+
+## D26. Funil de ganchos revertido (2026-11-26)
+
+**Contexto:** a fatia A1 da D25 (20 ganchos candidatos, crítico com notas, corpo escrito para os 3 escolhidos, escrita com esforço `high`) foi testada em um roteiro do UOL Host. Custou US$ 0,73 contra US$ 0,28 da versão anterior, e os ganchos saíram parecidos com os de antes. O cache não foi aproveitado entre as chamadas (64 mil tokens gravados, nenhum lido) e o crítico premiou ganchos que generalizavam além das evidências.
+**Decisão:** reverter todo o código da A1 (`src/lib/roteiro.ts`, `src/components/lista-roteiros.tsx`, tela Copy, CLAUDE.md e README). A escrita volta ao que era antes da D25. A versão 3 do roteiro do teste continua no banco, com os candidatos guardados em `conteudo`, sem efeito na tela.
+**Descartado:**
+- Ajustar o funil (critério de fato, conserto do cache) antes de decidir: o Breno não viu ganho que justifique o custo.
+**Aprendizado:** gerar mais variações do mesmo material não melhora o resultado quando a matéria-prima é fraca. O próximo passo é dar ao Breno o controle de público e ângulo antes da pauta (A3) e trazer matéria-prima melhor (B).
+
+## D27. Personas, formatos de anúncio e mais peso para a fala do público (2026-11-27)
+
+**Contexto:** o Breno assistiu a um vídeo de uma agência de fora (Fraggle) que segue o mesmo passo a passo de forma manual: auditar a conta, pesquisar (IA, reviews, redes, concorrentes), escolher ângulo, persona e mensagem, diversificar formato, produzir e iterar pelos números. Comparando com o sistema, faltavam três coisas na parte de Estudo e Copy: persona como lista fixa do cliente, formato de anúncio como eixo de diversidade, e a fala do público pesando mais que notícia e mercado.
+**Decisão:**
+- **Personas na análise.** A análise entrega de 3 a 6 personas (quem é, o que quer, o que trava, nível de consciência, força, evidências). A direção aponta cada criativo para uma persona (`direcoes.persona`) e espalha o lote entre elas. Análises antigas continuam abrindo, sem personas, até serem refeitas.
+- **Formato de anúncio, no vocabulário da AdBoltz.** Tabela `formatos_anuncio`, semeada com os 61 formatos de vídeo da planilha do Breno e editável na tela Método. A direção escolhe um por criativo, sem repetir no lote (`direcoes.formato_anuncio_id`), e o roteiro é escrito para ele. O que antes a tela chamava de "formato" (vídeo falado, narrado, estático, carrossel) passa a se chamar **Mídia**; no banco as colunas antigas `direcoes.formato` e `pedido.formatos` mantêm o nome.
+- **Diversidade em três eixos** na direção: persona, mensagem (ângulo e gancho) e formato de anúncio.
+- **Fala do público pesa mais.** Na análise, dores, desejos, objeções e personas saem primeiro das falas do público; notícia e mercado viram contexto e sozinhos não sustentam força alta. Na coleta web, a etapa "Falas do público" passa para o segundo lugar (o teto de custo corta as últimas etapas) e o site do cliente passa a trazer os depoimentos publicados nele.
+- **Falas do público por upload.** `materiais.natureza` (`interno` ou `publico`). Exportação de reviews, depoimentos e comentários (agora também CSV) é extraída com instruções próprias e entra com a fonte `publico`.
+- Formato de anúncio é separado de estrutura: estrutura são as partes do roteiro; formato é quem aparece e como se executa.
+**Descartado:**
+- Lista de formatos fixa no código: com 61 itens e a lista de estático ainda por vir, o Breno precisa editar sem depender de código.
+- Renomear as colunas antigas no banco: mexeria em direções e roteiros já gravados sem ganho.
+- Copiar do vídeo: prompt que escreve prompt para pesquisa no Gemini (relatório sem prova de origem), Trendtrack (pago, e o alcance por anúncio só existe na Europa) e busca e briefing de criadores (a produção da AdBoltz é com IA).
+- Auditoria da conta e iteração pelos números da Meta agora: o Breno decidiu começar por Estudo e Copy.
+**Custo:** construir, zero. Por uso: a análise ganhou personas e o teto de saída subiu de 16 mil para 20 mil tokens (o custo máximo mostrado na tela sobe um pouco); a direção recebe a lista de formatos (cerca de 4 mil tokens a mais de entrada por lote).
+**A fazer (B2 da D25, agora prioridade do Breno):** coleta automática da fala do público em YouTube, Instagram, Facebook, TikTok, Reclame Aqui e Google. Envolve Apify (pago) e chave da API do YouTube; fontes, atores e custo serão decididos antes de construir. Lista de formatos de estático: o Breno vai enviar.
+
+## D28. Coleta da fala do público: cada coleta vira um material; YouTube primeiro (2026-11-27)
+
+**Contexto:** o Breno quer a fala do público de YouTube, Instagram, Facebook, TikTok, Reclame Aqui e Google pesando mais que notícia e mercado (D27). Pesquisa na loja da Apify em 2026-11-27 (preços do plano grátis): avaliações do Google US$ 0,0006 cada (`compass/Google-Maps-Reviews-Scraper`), TikTok US$ 0,00125 por comentário (`clockworks/tiktok-comments-scraper`), Instagram US$ 0,0026 (`apify/instagram-comment-scraper`), Facebook US$ 0,0025 (`apify/facebook-comments-scraper`), Reclame Aqui US$ 0,015 por reclamação (`gio21/reclame-aqui-scraper`, não oficial, pouco avaliado). Estimativa de US$ 3,65 por cliente com 300 itens por rede e 100 reclamações, mais a mineração pelo Claude.
+**Decisão:**
+- **Por fonte, em ordem:** YouTube, depois Google e Reclame Aqui, depois Instagram, TikTok e Facebook. Cada fonte é testada e tem o custo medido antes da seguinte.
+- **Cada coleta vira um material de falas do público** (`materiais.natureza = "publico"`) com o texto bruto. A mineração é a extração de evidências que já existe, paga e com o teto mostrado antes. Assim o bruto fica guardado e conferível, e nada é gasto com o Claude sem o Breno mandar.
+- **YouTube pela API oficial, grátis** (`src/lib/youtube.ts`, `src/lib/coleta-publico.ts`, chave em `YOUTUBE_API_KEY`). Por termo: os 6 vídeos mais comentados entre os 15 mais relevantes no Brasil, até 100 comentários por vídeo, sem os curtos (menos de 40 caracteres) e sem repetidos. Aceita também links de vídeos. Como não custa, não vira linha em `execucoes`.
+- **Redes sociais por perfil cadastrado:** os coletores de Instagram, Facebook e TikTok pedem link de post ou perfil, não buscam por tema. O cliente vai ter os perfis dele e dos concorrentes cadastrados, e o sistema pega os posts recentes mais comentados.
+**Descartado:**
+- Todas as fontes de uma vez: custo e qualidade só apareceriam no fim.
+- Só a busca do Claude com mais buscas: Reclame Aqui e redes bloqueiam leitura.
+- Cada comentário virar uma evidência direto: centenas de evidências por coleta encareceriam toda análise e todo roteiro.
+- Coletores mais baratos de autores pequenos (5 a 10 vezes menos): ficam para testar depois dos oficiais.
+**Limitação conhecida:** a evidência tirada de uma coleta aponta para o material (onde está o link do vídeo), não para o comentário em si.
+**Estado (2026-11-27, fim do dia):**
+- YouTube: construído e testado de verdade com um termo genérico (15 vídeos na busca, 100 comentários lidos de um vídeo, 72 com 40 caracteres ou mais). Comentário com link fica de fora (é divulgação).
+- Reclame Aqui e Google: teste pago pelo conector da Apify com o UOL Host, cerca de US$ 0,16. Reclame Aqui devolveu o perfil da empresa e 9 reclamações com texto completo e link (pedidas 10, com limite de 11 itens). Google, buscando pelo nome, achou a sede do UOL e não o UOL Host: por isso a coleta do Google exige o link exato do lugar e só vale para negócio com endereço físico.
+- As duas coletas pagas estão construídas (`executarColetaPublico` em `src/lib/coleta-publico.ts`, tipo de execução `coleta_publico`, action `iniciarColetaPublico`), com teto por execução e custo máximo na tela. Ainda não rodaram pelo sistema (o teste foi pelo conector, não pelo código).
+- Os endereços (página no Reclame Aqui, lugar no Maps) são informados na hora da coleta, separados em "do cliente" e "de concorrentes"; ainda não ficam no cadastro do cliente.
+- Instagram, TikTok e Facebook: a fazer. O perfil da empresa no Reclame Aqui traz os links das redes sociais dela, o que pode ajudar no cadastro de perfis.
+
+## D29. Teste completo no UOL Host e o que ele mudou (2026-11-27)
+
+**Contexto:** primeiro teste de ponta a ponta das D27 e D28, no UOL Host, pedido pelo Breno: coleta do YouTube e do Reclame Aqui, extração das falas, análise com personas e um lote de 8 direções.
+**Resultado:**
+- YouTube: 362 comentários de 16 vídeos (grátis). Extração: 47 falas, todas conferidas no texto, US$ 0,33.
+- Reclame Aqui: 9 reclamações do UOL Host, US$ 0,15. Extração: 17 falas, todas conferidas, US$ 0,11.
+- Análise: 5 personas, 7 dores, 6 desejos, 5 objeções, 6 reclamações contra o cliente e 25 frases do público, todas conferidas (a análise anterior tinha 11 frases). US$ 0,50.
+- Direção: 8 criativos, 8 formatos de anúncio diferentes, as 5 personas cobertas. US$ 0,22.
+- Gasto registrado: US$ 1,31. Fora do registro: uma extração que falhou (até US$ 0,30) e os testes pelo conector da Apify (cerca de US$ 0,16).
+**Decisões que saíram do teste:**
+- **Esquema da análise achatado.** Com as personas, a API recusou o formato de saída ("The compiled grammar is too large"). A documentação diz que a gramática compilada tem limite de tamanho e recomenda achatar estruturas aninhadas. Dores, desejos, objeções e reclamações agora são pedidos numa lista só (`itens`, com `tipo`) e o código separa depois; o formato guardado não mudou. Força e nível de consciência viraram texto normalizado pelo código. Trocar enum por texto sozinho não resolveu.
+- **Limite de saída da extração de 12 mil para 24 mil tokens.** A extração dos comentários do YouTube veio cortada em 12 mil (o raciocínio do modelo também conta no limite).
+- **Gasto de chamada que falha passa a ser registrado** (análise, direção e extração): antes, uma resposta cortada ficava com custo zero na execução.
+- **Custo da Apify lido depois do fim.** O valor vinha zerado na hora em que a execução terminava e aparecia segundos depois. O código agora espera, lê de novo e soma os eventos cobrados (`custoDaExecucao` em `src/lib/apify.ts`). A coleta de anúncios da Meta ainda usa o valor lido na hora.
+- **Reclame Aqui: padrão de 10 reclamações por empresa.** O coletor devolveu só as 9 mais recentes pedindo 10 e pedindo 30. Um coletor alternativo com paginação (`latinamericadata/reclame-aqui-brasil`) foi bloqueado pelo site (403).
+- **Aviso quando um endereço não devolve nada** (os dois concorrentes do teste tinham o endereço errado, chutado por mim; não foram cobrados).
+**Descartado:**
+- Separar as personas numa segunda chamada: dobraria o custo de leitura das evidências.
+**Pendências:**
+- O teto mostrado para a análise (US$ 0,51) ficou muito perto do gasto real (US$ 0,50): a estimativa de tokens de entrada precisa de mais folga.
+- Endereços certos do Reclame Aqui dos concorrentes do UOL Host (Hostinger, Locaweb, HostGator), para o Breno colar.
+- O terceiro termo do YouTube do teste saiu com acento quebrado (problema do terminal usado no teste, não da tela).
+
+## D30. O Breno escolhe o formato depois da pauta, e o sistema aprende com as escolhas (2026-11-27)
+
+**Contexto:** no teste da D29 as pautas melhoraram, mas o Claude definiu sozinho o formato de cada criativo. O Breno quer decidir o formato, e quer que o sistema aprenda com o que ele escolhe. Isto muda um ponto da D27 (lá, a direção escolhia o formato).
+**Decisão:**
+- **Duas etapas na revisão.** O Claude propõe a pauta (persona, ângulo, gancho, promessa) e sugere um formato com até duas alternativas (`direcoes.formato_sugerido_id`, `direcoes.formatos_alternativos`). O Breno escolhe o formato de cada pauta (`direcoes.formato_anuncio_id`, nulo até a escolha). Sem formato escolhido a pauta não pode ser aprovada, a não ser que nenhum formato ativo sirva à mídia. Há um botão para aceitar todas as sugestões de uma vez.
+- **Gancho independente do formato.** Como o formato vem depois, a pauta traz a ideia do gancho sem depender do formato sugerido, e o roteiro ajusta a abertura ao formato escolhido, sem chamada extra. Se o formato pedir outra forma de fala que a mídia da pauta, vale o formato.
+- **Aprendizado por histórico (caminho A).** O modelo não é treinado: cada pauta aprovada com formato escolhido vira exemplo. No lote seguinte, as escolhas recentes entram no pedido da direção (até 30 do cliente e 20 de outros clientes, com menos peso), dizendo o que foi escolhido e se a sugestão foi aceita ou trocada (`src/lib/aprendizado-formato.ts`). A tela Copy mostra o que ele aprendeu e deixa limpar por cliente (`direcoes.fora_do_aprendizado`).
+- **Contra a repetição:** a direção continua sem repetir formato sugerido no lote, e pelo menos uma sugestão do lote tem de ser um formato que o Breno ainda não escolheu.
+- As direções feitas antes desta decisão tiveram o formato movido para sugestão, com a escolha em aberto (migração `formato_sugerido`).
+**Descartado:**
+- Caminho 2 (quantidade por formato definida antes da pauta): o Breno preferiu escolher já vendo a mensagem.
+- Deixar o campo de formato em branco, sem sugestão: mais cliques, e sem sugestão não há o que comparar para aprender.
+- Regras sugeridas para o método a partir do histórico (caminho B): fica para quando houver uns 5 lotes com escolhas.
+- Gerar de novo o começo do gancho depois da escolha do formato: seria mais uma chamada paga por pauta.
+**Limites conhecidos:**
+- É a preferência do Breno, não o desempenho. Quando os números da Meta estiverem ligados aos roteiros (D18), o resultado deve pesar mais que a preferência.
+- Com poucas escolhas o sinal é fraco; começa a valer a partir do segundo lote aprovado.
+**Custo:** construir, zero. Por lote, alguns centavos a mais de entrada na direção, pelo bloco de escolhas.
+**Estado:** construído; tela conferida com o lote do UOL Host (8 pautas com sugestão, aguardando a escolha). A direção nova com alternativas e com o bloco de aprendizado ainda não rodou.
+
+## D31. Roteiros: o formato manda no esqueleto, roteiros de referência e tela Formatos (2026-11-27)
+
+**Contexto:** com as pautas melhores (D27 a D30), o Breno escreveu roteiros do lote do UOL Host e achou horríveis. Lendo cinco deles, os problemas eram: o roteiro não executava o formato (a pauta "Clone", que é diálogo, saiu monólogo, porque a estrutura fixa valia para todo formato); o texto se protegia como contrato ("o UOL Host afirma que", "confira o valor na página antes de fechar"); o corpo era ficha técnica; a voz do público quase não aparecia, mesmo com 25 frases na análise; o CTA era de fórmula; e o Claude nunca tinha visto um roteiro que o Breno aprovaria (apontado na D25, item A5, e nunca feito). O Breno confirmou os seis pontos.
+**Decisão:**
+- **Esqueleto por formato.** `formatos_anuncio.partes`: as partes do vídeo depois dos 3 ganchos. Quando o formato tem esqueleto, ele vale acima da estrutura do lote (`partesDoRoteiro` em `src/lib/estrutura.ts`), também na checagem de estrutura. 27 formatos ganharam esqueleto inicial (`src/lib/esqueletos-iniciais.ts`): os que têm forma própria (Storytelling, Clone, Listas, Mitos e Verdades, POV, Depoimento, Papel e Caneta...). Os de diálogo pedem a fala com o nome de quem fala. Formato que é só um jeito de gravar (No carro, Falando com a Câmera) continua com a estrutura do lote.
+- **Roteiros de referência.** Tabela `referencias` (`src/lib/referencia.ts`): textos que o Breno considera bons, ligados a um formato ou gerais. Cada roteiro recebe até 3 no pedido: primeiro as do mesmo formato, depois as gerais; referência de outro formato não entra. O pedido manda imitar ritmo, tamanho das frases e jeito de falar, e nunca copiar frase, fato, número ou assunto. Isso não fere a D24: o método continua sem exemplos de nicho, e as referências são biblioteca à parte, usada só como forma.
+- **Regras de escrita no pedido** (`SISTEMA_ESCRITA`, acima do método quando ele levar a texto seco): não se proteger dentro do texto (fato sem prova ou que só vale com ressalva sai do roteiro e vai para as dúvidas, em vez de entrar com ressalva); cena antes de explicação; pelo menos uma frase do público quando servir; tensão no corpo; CTA que nasce do que foi dito.
+- **Tela Formatos** (`/formatos`, no menu lateral), a pedido do Breno: cada formato com os roteiros de referência dele (subir vários arquivos, colar, editar, arquivar, excluir) e a configuração (como executar e esqueleto). No topo, os gerais. A subida é pela rota `/api/referencias` (PDF, DOCX, TXT, MD), sem custo. Um arquivo pode trazer vários roteiros separados por linhas "ROTEIRO:", com "FORMATO:" e "POR QUE É BOM:" opcionais. Os formatos saíram da tela Método, que agora só aponta para lá.
+**Descartado:**
+- Crítico de qualidade com reescrita automática: encarece de 50% a 100% por roteiro, e a D26 mostrou que crítico sem matéria-prima boa não resolve.
+- Mudar o texto do método global por conta própria: é versionado e do Breno. As regras novas ficaram no pedido da escrita. O método ainda diz coisas como "corte qualquer parte que possa sair"; se os roteiros continuarem rasos, é o próximo ponto a rever com ele.
+- Referência de qualquer formato em qualquer roteiro: ensinaria o esqueleto errado.
+**Custo:** construir, zero. Por roteiro, até cerca de 3 mil tokens a mais de entrada quando houver 3 referências (a estimativa na tela já considera).
+**Estado:** construído; telas conferidas. Nenhum roteiro foi escrito ainda com o esqueleto, as regras novas ou referências. A biblioteca está vazia, esperando os roteiros do Breno.
+
+## D32. Estruturas do método absorvidas pelo esqueleto do formato (2026-11-27)
+
+**Contexto:** depois da D31, o Breno notou que o esqueleto do formato e a estrutura do método eram a mesma coisa (as partes do vídeo depois dos 3 ganchos) em dois lugares. A estrutura só servia ainda aos 34 formatos sem esqueleto próprio. Isto supera a parte de estruturas da D27 e da D31.
+**Decisão:**
+- **Todo formato que serve a vídeo tem esqueleto.** Os 34 que eram só um jeito de gravar (No carro, Falando com a Câmera...) receberam o esqueleto padrão (`ESQUELETO_PADRAO`: DESENVOLVIMENTO e CTA), editável em cada um na tela Formatos. Formato novo que serve a vídeo precisa de pelo menos uma parte.
+- **As estruturas saíram do fluxo:** somem a seção "Estruturas de vídeo" da tela Método, a escolha no pedido do lote e o campo na pauta. A direção não escolhe mais estrutura (`direcoes.estrutura_id` fica nulo nas pautas novas).
+- **"Promessa e CTA antecipado" foi retirada**, por decisão do Breno. Não virou opção do pedido.
+- **Legado:** a tabela `estruturas` e `src/lib/estrutura.ts` ficam só para as direções antigas, que apontam para uma estrutura e não têm formato, e para as partes fixas de estático e carrossel.
+**Descartado:**
+- Manter os dois conceitos: dois lugares para a mesma coisa.
+- Estrutura como variação dentro do formato (um formato com mais de um esqueleto): mais tela e mais decisão por pauta, para um teste que o Breno não usa hoje. Consequência aceita: não dá mais para testar duas estruturas no mesmo formato dentro de um lote.
+**Pendência:** o método global salvo no banco é do Breno e ainda pode citar "estrutura" e "CTA antecipado" (o rascunho inicial no código já foi ajustado). Ele precisa tirar essas linhas na tela Método para o Claude não receber instrução contraditória.
+**Custo:** zero.
+
+## D33. Chat que opera o sistema (2026-11-27)
+
+**Contexto:** o Breno pediu uma tela de chat, como o claude.ai, para pedir roteiros, anexar arquivos e escolher o modelo. Entre chat solto, chat com contexto do cliente e chat agente, ele escolheu o agente: "ter controle de tudo no sistema". Só modelos do Claude por agora e sem teto de gasto por conversa.
+**Decisão:**
+- **Tela `/chat`** (item "Chat" no menu): conversas guardadas, modelo escolhido a cada mensagem (Opus 5.5 padrão, Fable 5.2, Sonnet 5.5, Haiku 5.5), cliente em foco opcional, anexos (PDF, DOCX, TXT, MD, CSV e imagem) e resposta em tempo real.
+- **O Claude age por ferramentas** (`src/lib/chat-ferramentas.ts`), que reaproveitam as leituras e ações das telas: ler cliente, análise, evidências, materiais, lotes, roteiros, formatos, referências, método e execuções; criar e alterar cliente, método, formato, referência, material, campanha, pauta e roteiro; iniciar coletas, extração, análise, direção e escrita.
+- **Ação paga pede confirmação na tela.** Quando o Claude chama uma ferramenta paga, a resposta para, a tela mostra a estimativa e só roda com o "Confirmar" do Breno. Mandar outra mensagem sem confirmar cancela a ação. Isto mantém a regra de confirmar gasto mesmo sem teto: o teto foi dispensado, a confirmação não.
+- **Mensagem do chat não pede confirmação:** enviar é a confirmação. O custo acumulado da conversa fica visível no topo.
+- **Custo do chat fica na tabela `conversas`**, não em `execucoes`. É exceção à regra "toda chamada paga vira execução": a conversa pode não ter cliente e não é uma execução com começo e fim. As execuções que o chat inicia continuam em `execucoes`, como sempre.
+- **Roteiro escrito no chat é rascunho.** Guardado no sistema (`guardar_roteiro`), passa só pela checagem por código e leva na checagem o aviso "Escrito no chat" (produto no início, compliance e promessas não conferidos). Para a checagem completa existe o fluxo normal, pago, que o chat também sabe iniciar.
+- **Histórico só cresce.** As mensagens voltam para a API como foram guardadas, com os blocos de raciocínio, porque os modelos atuais conferem que nada antes deles mudou. O texto de sistema e a lista de ferramentas são fixos; data e cliente em foco entram na mensagem do Breno. Quando o código mudar o sistema ou as ferramentas, as conversas antigas seguem funcionando: o pedido manda a API descartar o raciocínio antigo em vez de recusar (`prefix_mismatch_behavior: "drop_block"`, beta `thinking-binding-controls-2026-08-01`).
+- **Sem excluir pelo chat:** nenhuma ferramenta apaga cliente, execução, evidência, material, referência ou campanha. Exclusão continua só nas telas.
+**Descartado:**
+- Chat solto, sem acesso ao sistema: repete o claude.ai.
+- GPT e Gemini agora: exigem conta, chave, tabela de preços e código de anexo próprios. Dá para somar depois.
+- Teto de gasto por conversa: dispensado pelo Breno por agora. Existe só um limite técnico de 40 voltas de ferramenta por resposta, contra laço sem fim.
+- Agent SDK ou Managed Agents: o laço de ferramentas é curto e roda no mesmo processo do banco (PGlite não aceita outro processo); a API direta basta, como no resto do sistema.
+**Limites conhecidos:**
+- Execução paga iniciada pelo chat só começa quando a resposta do chat termina (`after`). O Claude é instruído a encerrar a resposta depois de iniciar uma.
+- Parar uma resposta no meio guarda só o texto que já tinha saído.
+**Custo:** cada mensagem carrega o texto de sistema e as 34 ferramentas (cerca de 9 mil tokens, cobrados como leitura de cache depois da primeira) mais o histórico. Não foi feita nenhuma chamada paga na construção; a primeira conversa real é o teste.
+
+## D34. Base de roteiros no Obsidian, lida pelo sistema (2026-11-27)
+
+**Contexto:** o Breno quer manter a base de roteiros de referência no Obsidian e ligá-la ao sistema. O sistema já tinha a biblioteca de referências (D31, tela Formatos); o risco era ter dois lugares com a mesma coisa.
+**Decisão:**
+- **O Obsidian é a fonte e o sistema só lê.** Um cofre do Obsidian é uma pasta de notas `.md`. Cada nota é um roteiro; o botão "Sincronizar" da tela Formatos lê a pasta e atualiza a tabela `referencias` (`origem` "obsidian", `arquivo` com o caminho da nota). Nota nova entra, nota alterada atualiza, nota apagada sai do sistema.
+- **O sistema nunca altera nem apaga nota de roteiro.** Só escreve três arquivos de apoio que começam com "_" (`_Modelo de roteiro`, `_Como usar`, `_Formatos`, este reescrito a cada sincronização com os nomes dos formatos ativos). Notas e pastas que começam com "_" ou "." são ignoradas.
+- **Propriedades no topo da nota:** `formato` (nome do formato; vazio ou "geral" = serve a qualquer um; sem a propriedade, vale o nome da primeira pasta), `porque` (o que o roteiro tem de bom), `usar: não` (tira da escrita sem apagar). Qualquer outra (nicho, cliente, gasto, ctr, fonte...) fica guardada em `referencias.dados`.
+- **Referência do Obsidian é só leitura no sistema:** a tela mostra o texto e o caminho da nota, e as ações de salvar, arquivar e excluir recusam. As referências subidas pela tela continuam editáveis como antes.
+- **Proteções:** nota com erro (formato que não existe, texto curto ou longo demais) vira aviso e não remove o que já estava guardado; pasta sem nenhuma nota não remove nada (pode ser a pasta errada).
+- **Onde fica a pasta:** escolhida na tela e guardada em `data/configuracao.json` (fora do git). Sugestão inicial: `../Roteiros`, ao lado do projeto.
+**Descartado:**
+- Sincronia nos dois sentidos: conflito quando os dois lados mudam, para pouco ganho.
+- Só a tela Formatos: ruim para organizar centenas de roteiros.
+- Sincronizar sozinho ao abrir a tela ou vigiar a pasta: o botão deixa claro quando a base mudou. Dá para automatizar depois.
+**Limite conhecido:** renomear ou mover a nota conta como apagar e criar. Cada roteiro escrito continua recebendo no máximo 3 referências (as do mesmo formato primeiro, as mais recentes antes); as propriedades extras (gasto, ctr, nicho) ainda não entram nessa escolha. Usá-las é a fatia seguinte.
+**Custo:** zero. Leitura local, sem chamada de API.
+
+## D35. Modo escuro (2026-11-27)
+
+**Contexto:** o Breno pediu uma versão escura do sistema.
+**Decisão:**
+- **Botão "Modo escuro" no rodapé do menu lateral.** A escolha fica no navegador (`localStorage`, chave `adboltz:tema`) e põe a classe `dark` no `<html>`. O padrão continua claro.
+- **Nenhuma tela foi reescrita.** Em `html.dark` (`src/app/globals.css`) as escalas de cor são trocadas de ponta-cabeça: o 50 vira o 950, `white` vira a cor das áreas de trabalho e `black` vira branco. As mesmas classes saem nas cores escuras. Vale para zinc (com valores próprios nos tons de fundo), sky, amber, emerald, red, violet, indigo, rose e teal.
+- **Sem piscar:** um script em linha no layout aplica a classe antes da primeira pintura (`src/components/script-em-linha.tsx`, padrão do guia do Next).
+**Consequência:** componente novo precisa usar as classes das escalas, nunca hex solto, e uma escala nova do Tailwind precisa entrar no bloco `html.dark`, senão fica clara no modo escuro. Botão escuro com texto branco vira botão claro com texto escuro; o azul de ação fica mais claro.
+**Descartado:**
+- Variantes `dark:` em cada classe: centenas de pontos para manter, em todas as telas.
+- Seguir o tema do sistema operacional automaticamente: fica para depois, se ele quiser.
+**Limite conhecido:** conferido só pelo código e pelo HTML servido; não foi visto num navegador. Pode haver ponto com contraste ruim para ajustar.
+**Custo:** zero.
+
+**Complemento da D34 (2026-11-27): a pasta que o Breno já tinha.** Ele já mantinha `C:\Users\breno\Desktop\Adboltz\formatos`, com 45 notas de transcrição de anúncios (Biblioteca da Meta), os vídeos ao lado e uma pasta por formato. Decisão: usar essa pasta como a base, sem copiar (cópia seriam dois lugares e 430 MB duplicados). Para lê-la sem alterar as notas, a leitura passou a: guardar só a seção "## Transcrição", "## Texto do criativo" ou "## Roteiro" quando existe (o resto repete o texto com tempos); traduzir os nomes de formato que ele usa para os do sistema (`OUTROS_NOMES` em `src/lib/obsidian.ts`, e o prefixo "Estáticos / " é ignorado); montar o nome do roteiro com anunciante e tema quando não há `titulo`. Vídeos, imagens, `_indice.csv` e `transcricoes.json` são ignorados. Esses roteiros são de anúncios de terceiros no ar, sem dado de desempenho: servem de exemplo de forma, não de prova de resultado.
+
+## D36. Os formatos do sistema seguem os nomes das pastas do Breno (2026-11-27)
+
+**Contexto:** a pasta de roteiros do Breno (D34) usa nomes de formato um pouco diferentes dos da lista inicial do sistema (D27). A leitura traduzia os nomes por uma tabela. O Breno pediu o contrário: manter as pastas e mudar o sistema.
+**Decisão:** oito formatos foram renomeados no sistema, no banco e na lista inicial do código (`src/lib/formatos-iniciais.ts`): Falando com a Câmera virou Falando para câmera; Respondendo Comentário, Respondendo comentários; Antes e depois, Antes ou Depois; Listas, Lista; Corte de Podcast, Podcast; Mitos e Verdades, Mito x Verdade; Q&A, Caixinha de perguntas (Q&A); Passo a Passo, Passo a passo. Só o nome mudou: "como executar", esqueleto, pautas, roteiros e aprendizado continuam ligados pelo id. A tabela de tradução ficou só com "Tweet" (pasta Estáticos/Tweet), que aponta para Tweet na Tela.
+**Em aberto:** "Institucional" existe como pasta (vazia) e não como formato; falta o "como executar" dele. Os estáticos (Estáticos/Tweet, Estáticos/Mito x Verdade) caem em formatos de vídeo de mesmo nome até a lista de formatos de estático chegar.
+**Nota:** decisões antigas deste arquivo citam os nomes anteriores.
+**Custo:** zero.
+
+## D37. Curadoria da base de roteiros: anotação e fichas de padrões (2026-11-27)
+
+**Contexto:** o Breno perguntou se a ligação com o Obsidian extraía o máximo. Resposta dada a ele: não. A base era de transcrições brutas de anúncios de terceiros, sem dizer o que cada uma tem de bom, e só 3 por roteiro entravam na escrita. Ele pediu dois passos antes de testar roteiros: rascunho do "porque" e roteiro anotado com ficha de padrões por formato. Descartou filtrar por dias no ar (os anúncios já foram escolhidos por ele) e deixou para depois levar resultado real da Meta para a base.
+**Decisão:**
+- **Anotação de cada nota** (`src/lib/curadoria.ts`, Sonnet 5.5): o Claude transforma a transcrição em roteiro com as partes marcadas, sem mudar o conteúdo, e propõe o que tem de bom, o que evitar, tipo de gancho, ângulo e nível de consciência.
+- **O resultado é gravado nas notas do Obsidian**, como rascunho para o Breno corrigir lá: propriedades novas no topo (`porque`, `evitar`, `gancho_tipo`, `angulo`, `consciencia`, `anotado_por`) e uma seção "## Roteiro anotado" no fim. Isto muda a regra da D34: a sincronização continua só lendo, mas a curadoria escreve nas notas. Ela só acrescenta, pula nota já anotada e copia todas as notas para `data/copias-obsidian` antes de gravar.
+- **A seção "Roteiro anotado" passa a ser o texto do roteiro no sistema** quando existe (ordem: roteiro anotado, roteiro, transcrição, texto do criativo). O `evitar` entra no pedido da escrita como "o que NÃO imitar".
+- **Ficha de padrões por formato:** para cada formato com dois roteiros de vídeo ou mais, o Claude escreve o que eles têm em comum na forma (como abrem, como se desenvolvem, ritmo, como fecham, o que evitar). Fica na nota `_Ficha do formato.md` da pasta do formato, é lida pela sincronização para `formatos_anuncio.ficha` e entra em todo roteiro escrito naquele formato, além das 3 referências. Assim todos os roteiros do formato ensinam, não só 3.
+- **Teto por execução**, passado por quem chama; a curadoria para antes de passar dele.
+**Descartado:**
+- Guardar anotação e ficha só no banco: o Breno não teria como corrigir no Obsidian, que é a bancada de curadoria.
+- Subir de 3 para mais referências por roteiro agora: a ficha cobre o que as outras ensinariam, por menos texto.
+- Grafo do Obsidian como alvo: é visão para o Breno, não melhora a escrita. As propriedades novas já permitem montar o grafo depois.
+**Limites conhecidos:** o custo da curadoria não vira linha em `execucoes` (não é de um cliente); fica no retorno da execução. Ainda não há botão na tela: a primeira rodada foi disparada por rota temporária. As anotações são rascunho de modelo, não verdade: valem depois de o Breno revisar. Nenhum roteiro foi escrito ainda com as fichas; o teste de roteiros vem a seguir.
+
+**Complemento da D37 (2026-11-27): primeiro teste de escrita.** A mesma pauta do UOL Host (pauta 5, e-mail profissional, vídeo falado de 45 a 60 s) foi escrita duas vezes em "Falando para câmera": com a ficha de padrões e 3 referências, e sem (`escreverRascunhoDeComparacao` em `src/lib/roteiro.ts`, sem guardar e sem checagem). O Breno, sem saber qual era qual, preferiu a versão com ficha e referências. Avaliação dele: melhorou, ainda precisa de ajustes, e a pauta era fraca. É um voto numa pauta: indica, não prova. Custo: US$ 0,50 (a estimativa era de US$ 0,15 a 0,30). A ficha de Revelação, que tinha ficado de fora pelo teto, custou US$ 0,014.
+
+## D38. A dor vem antes da variedade na direção (2026-11-27)
+
+**Contexto:** no teste da D37 o Breno apontou que a pauta era fraca, com dor fraca. A causa estava na regra da D27: diversidade obrigatória de persona espalhava o lote entre todas as personas. No UOL Host, com 8 pautas e só 2 personas de força alta, 3 pautas foram para personas de força média. A regra pedia variedade e não pedia dor forte.
+**Decisão:**
+- **A força da dor decide se a pauta existe.** Cada criativo parte de uma dor, desejo ou objeção da análise. Os de força alta recebem a maior parte do lote; os de força média só entram depois que os de força alta têm criativo e ocupam no máximo um quarto do lote; os de força baixa não viram criativo.
+- **Repetir persona forte é melhor que usar persona fraca.** A variedade passa a vir da dor, do ângulo, do gancho e do formato dentro das personas fortes. Isto supera, na D27, a regra de espalhar o lote entre todas as personas.
+- **A pauta mostra a dor.** Campos novos em `direcoes`: `dor`, `forca_dor` (copiada da análise pelo Claude) e `falas_publico` (quantas evidências da pauta são fala do público, contadas pelo código). Aparecem no cartão da pauta, para o Breno ver a força antes de aprovar.
+**Descartado:** só repetir o teste numa pauta forte que já existia. Mostraria se o problema era a pauta, mas o lote seguinte voltaria a trazer pauta fraca.
+**Consequência aceita:** menos variedade de persona por lote.
+**Limite conhecido:** a força vem da análise, que é julgamento do Claude sobre as evidências. Se a análise errar a força, a direção herda o erro; a contagem de falas do público é o contrapeso que não depende do modelo.
+
+## D39. Novo visual: preto e azul, menu com marcador que desliza e pastas de vidro (2026-11-27)
+
+**Contexto:** o Breno mandou três referências de interface escura (Workly, InStudy Admin, Taskplus) e pediu uma UI melhor, começando pela tela Estudo. Ele gostou do preto com azul, do menu de navegação, dos cartões, das pastas com vidro desfocado, do marcador que desliza no menu e do seletor (de usuário, nas referências) na parte de baixo.
+**Decisão:**
+- **Escuro vira o padrão.** A classe `dark` entra sempre, a não ser que a escolha guardada seja "claro". O modo claro continua existindo, pelo mesmo botão do menu.
+- **Preto neutro no lugar do azul-marinho** nos tons de fundo do modo escuro (`html.dark` em `globals.css`). Isto ajusta a D35; a inversão de escalas continua.
+- **Cor de ação própria** (`--color-acao`, classes `bg-acao` e `text-sobre-acao`): azul da logo com texto branco, nos dois temas. Usada no marcador do menu, no botão principal de ação paga e na etapa rodando. As classes `sky` continuam para links e selos.
+- **Menu lateral refeito:** telas do cliente em cima, telas da agência embaixo, e um marcador só por grupo, que desliza até o item atual (faixa que escurece até o azul, com uma barra azul na borda). O seletor de cliente desceu para o rodapé do menu e abre a lista para cima, com busca quando há mais de 6 clientes.
+- **Etapas viram pastas de vidro.** O trilho de etapas (`Trilho` em `src/components/bloco.tsx`) passa a ser uma grade de pastas: aba, uma folha saindo e a frente de vidro fosco (classe `.vidro`, com `backdrop-filter`), que desfoca a folha e uma luz na cor da situação da etapa. Vale em toda tela que usa `Trilho` (Estudo e Copy).
+- **Cartões** com cantos maiores (`rounded-2xl`) em `Secao`, `Bloco` e no topo do cliente.
+**Descartado:**
+- Campo de busca no menu, como nas referências: não existe busca global no sistema; um campo sem função enganaria.
+- Cartão de "upgrade" do rodapé das referências: não há o que anunciar ali.
+- Trocar as fontes: Bricolage Grotesque e IBM Plex Sans continuam (D20).
+**Limite conhecido:** feito pelo código, sem ver no navegador. Só a tela Estudo e as peças comuns (menu, seções, pastas, botão de ação paga) foram tratadas; as outras telas herdam cores e cartões, mas não foram revistas uma a uma. Botões escuros antigos (`bg-zinc-900 text-white`) aparecem claros com texto escuro no tema escuro.
+
+**Complemento da D39 (2026-11-27): pastas que abrem painel.** O Breno viu a primeira versão e pediu mudanças: a lista de seções abaixo das pastas era difícil de seguir e clicar na pasta só rolava a tela. Decisão, na tela Estudo: a lista sai; clicar na pasta abre o conteúdo dela num painel por cima da tela, com o fundo desfocado (`src/components/pastas-etapas.tsx`). A pasta aberta fica no fim do endereço (`#analise`), então recarregar mantém, "voltar" fecha e Esc fecha. As pastas passam a ter tamanho fixo (152 x 112) e quebram de linha conforme a largura, em vez de esticar. O formato da pasta segue a referência: frente recortada, mais alta do lado da aba (`clip-path`, com o contorno desenhado por cima). O número de folhas (0 a 4) cresce com o conteúdo da etapa (`folhasDe`). Os selos (`Selo`, `Pago`, `SeloSituacao` em `bloco.tsx`) ficam no estilo pedido: ícone e texto na mesma cor sobre fundo escuro da cor, sem borda. A tela Copy continua com as seções em lista (`Trilho` e `Secao`), só com as pastas e os selos novos. Em aberto: reorganizar o conteúdo de dentro de cada pasta (sub-abas em Materiais e Anúncios da Meta, ficha em Dados, resumo na Análise).
+
+**Complemento da D39 (2026-11-27): conteúdo de dentro das pastas.** Depois de aprovar o painel, o Breno pediu a organização do conteúdo. Padrão adotado em todas as pastas do Estudo (`src/components/painel.tsx`): números no topo (`Numeros`), abas para separar o que já existe do que dá para fazer (`Abas`), cartões internos com título, apoio e selo (`Cartao`) e a explicação longa recolhida em "Como funciona" (`ComoFunciona`). Por pasta: Dados tem as abas Ficha e Editar; Materiais tem Guardados, Adicionar e Coletar fala do público; Anúncios da Meta tem Descobrir anunciantes e Buscar por nome; Sites, Evidências e Análise têm números e um cartão de ação. A lista de evidências e a visão da análise continuam as mesmas por dentro. Limite: feito pelo código, sem ver no navegador; a aba aberta não fica guardada ao fechar o painel.
+
+## D40. Regras e compliance do cliente saem da Copy e vão para o Estudo (2026-11-28)
+
+**Contexto:** ao começar a revisão visual da tela Copy, o Breno disse que as regras do cliente não fazem sentido lá. A Copy é a tela onde se passa a maior parte do tempo e deve ser só produção.
+**Decisão:**
+- **Pasta nova "Regras" no Estudo**, a segunda, logo depois de Dados, com as abas "Regras de escrita" (o método do cliente, com versões) e "Compliance". Mesmos componentes e mesmas actions de antes (`EditorMetodo`, `FormCompliance`, `salvarMetodoAcao`, `salvarCompliance`); só mudou onde se edita.
+- **A Copy fica com três etapas:** Campanhas, Direção e Roteiros. No topo dela, uma linha diz a versão das regras e se há compliance, com link para a pasta do Estudo (`/clientes/[id]/estudo#regras`).
+- Nada muda na direção, na escrita nem na checagem: as regras e o compliance entram do mesmo jeito.
+**Descartado:**
+- Aba dentro da pasta Dados: esconderia algo que pesa em todo roteiro.
+- Manter um editor também na Copy: dois lugares para editar a mesma coisa.
+**Limite conhecido:** a pasta Regras é numerada na sequência do Estudo (2), embora não seja um passo da pesquisa. Feito pelo código e conferido só pela resposta das páginas, sem ver no navegador.
+
+## D41. Copy vira bancada de lotes: cada lote é um projeto com página própria (2026-11-28)
+
+**Contexto:** o Breno definiu a Copy como a tela mais importante em uso, que não deve copiar o Estudo. Os dois casos dele (campanha nova, ou criativos com a oferta padrão) são o mesmo fluxo: pedir pautas, aprovar, escrever os roteiros das aprovadas, revisar. Pediu fluxo simples, pautas e roteiros organizados, roteiro fácil de ler e um arquivo de aprovados. Mandou três referências: documento com propriedades no topo, documento com painel lateral e tela de documentos com pastas.
+**Decisão (fluxo A, escolhido entre três):**
+- **A Copy lista todos os lotes do cliente** (`resumoDosLotes` em `src/lib/lotes.ts`), do mais novo ao mais antigo, cada um com o que espera decisão (pautas para decidir, aprovadas sem roteiro, roteiros a revisar) e uma barrinha por pauta aprovada. Antes a tela só mostrava o último lote; os antigos ficavam sem acesso.
+- **Cada lote tem página própria**, `/clientes/[id]/copy/[loteId]`: propriedades do pedido no topo e as abas Pautas e Roteiros. Abre nos roteiros quando não há pauta para decidir.
+- **O nome do lote** é a campanha (ou "Oferta padrão") e o dia do pedido (`tituloDoLote`). Não há coluna de nome.
+- **"Novo lote"** fica no topo da Copy, com o mesmo formulário de pedido de antes.
+- **Arquivo de roteiros aprovados por cliente**, como aba da Copy (não um arquivo geral no menu).
+**Descartado:**
+- Fila do que espera decisão, de qualquer lote (fluxo B): mais rápida em volume, mas perde a visão do lote, e hoje o Breno compara pautas entre si. O "aprovar e ir ao próximo" dela entra na leitura do roteiro.
+- Quadro de colunas (fluxo C): roteiro não cabe em cartão e vários lotes poluem o quadro.
+- Copy igual ao Estudo, com pastas que abrem painel: revisar pauta e ler roteiro são tarefas longas e pedem largura.
+**Feito nesta fatia:** a lista de lotes e a página do lote, reaproveitando `ListaDirecoes`, `FormEscrita` e `ListaRoteiros` sem mudar o visual deles. O trilho de pastas saiu da Copy. Sem mudança no banco.
+**A fazer, em fatias:** roteiro aberto como documento (propriedades, texto em largura de leitura, checagem, ajuste e versões ao lado, "aprovar e próximo"); aba Arquivo; "Novo lote" em passos, criando a campanha na hora; cartões de pauta no visual novo. Campanhas e aprendizado de formatos continuam como seções recolhíveis no fim da Copy até lá.
+**Limite conhecido:** "o sistema aprende com os ajustes" ainda não existe; hoje só aprende a escolha de formato (D30). Feito pelo código e conferido pela resposta das páginas, sem ver no navegador.
+**Superada pela D42 no mesmo dia** (a disposição; a lista de todos os lotes e o arquivo por cliente continuam valendo).
+
+## D42. Copy em cartões de ação e pastas de materiais, tudo em painel (2026-11-28)
+
+**Contexto:** o Breno viu a lista de lotes com página por lote (D41) e achou a disposição confusa. Pediu a disposição da referência "Docs": cartões em cima, cada um uma ação, e uma seção de pastas embaixo. Cartão e pasta abrem um painel por cima da tela, como no Estudo.
+**Decisão:**
+- **Três cartões de ação no topo:** "Criar campanha personalizada" (nova e cadastradas, com os materiais), "Criar pautas" (o pedido do lote, com o aprendizado de formatos) e "Criar roteiros" (um botão de escrita por lote que tenha pauta aprovada sem roteiro). O rodapé de cada cartão diz o estado, em âmbar quando algo espera o Breno.
+- **Seção "Materiais" com três pastas:** Pautas (todas, agrupadas por lote; os lotes começam todos fechados, a pedido do Breno, e o selo de cada um diz o que espera decisão), Roteiros (os que ainda não foram aprovados: a revisar, reprovados e pautas sem roteiro) e Arquivados (os aprovados). Aprovar um roteiro tira ele de Roteiros e leva para Arquivados. O círculo da pasta mostra a quantidade.
+- **Um painel só** (`PainelEtapas` em `src/components/pastas-etapas.tsx`, extraído do painel do Estudo), sem numeração nem "anterior e próxima", um pouco mais largo. A âncora fica no endereço (`/copy#pautas`).
+- **A página por lote saiu** (`/clientes/[id]/copy/[loteId]`). O lote continua existindo como agrupamento dentro das pastas, com o nome da D41.
+- **Botões principais antigos** (escuros, `bg-zinc-900 text-white`) trocados pela cor de ação em todas as telas.
+**Descartado:** manter a página do lote como segundo caminho. Seriam dois lugares para a mesma coisa, e a confusão veio daí.
+**Ressalva registrada:** o painel dá menos largura que uma página para ler roteiro e comparar pautas. Se incomodar no uso, o painel pode crescer ou o roteiro abrir em tela cheia.
+**A fazer:** roteiro aberto como documento (propriedades, texto em largura de leitura, checagem e versões ao lado, "aprovar e próximo"); busca e filtro em Arquivados; cartões de pauta e de roteiro no visual novo (por dentro ainda são os antigos).
+**Limite conhecido:** feito pelo código e conferido pela resposta das páginas, sem ver no navegador. O conteúdo de todos os painéis é montado ao abrir a tela; com muitos lotes a tela pode pesar.
+
+**Complemento da D42 (2026-11-28): roteiro aberto como documento.** Nas pastas Roteiros e Arquivados, cada roteiro é uma linha (número, ângulo da pauta, mídia, início do gancho, versão, regras a conferir e situação). Clicar abre o roteiro por cima do painel, mais largo que ele (`Documento` em `src/components/lista-roteiros.tsx`): à esquerda, o título (o ângulo da pauta), as propriedades (lote, formato, persona, dor com a força, promessa, consciência) e o texto em largura de leitura, com os rótulos das partes como títulos pequenos e as notas de cena recolhidas; à direita, a situação, os botões (aprovar, pedir nova versão, reprovar, voltar para revisão, copiar), a checagem de regras com as falhas em destaque e a lista de versões, que troca a versão em leitura. "Aprovar e ir ao próximo" aprova e abre o roteiro seguinte do mesmo lote; há também "Anterior" e "Próximo" no topo. Esc fecha só o documento. Isto responde à ressalva da largura. As actions são as mesmas de antes (`avaliarRoteiro`, `reescreverRoteiro`). Limite: o "próximo" anda dentro do lote, não passa para o lote seguinte; feito pelo código, sem ver no navegador.
+
+**Complemento da D42 (2026-11-28): cartões de pauta no visual novo.** Na pasta Pautas, cada pauta é uma linha fechada (`src/components/lista-direcoes.tsx`): número, o ângulo como título, persona, formato e mídia embaixo, e os selos da força da dor (forte, média, fraca), "escolher formato" quando falta e a situação. Abrir a linha mostra o gancho em destaque, a dor com a força e quantas falas do público a sustentam, a escolha do formato (o sugerido como botão principal), os demais dados em duas colunas e os botões Aprovar, Editar, Descartar e Voltar para decisão. Uma pauta aberta por vez. O corte "mostrar mais" depois das duas primeiras saiu, porque todas começam fechadas. O nome da situação "a revisar" virou "a decidir" nas pautas, para não confundir com roteiro a revisar. As actions são as mesmas.
+
+**Correção no mesmo dia, depois de o Breno testar.** Ele não achou o botão de aprovar nem os selos de dor. Causas: os botões só existiam dentro da pauta aberta, e 68 das 74 pautas do banco são anteriores à D38, sem dor registrada, então o selo não aparecia. Mudanças: "Descartar" e "Aprovar" ficam na linha fechada de toda pauta a decidir (quando falta formato e há sugestão, "Aprovar" escolhe o formato sugerido, que aparece escrito na linha; sem sugestão, o botão é "Escolher formato" e abre a pauta); o selo de dor aparece sempre, e pauta antiga mostra "dor não registrada"; o título da pauta ocupa até duas linhas. Na lista de roteiros, o selo "a revisar" saiu (é o estado padrão da pasta) e entrou "regras ok" quando a checagem não acusa nada. No documento, os rótulos das partes perderam os colchetes e a falha de checagem virou cartão neutro com o nome da regra em âmbar. Os botões "Propor direções" e "Escrever roteiros das direções aprovadas" passaram a falar "pautas". **Ajuste seguinte do Breno, que vale sobre o parágrafo acima:** a linha da pauta fechada tem uma linha só (número, ângulo cortado, selo da dor e situação); "Descartar" e "Aprovar" saíram da linha e ficam só embaixo, na pauta aberta, que passou a mostrar também o ângulo inteiro, o formato e a mídia. Cores do selo de dor: forte vermelha, média amarela, fraca cinza (a cor é a intensidade da dor, não um sinal de bom ou ruim). A tag "a decidir" saiu das linhas de pauta (fica só no lote). **Caixa de custo:** a caixa âmbar de confirmação de gasto saiu dos formulários pagos (`BotaoComEstimativa`, `FormEscrita`, `FormColetaMeta`, `FormColetaPublico`, `RankingAnunciantes`): virou caixa neutra, com só a frase "gasta crédito" em âmbar e o botão de confirmar na cor de ação. **Formulário de pautas** (`src/components/form-direcao.tsx`) refeito: aparece direto no painel, a quantidade é um controle deslizante de 1 a 10 (antes uma lista de 6 a 10; o servidor já aceitava de 1 a 10), mídias e durações são etiquetas de marcar, a oferta é uma lista ("Oferta padrão" ou uma campanha) e o custo máximo aparece num selo ao lado do botão "Criar N pautas". Com isso o pedido de pautas passou de dois cliques (abrir e confirmar) para um: o custo fica visível antes do clique, e o botão só habilita depois de a estimativa chegar. A tela do Chat ainda tem a caixa âmbar antiga. A partir daqui a tela é conferida em navegador sem janela (Chrome com `puppeteer-core`, fora do projeto), com prints das telas e dos painéis abertos, antes de avisar que está pronto.
+
+## D43. Três mídias: estático, carrossel e vídeo (2026-11-28)
+
+**Contexto:** no formulário de pautas, o Breno apontou que as mídias estavam erradas: devem ser Estático, Carrossel e Vídeo. A D27 tinha quatro, separando vídeo falado de vídeo narrado.
+**Decisão:**
+- `MIDIAS` (`src/lib/direcao.ts`) passa a ter três valores, nesta ordem: `estatico`, `carrossel`, `video`. O Claude, na direção, e as ferramentas do chat só aceitam esses três.
+- **Falado ou narrado deixa de ser mídia.** Quem diz isso é o formato de anúncio escolhido para a pauta (Falando para câmera é falado; App de Notas é narrado). No código a distinção já não mudava nada: tudo que dependia de vídeo testava só se a mídia começava com "video".
+- **Nada é migrado.** Pautas e pedidos antigos continuam com `video_falado` e `video_narrado` no banco e aparecem com o nome antigo (`NOME_MIDIA`). Não há perda de informação.
+**Descartado:** juntar só na tela, com um botão "Vídeo" que marcasse os dois valores antigos. O Claude continuaria escolhendo entre falado e narrado sem ninguém ver.
+**Supera:** na D27, a lista de quatro mídias.
+**Limite conhecido:** nenhum lote foi pedido ainda com as três mídias; a direção com o novo conjunto não foi rodada (é paga).
+
+
+**Complemento da D39 e da D42 (2026-11-28): "Como funciona" vira ícone de ajuda.** A pedido do Breno, o bloco recolhível "Como funciona" saiu do fim dos painéis, no sistema inteiro (5 painéis do Estudo e 3 da Copy). No lugar, um ícone cinza de interrogação ao lado do título do painel: passar o mouse, focar ou tocar abre uma caixinha com a mesma explicação (`Ajuda` em `src/components/painel.tsx`; o texto vai na propriedade `ajuda` do item do painel, `ItemPainel` em `src/components/pastas-etapas.tsx`). O componente `ComoFunciona` deixou de existir. Painéis que não tinham explicação (Dados, Evidências, Pautas, Roteiros, Arquivados) seguem sem ícone.
+
+## D44. Excluir lotes, pautas e roteiros, de verdade (2026-11-28)
+
+**Contexto:** a Copy passou a mostrar todos os lotes (D41), inclusive os de teste e os feitos com regras que já mudaram. O Breno pediu a opção de excluir pautas e roteiros antigos.
+**Decisão:**
+- **Exclusão de verdade, em três níveis** (`excluirLote`, `excluirPauta`, `excluirRoteiro` em `src/app/acoes-criativos.ts`). Lote: apaga o lote, as pautas e os roteiros dele. Pauta: apaga a pauta e os roteiros dela. Roteiro: apaga todas as versões; a pauta continua aprovada e volta a ficar sem roteiro. O banco leva junto o que depende (`ON DELETE CASCADE` de `direcoes` para `lotes` e de `roteiros` para `direcoes`).
+- **Botão discreto, em texto cinza, no fim de cada item aberto** (`BotaoExcluir` em `src/components/botao-excluir.tsx`): no fim do lote, na pasta Pautas; no fim da pauta aberta, à direita, longe do "Aprovar"; no fim da coluna do documento do roteiro. Fica vermelho só ao passar o mouse.
+- **Confirmação que diz o que some** ("Excluir o lote X? Apaga 6 pautas e 0 roteiros. Não dá para desfazer.").
+- **Não exclui com execução rodando no cliente:** uma escrita em andamento gravaria em linhas que sumiram.
+**Descartado:**
+- Ocultar com opção de restaurar: reversível, mas o lixo continuaria no banco, a tela ganharia mais um estado, e "arquivar" já é o nome da pasta dos aprovados.
+- Excluir só o lote inteiro: não deixaria tirar uma pauta ruim de um lote bom.
+**Consequências aceitas:** não tem desfazer. Pauta excluída sai do aprendizado de formatos (D30), que conta as pautas aprovadas. O registro de custo na tela Execuções continua; só o conteúdo some.
+**Fora disto:** o Chat continua sem ferramenta que exclua dados (D33).
+**Limite conhecido:** conferido por print que os três botões existem, que a confirmação traz o texto certo e que recusar não apaga nada. A exclusão em si não foi executada, para não apagar dados reais; a primeira exclusão do Breno é o teste.
+
+## D45. Estudo simplificado: coletar e analisar em cartões, três pastas (2026-11-28)
+
+**Contexto:** o Breno achou o Estudo bagunçado: materiais junto com a coleta de fala, e pastas usadas para ações. A regra dele: pasta é para guardar, cartão é para fazer. Pediu simplificar, mesmo mudando como se coleta e se guarda. Três caminhos foram mostrados; ele escolheu o primeiro, com uma pasta Cliente única em abas.
+**Decisão (o alvo):**
+- **Dois cartões de ação:** "Coletar pesquisa" (uma linha por fonte: sites e notícias, anúncios da Meta, YouTube, Reclame Aqui, Google; cada uma com o que já foi coletado e a data) e "Analisar".
+- **Três pastas, na seção "Base do cliente":** Cliente (abas Dados, Regras e Arquivos), Evidências e Análise (o resultado, para consulta). Isto supera a pasta Regras separada da D40 e as sete pastas numeradas da D39.
+- **A extração deixa de ser um passo:** o que entra, por coleta ou por upload, é minerado na mesma execução.
+- **Os endereços das fontes ficam guardados no cliente** (página do Reclame Aqui, link do Google, termos do YouTube), para coletar de novo com um clique, e várias fontes podem ser marcadas e rodadas juntas.
+- **A análise avisa quando há evidência nova** e pode rodar ao fim da coleta.
+**Descartado:**
+- Um botão "Pesquisar tudo": o mais simples, mas gasta mais por rodada e o sistema teria de escolher sozinho de quais anunciantes coletar; a pesquisa ainda está sendo calibrada.
+- Só reorganizar a tela em 4 cartões e 5 pastas: organiza, mas mantém os dois passos da fala e 9 itens.
+- Análise só como cartão: o resultado mais consultado do Estudo ficaria dentro de um botão de rodar.
+**Feito nesta fatia (só a tela, sem mudar o processo):** a tela nova com os dois cartões e as três pastas, usando o mesmo componente da Copy (`Bancada`, antes `BancadaCopy`). As fontes abrem os formulários de antes, um por vez. O link da Copy para as regras abre a pasta Cliente já na aba Regras (`#cliente:regras`).
+**A fazer, em fatias:** extração automática na coleta e no upload; endereços guardados no cliente e marcar várias fontes de uma vez (muda o banco); análise ao fim da coleta.
+**Limite conhecido:** nesta fatia a fala coletada ainda vira arquivo e ainda pede "Extrair evidências" na aba Arquivos; o cartão de coleta avisa quando há arquivo sem extrair. Conferido por print; nenhuma coleta foi rodada pela tela nova.
+
+**Complemento (2026-11-28): extração automática.** O limite acima foi resolvido. O Breno confirmou a primeira das fatias que faltavam.
+- **O que mudou:** ao terminar a coleta do YouTube, do Reclame Aqui ou do Google, e ao guardar um arquivo ou texto na pasta Cliente, a extração das evidências começa sozinha, como uma execução própria (`extracao_material`, com o passo a passo e o botão Parar de sempre). O texto bruto continua guardado na aba Arquivos.
+- **Custo antes de rodar:** como a extração é paga (API do Claude), cada formulário mostra o máximo antes do clique. No Reclame Aqui e no Google, a soma da coleta (Apify) com a extração. No YouTube, a coleta segue grátis, mas a fonte passou a ser marcada como paga por causa da extração. No upload, o botão virou "Guardar e extrair evidências", com o máximo ao lado (pelo tamanho do texto colado ou do arquivo TXT, MD ou CSV; em PDF e DOCX, pelo limite de um material, porque o tamanho só é conhecido depois de ler).
+- **Quando a extração não começa** (outra execução rodando, ou sem a chave do Claude): o arquivo fica guardado, marcado como "sem extrair", com o botão "Extrair evidências". O mesmo vale para extração parada ou com erro. As coletas de fala agora exigem a chave do Claude.
+- **Material de campanha** não mudou: entra inteiro no lote, sem extração.
+- **No chat:** `coletar_youtube` passou a pedir confirmação (antes era grátis) e a estimativa de `iniciar_coleta_publico` soma a extração. O material guardado pelo chat continua sem extração automática; lá a extração é uma ação à parte.
+- **Descartado:** uma caixa "extrair ao terminar" para desligar em cada coleta. É mais um controle numa tela que está sendo simplificada, e arquivo sem extração não entra na análise.
+- **No código:** `abrirExtracao` e `PRECO_EXTRACAO` em `src/lib/material.ts`; `executarColetaPublico` devolve o id do material; a rota de upload e as actions `coletarYoutubeAcao` e `iniciarColetaPublico` encadeiam a extração.
+- **Não testado:** nenhuma coleta nem upload foi rodado depois da mudança, porque são pagos. Conferido por print (formulários e custos), typecheck e lint.
+- **Ainda a fazer:** endereços guardados no cliente e várias fontes de uma vez; análise ao fim da coleta.
+
+**Complemento (2026-11-28): endereços guardados e várias fontes de uma vez.** Segunda das fatias que faltavam, confirmada pelo Breno.
+- **O que mudou na tela:** no cartão "Coletar pesquisa", YouTube, Reclame Aqui, Google e Sites e notícias viraram linhas com caixa de marcar. O Breno marca as que quer e clica uma vez em "Coletar as N fontes marcadas". Cada linha marcável mostra o custo máximo dela, e o total aparece ao lado do botão. Fonte sem termo ou endereço não pode ser marcada e diz o que falta.
+- **Endereços guardados:** os termos do YouTube e os endereços do Reclame Aqui e do Google ficam no cliente (coluna nova `clientes.fontes_coleta`, migração `fontes_coleta`). São guardados ao sair do campo e ao coletar. Da próxima vez os campos já vêm preenchidos.
+- **Como roda:** cada cliente só tem uma execução por vez, então as fontes marcadas viram uma fila, nesta ordem: YouTube, Reclame Aqui, Google, Sites e notícias (a fala do público primeiro, a mais longa por último). Cada passo abre a própria execução, com custo, passo a passo e botão Parar, e a extração das falas entra logo depois da coleta de cada fonte. Erro num passo não cancela os seguintes; "Parar" cancela o resto da fila; a fila também para se outra execução do cliente for iniciada no meio.
+- **Anúncios da Meta ficaram fora da fila,** numa seção "Com escolha manual": é o Breno quem escolhe de quais anunciantes coletar (mesmo motivo do "Pesquisar tudo" descartado acima).
+- **Um clique, sem segunda confirmação:** o custo de cada fonte e o total ficam visíveis antes do clique, como em "Criar pautas" (D42).
+- **Descartado:** criar todas as execuções da fila de uma vez (apareceriam várias "rodando" e o Parar de uma que ainda não começou não faria nada); um botão "Salvar endereços" por fonte (mais um controle; guardar ao sair do campo resolve).
+- **Limite conhecido:** a fila vive na memória do servidor. Se o servidor for reiniciado no meio, os passos que ainda não começaram não rodam (o que já rodou fica guardado). A tela não mostra o que está na fila, só o passo que está rodando.
+- **No código:** `src/lib/fontes-coleta.ts` (tipos e limpeza), `src/lib/coleta-fila.ts` (`rodarFila`), `src/app/acoes-coleta.ts` (`salvarFontesColeta`, `coletarFontes`), `src/components/painel-coleta.tsx`. Saíram `form-youtube.tsx` e `form-coleta-publico.tsx`. As actions antigas (`iniciarColetaWeb`, `coletarYoutubeAcao`, `iniciarColetaPublico`) continuam, usadas pelo chat.
+- **Não testado:** nenhuma coleta foi rodada pela fila, porque são pagas. Conferido por print no cliente de teste: marcar, custos, total, e os termos voltando preenchidos depois de recarregar. Typecheck e lint limpos.
+- **Ainda a fazer:** análise ao fim da coleta.
+
+**Complemento (2026-11-28): análise ao fim da coleta.** Última fatia da D45. Dois caminhos foram mostrados (rodar sempre sozinha, ou só avisar); o Breno escolheu o recomendado.
+- **Decisão:** uma caixa "Analisar ao terminar" ao lado do botão de coletar, **desmarcada por padrão**. Marcada, a análise entra como último passo da fila e lê todas as evidências do cliente, inclusive as que acabaram de entrar. Não fica guardada: a cada coleta começa desmarcada.
+- **Custo:** aparece ao lado da caixa ("mais cerca de US$ x") e entra no total. É estimativa, não teto: a entrada da análise depende do que a coleta trouxer. A conta soma à entrada de hoje uma folga por fonte marcada (`TOKENS_NOVOS_ANALISE` em `src/lib/fontes-coleta.ts`). A saída continua limitada pelo máximo de tokens da análise.
+- **Quando não roda:** se o Breno parar qualquer passo da fila, se outra execução do cliente começar no meio, ou se não houver nenhuma evidência. Se uma coleta der erro, a análise roda mesmo assim, com o que houver.
+- **Descartado:** analisar sempre ao fim de toda coleta (gasto automático numa pesquisa que ainda está sendo calibrada, e muitas vezes o Breno quer coletar mais uma fonte antes).
+- **O aviso de análise desatualizada** (cartão "Analisar" e pasta Análise em âmbar quando há evidência nova) já existia e continua.
+- **Não testado:** nenhuma fila com análise foi rodada, porque é paga. Conferido por print, typecheck e lint.
+- **Com isto a D45 está completa.**
+
+## D46. O Claude busca as fontes da coleta; o Breno só confere (2026-11-28)
+
+**Contexto:** com a D45 pronta, o Breno não gostou de ter de digitar os termos do YouTube e os endereços do Reclame Aqui e do Google: "ele tem que buscar tudo isso pra mim e não só mapear o que eu entreguei pronto". O sistema já tem nome, site, o que vende, concorrentes e público do cliente.
+**Decisão:** um botão "Buscar as fontes com o Claude" no topo do cartão "Coletar pesquisa". Uma execução paga (`preparo_fontes`, Sonnet 5.5 com busca na web, até 8 buscas, teto de US$ 0,40) lê os dados do cliente e preenche `clientes.fontes_coleta`: de 3 a 5 termos do YouTube escritos como o público pesquisa, a página do cliente e de até 4 concorrentes no Reclame Aqui e, só para negócio com endereço físico, os links do Google Maps. Os campos continuam visíveis e editáveis; o Breno confere, marca e coleta. A tela mostra quando o Claude preencheu e o resumo dele (o que achou, o que ficou de fora, onde teve dúvida).
+**Travas no código:**
+- Endereço só é aceito se apareceu num resultado de busca da própria execução. O que o modelo montar ou adivinhar é descartado, com aviso nos eventos. No Reclame Aqui, o endereço é refeito pelo código a partir do nome da empresa visto nos resultados.
+- O que foi encontrado substitui o campo; campo sem achado fica como estava (o que o Breno digitou não some).
+- Cadastro sem concorrentes: os nomes encontrados entram no campo Concorrentes do cliente (as outras coletas também usam). Cadastro com concorrentes não é alterado.
+- Exige "o que vende" preenchido.
+**Descartado:**
+- Tudo automático na coleta (o Claude busca e a coleta roda sem parar): um link errado, de empresa de nome parecido, viraria coleta paga da empresa errada, com as falas dela nas evidências e na análise. Fica como evolução quando o preparo estiver calibrado; a mudança é pequena.
+- Preparar ao cadastrar o cliente: gasta em todo cadastro, mesmo sem coleta, e refaz a cada edição.
+**Limite conhecido:** link exato do Google Maps raramente aparece em resultado de busca; esse campo deve vir vazio na maioria das vezes. Os anúncios da Meta seguem com escolha manual.
+**No código:** `src/lib/preparo-fontes.ts` (`executarPreparoFontes`, `PREPARO_FONTES`), action `iniciarPreparoFontes` em `src/app/acoes-coleta.ts`, botão em `src/components/painel-coleta.tsx` (o painel remonta pela `key` quando o guardado muda).
+**Não testado:** nenhuma execução real foi rodada. Conferido por print, typecheck e lint.
+
+**Complemento da D46 (2026-11-28): primeira rodada real e correção.** O Breno rodou o preparo no UOL Host. Primeira rodada (US$ 0,18): 5 termos do YouTube, Reclame Aqui vazio. As buscas acharam as quatro empresas, mas o modelo repetiu buscas e não entregou endereço, porque viu links de reclamações e não o da página da empresa. Correção: o modelo pode entregar qualquer endereço da empresa que veio na busca (o código tira o nome e monta a página), e, se o endereço não servir, o código procura a empresa pelo nome nos resultados. Segunda rodada (US$ 0,13, 5 buscas): 5 termos e as 4 páginas (UOL Host, Hostinger, Locaweb, HostGator). Sobra um defeito pequeno: a primeira busca ainda é repetida.
+
+## D47. "Montar o estudo": do cadastro à análise com uma conferência (2026-11-28)
+
+**Contexto:** o Breno perguntou se, num cliente novo, bastaria preencher os dados para "a mágica acontecer". O fluxo tinha cinco passos (dados, buscar fontes, conferir, marcar e coletar, analisar). Ele também perguntou se mais fontes de dados melhorariam a análise; a resposta foi que só três acrescentam um tipo novo de informação (comentários nos anúncios, desempenho do próprio cliente, transcrição dos vídeos dos anúncios) e que ainda não foi medido se a análise é o gargalo. Decidiu-se fazer primeiro o fluxo, com as fontes que já existem.
+**Decisão:** o fluxo de cliente novo passa a ser: preencher os dados, clicar em "Montar o estudo", conferir e confirmar.
+- **"Montar o estudo"** é o botão do preparo das fontes (D46) enquanto o cliente nunca foi preparado; depois vira "Buscar as fontes de novo".
+- **Tela de conferência:** quando o preparo termina e nenhuma coleta começou depois, o cartão "Coletar pesquisa" abre com tudo o que dá para coletar já marcado, a análise marcada no fim, o custo de cada fonte e o total, e o botão "Confirmar e montar o estudo". O Breno abre uma fonte para corrigir, desmarca o que não quiser e confirma. A fila (D45) coleta, extrai e analisa.
+- **Anúncios da Meta entram na fila** (linha "Anúncios da Meta: cliente e concorrentes"): o próprio cliente e os concorrentes do cadastro, buscados pelo nome, com o teto de sempre. A descoberta por tema, com o ranking, continua à parte, mais abaixo. Isto supera a parte da D45 que deixava a Meta fora da fila.
+- **A conferência fica:** sem ela, uma empresa de nome parecido viraria coleta paga errada e contaminaria a análise.
+**Descartado:** rodar tudo sem parar depois do cadastro (mesmo risco da D46); construir já as fontes novas (primeiro o fluxo; depois as três que acrescentam informação nova, uma por vez, comparando as análises).
+**Custo:** no UOL Host, com 5 fontes e a análise, a tela mostra cerca de US$ 4,38 no pior caso (YouTube 0,89, Reclame Aqui com 4 empresas 1,36, Meta 0,40, sites e notícias 1,00, análise 0,74). Os máximos das falas são dominados pela saída mais longa possível da extração; o gasto real costuma ser bem menor.
+**A fazer (combinado, ainda não construído):** organizar o cartão em três grupos (o que o público diz, o que o mercado promete, contexto), partindo "Sites e notícias" nas suas partes, tirando a etapa de falas pela navegação (repete as fontes de fala) e fazendo a coleta repetida substituir os trechos antigos; depois, as três fontes novas.
+**No código:** `montagem` na tela do Estudo e em `PainelColeta`; passo `meta` em `src/lib/coleta-fila.ts`; `anunciantesDoCadastro` em `src/lib/fontes-coleta.ts`.
+**Não testado:** a fila completa nunca foi rodada (é paga). Conferido por print nos dois estados (cliente sem preparo e cliente preparado), typecheck e lint.
+
+## D48. Coleta organizada em três grupos; "Sites e notícias" partida em quatro (2026-11-28)
+
+**Contexto:** o Breno achou as coletas bagunçadas: "Sites e notícias" coletava o site do cliente e os concorrentes de novo, sem ficar claro o quê. A linha escondia cinco coisas num botão de US$ 1,00; a etapa de falas pela navegação repetia as fontes de fala; os concorrentes eram descobertos em três lugares (cadastro, preparo das fontes e a etapa de concorrentes); e cada rodada somava trechos repetidos aos antigos. Três caminhos foram mostrados; ele escolheu organizar por pergunta.
+**Decisão:** o cartão "Coletar pesquisa" tem três grupos, cada linha marcável e com custo próprio:
+- **O que o público diz:** comentários do YouTube, Reclame Aqui, avaliações do Google.
+- **O que o mercado promete:** site do cliente, sites dos concorrentes, anúncios da Meta.
+- **Contexto:** notícias, mercado e tendências.
+Junto com isso:
+- **"Sites e notícias" virou quatro partes** (site do cliente, sites dos concorrentes, notícias, mercado). As marcadas rodam numa execução só. Cada parte soma US$ 0,30 ao teto, até o limite de US$ 1,00 por coleta, que continua.
+- **A etapa "Falas do público" pela navegação saiu.** YouTube, Reclame Aqui e Google trazem dezenas de falas reais; a navegação trazia meia dúzia. Isto supera a ordem de etapas da D27.
+- **Concorrentes vêm de um lugar só:** o cadastro (que o preparo das fontes, D46, preenche quando está vazio). A parte "Sites dos concorrentes" lê os do cadastro; só procura por conta própria se não houver nenhum.
+- **Coletar de novo substitui.** Numa parte da navegação, os trechos antigos dela saem quando os novos chegam. Numa fonte de fala, as coletas anteriores da mesma fonte saem, com as evidências, quando a extração da nova termina bem. O que o Breno subiu por upload nunca é apagado por isso. **Os anúncios da Meta ainda somam** (não substituem): a coleta é por anunciante e a escolha manual pelo ranking usa a mesma tabela.
+**Descartado:** só renomear a linha (mantém o botão único e os três lugares de concorrentes); um botão "pesquisar tudo" (já descartado na D45).
+**Sugestões de fontes novas levantadas e não construídas:** comentários nos anúncios e nas redes, transcrição dos vídeos dos anúncios, página de destino dos anúncios, desempenho do próprio cliente na análise, perguntas do Google, Google Trends, marketplaces, apps, Consumidor.gov.br, Reddit. Avaliação dada ao Breno: só três acrescentam um tipo novo de informação (comentários nos anúncios, desempenho do próprio cliente, transcrição dos vídeos), e ainda não foi medido se a análise é o gargalo. Ficam para depois do primeiro teste completo do fluxo.
+**No código:** `GRUPOS_FONTE` e `CHAVES_WEB` em `src/lib/fontes-coleta.ts`; `CATEGORIAS`, `tetoDaColetaWeb` e `parametros.categorias` em `src/lib/coleta-web.ts`; `substituirColetasAnteriores` em `src/lib/material.ts`. A coleta de sites iniciada pelo chat (`iniciarColetaWeb`) roda as quatro partes.
+**Não testado:** nenhuma coleta foi rodada depois da mudança. Conferido por print, typecheck e lint.
+
+## D49. Primeiro teste completo do "Montar o estudo" e as correções (2026-11-28)
+
+**O teste:** o Breno rodou a fila completa no UOL Host, depois de apagar as 222 evidências, as 3 análises e os 2 arquivos de fala antigos dele (cópia em `data/banco-copia-2026-11-28-antes-limpeza`; execuções e outros clientes mantidos). Seis passos em 9 minutos, sem travar: YouTube (1.024 comentários de 28 vídeos, 54 evidências, US$ 0,52), Reclame Aqui (9 reclamações, 16 evidências, US$ 0,08 de extração), anúncios da Meta (83 anúncios de 3 anunciantes, US$ 0,05), navegação (31 trechos, 21 conferidos, US$ 0,88) e análise (184 evidências: 5 personas, 8 dores, 9 desejos, 8 objeções, 8 reclamações, 4 concorrentes, 22 frases; US$ 0,47). Total perto de US$ 2,15, contra cerca de US$ 4,29 de pior caso mostrado na tela. O Breno achou a análise boa.
+**Quatro problemas apareceram.** O Breno pediu para resolver todos, um de cada vez, antes de usar com clientes.
+
+**1. Reclame Aqui dos concorrentes voltou vazio (corrigido, não testado).** Causa vista no log da Apify: com vários endereços numa execução, o coletor lê a primeira empresa e encerra sem erro. Correção: uma execução do coletor por endereço (`executarColetaPublico`). O Google continua numa execução só.
+
+**2. O site do cliente não pôde ser lido (em aberto, aguardando escolha).** A ferramenta de leitura do Claude recusou o endereço do UOL Host (`url_not_allowed`) e a coleta usou sites de review como fonte secundária. O Breno foi claro: o sistema tem de ler qualquer site que o cliente mandar. Caminhos apresentados: leitor próprio em camadas (leitura direta pelo servidor, depois um coletor com navegador e proxy, depois aviso com pedido de texto colado), só o coletor pago, ou manter a ferramenta com saída manual.
+
+**3. Locaweb ficou sem anúncios (corrigido, não testado).** Causa: a coleta pelo nome é uma busca por palavra no texto dos anúncios; os anúncios da própria Locaweb não citam o nome, e vieram 5 anúncios de outras páginas. Correção: o preparo das fontes (D46) passa a achar a página do Facebook do cliente e de cada concorrente (uma busca por empresa; só vale endereço que apareceu na busca), guardada em `clientes.fontes_coleta.meta.paginas`, e a coleta da Meta lê os anúncios da página (`startUrls` do coletor). Sem página encontrada, cai na busca pelo nome, e a tela avisa. Por causa da busca a mais, o preparo passou de 8 para 12 buscas e de US$ 0,40 para US$ 0,60 de teto.
+
+**4. Custo do Reclame Aqui gravado como US$ 0,00 (corrigido, não testado).** Causa: a Apify fecha a conta alguns segundos depois do fim, e a leitura veio zerada (o valor real foi US$ 0,15). Correção: vale o maior entre o valor lido e o preço dos itens recebidos.
+
+**Achado para depois:** o coletor de anúncios da Meta tem a opção `transcribeVideos` (transcrição e os 3 primeiros segundos falados). Isso torna barata de construir a fonte "transcrição dos vídeos dos anúncios", uma das três que acrescentam informação nova à análise.
+**Não testado:** as correções 1, 3 e 4 só se confirmam numa coleta paga. Para ver a 3, é preciso rodar "Buscar as fontes de novo" antes.
+
+## D50. Leitor de sites do próprio sistema, em camadas (2026-11-28)
+
+**Contexto:** no primeiro teste completo (D49), a ferramenta de leitura do Claude recusou o site do UOL Host e a coleta usou sites de review no lugar. O Breno: "o sistema tem que ser capaz de ler qualquer site e extrair o conteúdo do estudo; imagina se o cliente me manda um site e eu não consigo extrair". Três caminhos foram mostrados; ele escolheu o leitor próprio em camadas.
+**Decisão:** a leitura de páginas sai da ferramenta do Claude (`web_fetch`) e passa para o sistema (`src/lib/leitor-site.ts`, `lerPagina`):
+1. **Leitura direta pelo servidor.** Grátis. Lê a codificação da página (muito site brasileiro ainda usa ISO-8859-1), tira o texto e a lista de links.
+2. **Se o site bloquear ou a página vier quase sem texto** (menos de 500 caracteres, sinal de página montada por JavaScript): o Website Content Crawler da Apify (`apify/website-content-crawler`), com navegador de verdade e proxy. Cobrado pelo uso da plataforma, na casa de centavos por página, com teto de US$ 0,10 por leitura; o gasto entra no custo e no teto da coleta.
+3. **Se as duas falharem,** o passo a passo mostra o motivo de cada uma, e a saída é colar o texto na pasta Cliente, aba Arquivos.
+**Como entra na coleta:** o Claude continua decidindo o que ler, mas chama a ferramenta `ler_pagina`, que é do sistema: recebe o texto (cortado em cerca de 24 mil caracteres) e a lista de links da página, para ir a preços, planos, sobre e depoimentos. A busca continua sendo a ferramenta de servidor do Claude. O sistema guarda o texto inteiro de cada página lida, e é nele que os trechos são conferidos. O limite de 4 páginas por parte continua; o número de voltas por parte passou de 4 para 8, porque cada leitura é uma volta.
+**Descartado:** sempre pelo coletor pago (paga em todo site, inclusive nos que abrem de graça, e é mais lento); manter a ferramenta do Claude e só avisar quando falhar (não resolve).
+**Limite conhecido:** página atrás de login ou com captcha pesado não abre em nenhuma camada. O sistema só lê endereços públicos da web (recusa localhost e rede interna).
+**Conferido sem custo:** a leitura direta abre o site do UOL Host (o que a ferramenta do Claude recusou), o da Hostinger e o da Locaweb, com texto e links.
+**Testado em 2026-11-28 (UOL Host, partes "Site do cliente" e "Sites dos concorrentes"):** 43 segundos, US$ 0,37 (teto de US$ 0,60). O site do cliente foi lido direto (página inicial, hospedagem e criador de sites): 12 trechos, com promessa, preços dos planos, cupom e 6 depoimentos de clientes. Dos concorrentes: Hostinger (agora na versão brasileira, em reais), Locaweb e HostGator, 9 trechos. Os 21 trechos foram conferidos no texto (no teste anterior, com a ferramenta do Claude, eram 21 de 31 e o site do cliente não abriu). Todas as páginas abriram pela leitura direta.
+**Ainda não testado:** a camada do navegador pago, porque nenhum site do teste precisou dela.
+
+**Complemento da D49 (2026-11-28): testes das correções 1, 3 e 4,** autorizados pelo Breno. Reclame Aqui: 36 reclamações das 4 empresas (antes, só a do cliente), 36 evidências conferidas, custo gravado US$ 0,60 (antes, US$ 0,00). Preparo das fontes (US$ 0,18): achou a página do Facebook do UOL Host e da Locaweb; não entregou as de Hostinger e HostGator, por parecerem globais, e essas seguem pela busca por nome. Meta: a leitura pela página trouxe 27 anúncios do UOL Host; a página `facebook.com/locaweb` devolveu 0 anúncios ativos, e não foi confirmado se a Locaweb não tem anúncio ativo nessa página ou se anuncia por outra. Gasto dos testes, com o do leitor de sites: US$ 1,46.
+

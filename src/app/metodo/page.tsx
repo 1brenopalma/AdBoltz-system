@@ -1,11 +1,10 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { historicoMetodo, METODO_GLOBAL_INICIAL } from "@/lib/metodo";
 import { salvarMetodoAcao } from "@/app/acoes-criativos";
 import { EditorMetodo } from "@/components/editor-metodo";
 import { dataHora } from "@/lib/formato";
-import { listarEstruturas, type Parte } from "@/lib/estrutura";
-import { EditorEstruturas } from "@/components/editor-estruturas";
 
 export default function PaginaMetodo() {
   return (
@@ -29,7 +28,6 @@ async function Conteudo() {
   await connection();
   const versoes = await historicoMetodo(null);
   const atual = versoes[0];
-  const estruturas = await listarEstruturas();
   return (
     <>
       <EditorMetodo
@@ -39,21 +37,15 @@ async function Conteudo() {
         dica={atual ? undefined : "Este é o rascunho inicial. Ele vira a versão 1 quando você salvar ou rodar o primeiro lote."}
         acao={salvarMetodoAcao.bind(null, null)}
       />
-      <section className="space-y-2">
-        <h2 className="font-semibold">Estruturas de vídeo</h2>
+      <section className="space-y-1">
+        <h2 className="font-semibold">Formatos de anúncio e roteiros de referência</h2>
         <p className="text-sm text-zinc-600">
-          Todo vídeo tem 3 ganchos; a estrutura define o que vem depois. Ao pedir um lote você marca quais valem, o
-          Claude distribui entre os criativos e você troca a de cada um na revisão da direção. A primeira é a padrão.
+          Ficam na tela{" "}
+          <Link href="/formatos" className="text-sky-700 hover:underline">
+            Formatos
+          </Link>
+          : cada formato com o “como executar”, o esqueleto do vídeo (as partes depois dos 3 ganchos, que antes eram as estruturas daqui) e os roteiros que você considera bons.
         </p>
-        <EditorEstruturas
-          itens={estruturas.map((e) => ({
-            id: e.id,
-            nome: e.nome,
-            descricao: e.descricao,
-            partes: e.partes as Parte[],
-            ativa: e.ativa,
-          }))}
-        />
       </section>
       {versoes.length > 0 && (
         <section className="space-y-2">

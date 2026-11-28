@@ -37,7 +37,7 @@ export function BotaoComEstimativa({
     return (
       <button
         onClick={() => setAberto(true)}
-        className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+        className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110"
       >
         {rotulo}
       </button>
@@ -45,12 +45,12 @@ export function BotaoComEstimativa({
   }
 
   return (
-    <div className="max-w-xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
-      <p className="text-sm font-semibold text-amber-900">Esta execução gasta crédito da API.</p>
-      <p className="text-sm text-amber-900">
+    <div className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+      <p className="text-sm font-semibold text-amber-700">Esta execução gasta crédito da API.</p>
+      <p className="text-sm text-zinc-600">
         Estimativa: <strong>{estimativa}</strong>
       </p>
-      <p className="text-sm text-amber-900">{detalhe}</p>
+      <p className="text-sm text-zinc-600">{detalhe}</p>
       {erro && <p className="text-sm text-red-700">{erro}</p>}
       <div className="flex gap-2">
         <button
@@ -66,7 +66,7 @@ export function BotaoComEstimativa({
               }
             })
           }
-          className="rounded-md bg-amber-700 px-4 py-2 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+          className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente ? "Iniciando..." : "Confirmar e rodar"}
         </button>

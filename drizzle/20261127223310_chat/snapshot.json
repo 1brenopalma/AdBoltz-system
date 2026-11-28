@@ -1,0 +1,521 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "fdf9268b-9a49-4b90-99d4-03c996819207",
+  "prevIds": [
+    "2b0d3f40-8244-4007-9d20-67b1d5eb113c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversas"
+      ],
+      "writes": [
+        "s|tbl|public.conversas",
+        "n|tbl|public.conversas",
+        "e|tbl|public.conversas",
+        "n|rel|public.conversas",
+        "n|type|public.conversas",
+        "n|rel|public.conversas_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "mensagens_chat"
+      ],
+      "writes": [
+        "s|tbl|public.mensagens_chat",
+        "n|tbl|public.mensagens_chat",
+        "e|tbl|public.mensagens_chat",
+        "n|rel|public.mensagens_chat",
+        "n|type|public.mensagens_chat",
+        "n|rel|public.mensagens_chat_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "mensagens_chat",
+        "mensagens_chat_conversa"
+      ],
+      "writes": [
+        "s|idx|public.mensagens_chat_conversa",
+        "n|idx|public.mensagens_chat_conversa",
+        "e|idx|public.mensagens_chat_conversa",
+        "n|rel|public.mensagens_chat_conversa"
+      ],
+      "reads": [
+        "n|tbl|public.mensagens_chat",
+        "n|sch|public",
+        "n|col|public.mensagens_chat.conversa_id",
+        "n|col|public.mensagens_chat.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversas"
+      ],
+      "writes": [
+        "s|fk|public.conversas.conversas_cliente_id_clientes_id_fkey",
+        "n|fk|public.conversas.conversas_cliente_id_clientes_id_fkey",
+        "e|fk|public.conversas.conversas_cliente_id_clientes_id_fkey",
+        "n|con|public.conversas.conversas_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.conversas",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.conversas.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "mensagens_chat"
+      ],
+      "writes": [
+        "s|fk|public.mensagens_chat.mensagens_chat_conversa_id_conversas_id_fkey",
+        "n|fk|public.mensagens_chat.mensagens_chat_conversa_id_conversas_id_fkey",
+        "e|fk|public.mensagens_chat.mensagens_chat_conversa_id_conversas_id_fkey",
+        "n|con|public.mensagens_chat.mensagens_chat_conversa_id_conversas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.mensagens_chat",
+        "n|sch|public",
+        "n|tbl|public.conversas",
+        "n|sch|public",
+        "n|col|public.mensagens_chat.conversa_id",
+        "n|col|public.conversas.id",
+        "e|uniqueness|public.conversas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "conversas",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "mensagens_chat",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "titulo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'Nova conversa'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "modelo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "custo_usd",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "tokens_entrada",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "tokens_saida",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "tokens_cache_escrita",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "tokens_cache_leitura",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "id",
+        "type": "serial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "conversa_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "papel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "conteudo",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "modelo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "custo_usd",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "mensagens_chat_conversa",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "conversa_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "conversas_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "mensagens_chat_conversa_id_conversas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "conversa_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "conversas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversas",
+        "name": "conversas_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mensagens_chat",
+        "name": "mensagens_chat_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

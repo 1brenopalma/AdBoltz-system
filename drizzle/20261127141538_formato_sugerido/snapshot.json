@@ -1,0 +1,158 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "928d7022-233f-41ed-a620-d28895224da3",
+  "prevIds": [
+    "0a3377cc-a112-4eca-917a-4d642c106bfc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "formato_sugerido_id"
+      ],
+      "writes": [
+        "s|col|public.direcoes.formato_sugerido_id",
+        "n|col|public.direcoes.formato_sugerido_id",
+        "e|col|public.direcoes.formato_sugerido_id"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "formatos_alternativos"
+      ],
+      "writes": [
+        "s|col|public.direcoes.formatos_alternativos",
+        "n|col|public.direcoes.formatos_alternativos",
+        "e|col|public.direcoes.formatos_alternativos"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "fora_do_aprendizado"
+      ],
+      "writes": [
+        "s|col|public.direcoes.fora_do_aprendizado",
+        "n|col|public.direcoes.fora_do_aprendizado",
+        "e|col|public.direcoes.fora_do_aprendizado"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|fk|public.direcoes.direcoes_formato_sugerido_id_formatos_anuncio_id_fkey",
+        "n|fk|public.direcoes.direcoes_formato_sugerido_id_formatos_anuncio_id_fkey",
+        "e|fk|public.direcoes.direcoes_formato_sugerido_id_formatos_anuncio_id_fkey",
+        "n|con|public.direcoes.direcoes_formato_sugerido_id_formatos_anuncio_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public",
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public",
+        "n|col|public.direcoes.formato_sugerido_id",
+        "n|col|public.formatos_anuncio.id",
+        "e|uniqueness|public.formatos_anuncio.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "formato_sugerido_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "formatos_alternativos",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "fora_do_aprendizado",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "direcoes_formato_sugerido_id_formatos_anuncio_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "formato_sugerido_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "formatos_anuncio",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

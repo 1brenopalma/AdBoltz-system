@@ -1,0 +1,978 @@
+import "server-only";
+import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getDb } from "@/db";
+import {
+  analises,
+  campanhas,
+  clientes,
+  direcoes,
+  eventosExecucao,
+  evidencias,
+  execucoes,
+  lotes,
+  materiais,
+  roteiros,
+} from "@/db/schema";
+import {
+  coletarYoutubeAcao,
+  iniciarAnalise,
+  iniciarColetaMeta,
+  iniciarColetaPublico,
+  iniciarColetaWeb,
+  iniciarDescobertaMeta,
+  iniciarExtracaoMaterial,
+  pararExecucao,
+} from "@/app/actions";
+import {
+  aceitarSugestoesDeFormato,
+  aprovarPropostas,
+  avaliarRoteiro,
+  definirFormatoAnuncioAtivo,
+  definirStatusDirecao,
+  escolherFormato,
+  estimarDirecao,
+  estimarEscritaAcao,
+  iniciarDirecao,
+  iniciarEscrita,
+  reescreverRoteiro,
+  salvarCampanha,
+  salvarFormatoAnuncio,
+  salvarReferencia,
+} from "@/app/acoes-criativos";
+import { ANALISE, carregarEvidenciasParaAnalise, custoMaximoAnalise, tokensEstimados, type AnaliseGuardada } from "@/lib/analise";
+import { COLETA_META, DESCOBERTA_META } from "@/lib/coleta-meta";
+import {
+  caracteresMaximosColetaPublico,
+  caracteresMaximosYoutube,
+  custoMaximoColetaPublico,
+  FONTES_PUBLICO,
+  validarPedidoPublico,
+  type FontePublico,
+} from "@/lib/coleta-publico";
+import { COLETA_WEB } from "@/lib/coleta-web";
+import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, type Midia } from "@/lib/direcao";
+import { usd } from "@/lib/execucao-util";
+import { listarFormatosAnuncio, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
+import { custoMaximoExtracao, limparTexto, MATERIAL } from "@/lib/material";
+import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
+import { listarReferencias } from "@/lib/referencia";
+import { estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
+
+// Ferramentas do chat (D33): o que o Claude consegue ler e fazer no sistema durante uma conversa.
+// Cada uma reaproveita as mesmas leituras e ações das telas. As que gastam dinheiro têm `estimar`:
+// o chat para e só as executa depois que o Breno confirma na tela (src/lib/chat.ts).
+// A ordem da lista e os textos fazem parte do pedido à API: mudar aqui invalida o cache das conversas abertas.
+
+type Definicao<T> = {
+  nome: string;
+  descricao: string;
+  entrada: z.ZodType<T>;
+  // Texto curto mostrado na conversa enquanto a ferramenta roda.
+  rotulo: (e: T) => string;
+  // Presente = ação paga. Devolve a estimativa mostrada ao Breno antes de confirmar.
+  estimar?: (e: T) => Promise<string>;
+  executar: (e: T) => Promise<unknown>;
+};
+
+export type Ferramenta = Definicao<unknown>;
+
+function definir<T>(d: Definicao<T>): Ferramenta {
+  return d as unknown as Ferramenta;
+}
+
+const id = (oQue: string) => z.string().regex(/^[0-9a-fA-F-]{36}$/, "id inválido").describe(`Id (uuid) ${oQue}`);
+const LIMITE_RESULTADO = 60_000;
+
+async function nomeDoCliente(clienteId: string): Promise<string> {
+  const db = await getDb();
+  const [c] = await db.select({ nome: clientes.nome }).from(clientes).where(eq(clientes.id, clienteId));
+  if (!c) throw new Error("Cliente não encontrado. Use listar_clientes para ver os ids.");
+  return c.nome;
+}
+
+async function clienteDoLote(loteId: string) {
+  const db = await getDb();
+  const [l] = await db.select().from(lotes).where(eq(lotes.id, loteId));
+  if (!l) throw new Error("Lote não encontrado.");
+  return l;
+}
+
+async function direcaoComLote(direcaoId: string) {
+  const db = await getDb();
+  const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
+  if (!d) throw new Error("Pauta não encontrada.");
+  return { d, lote: await clienteDoLote(d.loteId) };
+}
+
+// Depois de iniciar uma execução paga: acha o id dela para o Claude poder consultar depois.
+async function execucaoIniciada(clienteId: string, tipos: string[]) {
+  const db = await getDb();
+  const [e] = await db
+    .select({ id: execucoes.id })
+    .from(execucoes)
+    .where(and(eq(execucoes.clienteId, clienteId), inArray(execucoes.tipo, tipos)))
+    .orderBy(desc(execucoes.iniciadoEm))
+    .limit(1);
+  return {
+    iniciada: true,
+    execucaoId: e?.id ?? null,
+    aviso:
+      "A execução roda em segundo plano e só começa quando esta resposta terminar. Não consulte o andamento agora: encerre a resposta dizendo ao Breno que ela foi iniciada e que ele pode acompanhar na tela do cliente ou pedir o resultado aqui depois.",
+  };
+}
+
+const PautaEditavel = {
+  publico: z.string().optional(),
+  consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
+  angulo: z.string().optional(),
+  tipoGancho: z.string().optional(),
+  inicioGancho: z.string().optional().describe("Começo do gancho, com o produto ou a categoria nas primeiras palavras"),
+  promessa: z.string().optional(),
+  persona: z.string().optional().describe("Nome exato de uma persona da análise"),
+  duracao: z.enum(DURACOES).optional(),
+};
+
+export const FERRAMENTAS: Ferramenta[] = [
+  // ---------- Leitura ----------
+  definir({
+    nome: "listar_clientes",
+    descricao: "Lista todos os clientes cadastrados, com id, nome, site e o que vendem.",
+    entrada: z.object({}),
+    rotulo: () => "Listando os clientes",
+    executar: async () => {
+      const db = await getDb();
+      return db
+        .select({ id: clientes.id, nome: clientes.nome, site: clientes.site, descricao: clientes.descricao })
+        .from(clientes)
+        .orderBy(asc(clientes.nome));
+    },
+  }),
+  definir({
+    nome: "ver_cliente",
+    descricao:
+      "Visão geral de um cliente: dados, compliance, quantas evidências por fonte, materiais, campanhas, lotes de criativos, execuções rodando e as 8 últimas execuções. Use antes de qualquer trabalho com o cliente.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Abrindo o cliente",
+    executar: async ({ clienteId }) => {
+      const db = await getDb();
+      const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
+      if (!cliente) throw new Error("Cliente não encontrado. Use listar_clientes para ver os ids.");
+      const porFonte = await db
+        .select({ fonte: evidencias.fonte, quantidade: count() })
+        .from(evidencias)
+        .where(eq(evidencias.clienteId, clienteId))
+        .groupBy(evidencias.fonte);
+      const mats = await db.select().from(materiais).where(eq(materiais.clienteId, clienteId)).orderBy(desc(materiais.criadoEm));
+      const camps = await db.select().from(campanhas).where(eq(campanhas.clienteId, clienteId));
+      const lts = await db.select().from(lotes).where(eq(lotes.clienteId, clienteId)).orderBy(desc(lotes.criadoEm));
+      const pautas = lts.length
+        ? await db
+            .select({ loteId: direcoes.loteId, status: direcoes.status })
+            .from(direcoes)
+            .where(inArray(direcoes.loteId, lts.map((l) => l.id)))
+        : [];
+      const [ultimaAnalise] = await db
+        .select({ id: analises.id, criadoEm: analises.criadoEm })
+        .from(analises)
+        .where(eq(analises.clienteId, clienteId))
+        .orderBy(desc(analises.criadoEm))
+        .limit(1);
+      const execs = await db
+        .select()
+        .from(execucoes)
+        .where(eq(execucoes.clienteId, clienteId))
+        .orderBy(desc(execucoes.iniciadoEm))
+        .limit(8);
+      const { foto: _f, metaConta: _m, ...dados } = cliente;
+      void _f;
+      void _m;
+      return {
+        cliente: dados,
+        evidenciasPorFonte: porFonte,
+        ultimaAnalise: ultimaAnalise ?? null,
+        materiais: mats.map((m) => ({
+          id: m.id,
+          nome: m.nome,
+          descricao: m.descricao,
+          natureza: m.natureza,
+          campanhaId: m.campanhaId,
+          caracteres: m.texto.length,
+          evidenciasExtraidasEm: m.extraidoEm,
+        })),
+        campanhas: camps.map((c) => ({ id: c.id, nome: c.nome, inicio: c.inicio, fim: c.fim, oferta: c.oferta, regras: c.regras })),
+        lotes: lts.map((l) => {
+          const doLote = pautas.filter((p) => p.loteId === l.id);
+          return {
+            id: l.id,
+            criadoEm: l.criadoEm,
+            campanhaId: l.campanhaId,
+            pautas: doLote.length,
+            aprovadas: doLote.filter((p) => p.status === "aprovada").length,
+            propostas: doLote.filter((p) => p.status === "proposta").length,
+          };
+        }),
+        ultimasExecucoes: execs.map((e) => ({
+          id: e.id,
+          tipo: e.tipo,
+          status: e.status,
+          custoUsd: e.custoUsd,
+          iniciadoEm: e.iniciadoEm,
+          resumo: e.resumo,
+          erro: e.erro,
+        })),
+      };
+    },
+  }),
+  definir({
+    nome: "ver_analise",
+    descricao:
+      "A análise mais recente da pesquisa do cliente: personas, dores, desejos, objeções, concorrentes, saturação, frases literais do público e lacunas. Cada item cita códigos de evidência (E1, E2...). É a base para qualquer pauta ou roteiro.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Lendo a análise da pesquisa",
+    executar: async ({ clienteId }) => {
+      const db = await getDb();
+      const [a] = await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
+      if (!a) return { analise: null, aviso: "Este cliente ainda não tem análise. É preciso coletar evidências e rodar a análise." };
+      const { codigos, ...conteudo } = a.conteudo as AnaliseGuardada;
+      return { analiseId: a.id, feitaEm: a.criadoEm, codigosDisponiveis: Object.keys(codigos).length, analise: conteudo };
+    },
+  }),
+  definir({
+    nome: "buscar_evidencias",
+    descricao:
+      "Busca trechos literais coletados do cliente (com link). Fontes: site_cliente, concorrente, noticia, mercado, publico (fala do público, a que mais pesa), anuncio_meta, material. Use para achar fatos, números, falas e anúncios de concorrentes.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      fonte: z.enum(["site_cliente", "concorrente", "noticia", "mercado", "publico", "anuncio_meta", "material"]).optional(),
+      termo: z.string().optional().describe("Palavra ou expressão que deve aparecer no trecho ou no título"),
+      limite: z.number().int().min(1).max(60).optional().describe("Padrão 25"),
+    }),
+    rotulo: (e) => `Buscando evidências${e.termo ? ` com “${e.termo}”` : ""}${e.fonte ? ` (${e.fonte})` : ""}`,
+    executar: async ({ clienteId, fonte, termo, limite }) => {
+      const db = await getDb();
+      const filtros = [eq(evidencias.clienteId, clienteId)];
+      if (fonte) filtros.push(eq(evidencias.fonte, fonte));
+      if (termo?.trim()) {
+        const alvo = `%${termo.trim()}%`;
+        const porTexto = or(ilike(evidencias.trecho, alvo), ilike(evidencias.titulo, alvo), ilike(evidencias.observacao, alvo));
+        if (porTexto) filtros.push(porTexto);
+      }
+      const lista = await db
+        .select()
+        .from(evidencias)
+        .where(and(...filtros))
+        .orderBy(desc(evidencias.coletadoEm))
+        .limit(limite ?? 25);
+      return lista.map((e) => ({
+        id: e.id,
+        fonte: e.fonte,
+        url: e.url,
+        titulo: e.titulo,
+        trecho: e.trecho.slice(0, 1200),
+        verificado: e.verificado,
+        nota: e.observacao,
+      }));
+    },
+  }),
+  definir({
+    nome: "ler_material",
+    descricao: "Lê o texto de um material do cliente (call, briefing, falas do público). Texto longo vem em pedaços de 30 mil caracteres.",
+    entrada: z.object({ materialId: id("do material"), inicio: z.number().int().min(0).optional().describe("Posição inicial, padrão 0") }),
+    rotulo: () => "Lendo um material",
+    executar: async ({ materialId, inicio }) => {
+      const db = await getDb();
+      const [m] = await db.select().from(materiais).where(eq(materiais.id, materialId));
+      if (!m) throw new Error("Material não encontrado.");
+      const de = inicio ?? 0;
+      return { nome: m.nome, descricao: m.descricao, natureza: m.natureza, total: m.texto.length, inicio: de, texto: m.texto.slice(de, de + 30_000) };
+    },
+  }),
+  definir({
+    nome: "ver_lote",
+    descricao: "As pautas (direções) de um lote de criativos, com mídia, formato escolhido e sugerido, persona, ângulo, gancho, status e se já têm roteiro.",
+    entrada: z.object({ loteId: id("do lote") }),
+    rotulo: () => "Abrindo o lote de criativos",
+    executar: async ({ loteId }) => {
+      const db = await getDb();
+      const lote = await clienteDoLote(loteId);
+      const lista = await db.select().from(direcoes).where(eq(direcoes.loteId, loteId)).orderBy(asc(direcoes.ordem));
+      const formatos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f.nome]));
+      const rots = lista.length
+        ? await db
+            .select({ id: roteiros.id, direcaoId: roteiros.direcaoId, versao: roteiros.versao, status: roteiros.status })
+            .from(roteiros)
+            .where(inArray(roteiros.direcaoId, lista.map((d) => d.id)))
+            .orderBy(desc(roteiros.versao))
+        : [];
+      return {
+        clienteId: lote.clienteId,
+        campanhaId: lote.campanhaId,
+        pedido: lote.pedido,
+        pautas: lista.map((d) => {
+          const r = rots.find((x) => x.direcaoId === d.id);
+          return {
+            id: d.id,
+            ordem: d.ordem,
+            status: d.status,
+            midia: d.formato,
+            formatoEscolhido: d.formatoAnuncioId ? { id: d.formatoAnuncioId, nome: formatos.get(d.formatoAnuncioId) } : null,
+            formatoSugerido: d.formatoSugeridoId ? { id: d.formatoSugeridoId, nome: formatos.get(d.formatoSugeridoId) } : null,
+            persona: d.persona,
+            dor: d.dor,
+            forcaDaDor: d.forcaDor,
+            falasDoPublico: d.falasPublico,
+            duracao: d.duracao,
+            publico: d.publico,
+            consciencia: d.consciencia,
+            angulo: d.angulo,
+            tipoGancho: d.tipoGancho,
+            inicioGancho: d.inicioGancho,
+            promessa: d.promessa,
+            evidencias: d.evidencias,
+            porque: d.porque,
+            roteiro: r ? { id: r.id, versao: r.versao, status: r.status } : null,
+          };
+        }),
+      };
+    },
+  }),
+  definir({
+    nome: "ver_roteiro",
+    descricao: "O roteiro mais recente de uma pauta: texto completo, checagem de regras, status e motivo da avaliação.",
+    entrada: z.object({ direcaoId: id("da pauta") }),
+    rotulo: () => "Lendo o roteiro",
+    executar: async ({ direcaoId }) => {
+      const db = await getDb();
+      const lista = await db.select().from(roteiros).where(eq(roteiros.direcaoId, direcaoId)).orderBy(desc(roteiros.versao));
+      if (lista.length === 0) return { roteiro: null, aviso: "Esta pauta ainda não tem roteiro." };
+      const r = lista[0];
+      return {
+        roteiro: { id: r.id, versao: r.versao, modo: r.modo, status: r.status, motivo: r.motivo, instrucao: r.instrucao, texto: r.texto, checagem: r.checagem },
+        versoesAnteriores: lista.slice(1).map((v) => ({ id: v.id, versao: v.versao, status: v.status, motivo: v.motivo })),
+      };
+    },
+  }),
+  definir({
+    nome: "listar_formatos",
+    descricao:
+      "Lista os formatos de anúncio da AdBoltz (Depoimento, Clone, Tela Verde...), com id, mídia a que servem e quantos roteiros de referência têm.",
+    entrada: z.object({ busca: z.string().optional().describe("Parte do nome"), incluirArquivados: z.boolean().optional() }),
+    rotulo: () => "Listando os formatos de anúncio",
+    executar: async ({ busca, incluirArquivados }) => {
+      const formatos = await listarFormatosAnuncio(!incluirArquivados);
+      const refs = await listarReferencias(true);
+      const alvo = busca?.trim().toLowerCase();
+      return {
+        formatos: formatos
+          .filter((f) => !alvo || f.nome.toLowerCase().includes(alvo))
+          .map((f) => ({
+            id: f.id,
+            nome: f.nome,
+            midia: f.midia,
+            ativo: f.ativa,
+            referencias: refs.filter((r) => r.formatoAnuncioId === f.id).length,
+          })),
+        referenciasGerais: refs.filter((r) => !r.formatoAnuncioId).length,
+      };
+    },
+  }),
+  definir({
+    nome: "ver_formato",
+    descricao:
+      "Um formato de anúncio completo: como executar, o esqueleto (as partes do vídeo depois dos 3 ganchos) e os roteiros de referência dele. Leia antes de escrever um roteiro nesse formato. Sem formatoId, devolve só as referências gerais.",
+    entrada: z.object({ formatoId: id("do formato").optional() }),
+    rotulo: () => "Lendo o formato e as referências",
+    executar: async ({ formatoId }) => {
+      const refs = await listarReferencias(true);
+      const paraSaida = (lista: typeof refs) => lista.map((r) => ({ id: r.id, titulo: r.titulo, porqueEBom: r.porque, texto: r.texto }));
+      const gerais = paraSaida(refs.filter((r) => !r.formatoAnuncioId));
+      if (!formatoId) return { referenciasGerais: gerais };
+      const f = (await listarFormatosAnuncio()).find((x) => x.id === formatoId);
+      if (!f) throw new Error("Formato não encontrado. Use listar_formatos.");
+      return {
+        id: f.id,
+        nome: f.nome,
+        midia: f.midia,
+        ativo: f.ativa,
+        comoExecutar: f.comoExecutar,
+        partesDoVideo: partesDoFormato(f) ?? [],
+        fichaDePadroes: f.ficha ?? null,
+        referencias: paraSaida(refs.filter((r) => r.formatoAnuncioId === f.id)),
+        referenciasGerais: gerais,
+      };
+    },
+  }),
+  definir({
+    nome: "ver_metodo",
+    descricao:
+      "O método de escrita atual: o global da agência e, com clienteId, também as regras daquele cliente. Todo roteiro segue o método. Leia antes de escrever.",
+    entrada: z.object({ clienteId: id("do cliente").optional() }),
+    rotulo: () => "Lendo o método de escrita",
+    executar: async ({ clienteId }) => {
+      const global = await metodoGlobal();
+      const doCliente = clienteId ? await metodoAtual(clienteId) : null;
+      return {
+        global: { versao: global.versao, texto: global.texto },
+        doCliente: doCliente ? { versao: doCliente.versao, texto: doCliente.texto } : null,
+      };
+    },
+  }),
+  definir({
+    nome: "ver_execucao",
+    descricao: "Estado de uma execução (coleta, análise, direção, escrita): status, custo, resumo, erro e os últimos passos.",
+    entrada: z.object({ execucaoId: id("da execução") }),
+    rotulo: () => "Consultando a execução",
+    executar: async ({ execucaoId }) => {
+      const db = await getDb();
+      const [e] = await db.select().from(execucoes).where(eq(execucoes.id, execucaoId));
+      if (!e) throw new Error("Execução não encontrada.");
+      const eventos = await db
+        .select({ tipo: eventosExecucao.tipo, texto: eventosExecucao.texto })
+        .from(eventosExecucao)
+        .where(eq(eventosExecucao.execucaoId, execucaoId))
+        .orderBy(desc(eventosExecucao.id))
+        .limit(15);
+      return {
+        tipo: e.tipo,
+        status: e.status,
+        custoUsd: e.custoUsd,
+        iniciadoEm: e.iniciadoEm,
+        concluidoEm: e.concluidoEm,
+        resumo: e.resumo,
+        erro: e.erro,
+        parametros: e.parametros,
+        resultado: e.resultado,
+        ultimosPassos: eventos.reverse(),
+      };
+    },
+  }),
+
+  // ---------- Ações sem custo ----------
+  definir({
+    nome: "criar_cliente",
+    descricao: "Cadastra um cliente novo.",
+    entrada: z.object({
+      nome: z.string().min(1),
+      site: z.string().optional(),
+      descricao: z.string().optional().describe("O que o cliente vende"),
+      concorrentes: z.string().optional().describe("Um por linha"),
+      publico: z.string().optional(),
+    }),
+    rotulo: (e) => `Cadastrando o cliente ${e.nome}`,
+    executar: async (e) => {
+      const db = await getDb();
+      const [novo] = await db
+        .insert(clientes)
+        .values({
+          nome: e.nome.trim(),
+          site: e.site?.trim() || null,
+          descricao: e.descricao?.trim() || null,
+          concorrentes: e.concorrentes?.trim() || null,
+          publico: e.publico?.trim() || null,
+        })
+        .returning({ id: clientes.id });
+      revalidatePath("/", "layout");
+      return { clienteId: novo.id };
+    },
+  }),
+  definir({
+    nome: "atualizar_cliente",
+    descricao:
+      "Altera dados do cliente. Só os campos enviados mudam; texto vazio apaga o campo. Compliance são as regras obrigatórias do cliente, que entram na direção, na escrita e na checagem.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      nome: z.string().min(1).optional(),
+      site: z.string().optional(),
+      descricao: z.string().optional(),
+      concorrentes: z.string().optional(),
+      publico: z.string().optional(),
+      compliance: z.string().optional(),
+    }),
+    rotulo: () => "Atualizando os dados do cliente",
+    executar: async ({ clienteId, ...campos }) => {
+      await nomeDoCliente(clienteId);
+      const mudancas: Partial<typeof clientes.$inferInsert> = {};
+      if (campos.nome !== undefined) mudancas.nome = campos.nome.trim();
+      for (const c of ["site", "descricao", "concorrentes", "publico"] as const) {
+        if (campos[c] !== undefined) mudancas[c] = campos[c]?.trim() || null;
+      }
+      if (campos.compliance !== undefined) mudancas.compliance = campos.compliance.trim().slice(0, 6000) || null;
+      if (Object.keys(mudancas).length === 0) throw new Error("Nenhum campo para alterar.");
+      const db = await getDb();
+      await db.update(clientes).set(mudancas).where(eq(clientes.id, clienteId));
+      revalidatePath("/", "layout");
+      revalidatePath("/clientes/[id]", "layout");
+      return { alterados: Object.keys(mudancas) };
+    },
+  }),
+  definir({
+    nome: "salvar_metodo",
+    descricao:
+      "Grava uma versão nova do método de escrita: sem clienteId, o método global da agência; com clienteId, as regras daquele cliente. Envie o texto INTEIRO (leia o atual com ver_metodo e altere), não só o trecho novo. Só use quando o Breno pedir para mudar o método.",
+    entrada: z.object({
+      clienteId: id("do cliente").optional(),
+      texto: z.string().describe("Texto completo do método"),
+      nota: z.string().describe("O que mudou nesta versão, em uma frase"),
+    }),
+    rotulo: (e) => (e.clienteId ? "Gravando as regras do cliente" : "Gravando o método global"),
+    executar: async ({ clienteId, texto, nota }) => {
+      if (!clienteId && !texto.trim()) throw new Error("O método global não pode ficar vazio.");
+      const novo = await salvarMetodo(clienteId ?? null, texto.trim(), nota.trim() || null);
+      revalidatePath("/metodo");
+      revalidatePath("/clientes/[id]", "layout");
+      return { versao: novo.versao };
+    },
+  }),
+  definir({
+    nome: "salvar_formato",
+    descricao:
+      "Cria um formato de anúncio (sem formatoId) ou altera um existente. Formato que serve a vídeo precisa de pelo menos uma parte no esqueleto; os 3 ganchos já vêm antes e não entram nas partes. Com `ativo`, arquiva ou reativa.",
+    entrada: z.object({
+      formatoId: id("do formato").optional(),
+      nome: z.string(),
+      midia: z.enum(["video", "estatico", "ambos"]),
+      comoExecutar: z.string().describe("Quem aparece e como o criativo é gravado, até 800 caracteres"),
+      partes: z.array(z.object({ rotulo: z.string(), instrucao: z.string() })).optional(),
+      ativo: z.boolean().optional(),
+    }),
+    rotulo: (e) => `Gravando o formato ${e.nome}`,
+    executar: async ({ formatoId, ativo, ...dados }) => {
+      await salvarFormatoAnuncio(formatoId ?? null, dados);
+      if (formatoId && ativo !== undefined) await definirFormatoAnuncioAtivo(formatoId, ativo);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "salvar_referencia",
+    descricao:
+      "Guarda um roteiro de referência (um roteiro que o Breno considera bom) num formato, ou como geral sem formatoAnuncioId. Com referenciaId, altera um existente. Os roteiros de referência ensinam ritmo e jeito de falar à escrita.",
+    entrada: z.object({
+      referenciaId: id("da referência").optional(),
+      titulo: z.string(),
+      formatoAnuncioId: id("do formato").optional(),
+      texto: z.string().describe("O roteiro, como foi ao ar"),
+      porque: z.string().describe("O que ele tem de bom, nas palavras do Breno. Vazio se ele não disse."),
+    }),
+    rotulo: (e) => `Guardando o roteiro de referência “${e.titulo}”`,
+    executar: async ({ referenciaId, titulo, formatoAnuncioId, texto, porque }) => {
+      await salvarReferencia(referenciaId ?? null, { titulo, formatoAnuncioId: formatoAnuncioId ?? null, texto, porque });
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "salvar_material",
+    descricao:
+      "Guarda um texto como material do cliente no Estudo: `interno` (call, briefing, o que o cliente contou) ou `publico` (reviews, depoimentos, comentários). Use para um anexo ou texto que o Breno mandou na conversa e quer manter no cliente. Guardar é grátis; extrair evidências dele é outra ação, paga.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      nome: z.string().describe("Nome curto do material"),
+      descricao: z.string().optional(),
+      natureza: z.enum(["interno", "publico"]),
+      texto: z.string().describe("O texto inteiro, sem resumir"),
+    }),
+    rotulo: (e) => `Guardando o material “${e.nome}”`,
+    executar: async ({ clienteId, nome, descricao, natureza, texto }) => {
+      await nomeDoCliente(clienteId);
+      const limpo = limparTexto(texto);
+      if (limpo.length < 50) throw new Error("O texto precisa ter pelo menos 50 caracteres.");
+      if (limpo.length > MATERIAL.caracteresMaximos) {
+        throw new Error(`O texto passa de ${MATERIAL.caracteresMaximos / 1000} mil caracteres. Divida em partes.`);
+      }
+      const db = await getDb();
+      const [novo] = await db
+        .insert(materiais)
+        .values({ clienteId, nome: nome.trim().slice(0, 200), descricao: descricao?.trim().slice(0, 300) || null, tipo: "texto", natureza, texto: limpo })
+        .returning({ id: materiais.id });
+      revalidatePath("/clientes/[id]", "layout");
+      return { materialId: novo.id, caracteres: limpo.length };
+    },
+  }),
+  definir({
+    nome: "salvar_campanha",
+    descricao:
+      "Cria (sem campanhaId) ou altera uma campanha pontual do cliente (Black Friday, lançamento): oferta e regras que valem só no período e entram nos lotes da campanha.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      campanhaId: id("da campanha").optional(),
+      nome: z.string(),
+      inicio: z.string().optional().describe("AAAA-MM-DD"),
+      fim: z.string().optional().describe("AAAA-MM-DD"),
+      oferta: z.string().describe("O que muda na oferta: preço, condição, prazo, bônus"),
+      regras: z.string().describe("O que dizer e não dizer na campanha"),
+    }),
+    rotulo: (e) => `Gravando a campanha ${e.nome}`,
+    executar: async ({ clienteId, campanhaId, ...dados }) => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(dados)) if (v !== undefined) form.set(k, v);
+      await salvarCampanha(clienteId, campanhaId ?? null, form);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "criar_pauta",
+    descricao:
+      "Cria uma pauta (direção de criativo) escrita aqui na conversa, já aprovada. Sem loteId, abre um lote novo no cliente. Exige que o cliente tenha análise. Use quando o Breno pedir um criativo direto no chat e quiser guardá-lo no sistema; depois use guardar_roteiro para o roteiro dela.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      loteId: id("do lote").optional(),
+      midia: z.enum(["video", "estatico", "carrossel"]),
+      formatoAnuncioId: id("do formato de anúncio").optional(),
+      persona: z.string().optional().describe("Nome exato de uma persona da análise"),
+      duracao: z.enum(DURACOES).optional().describe("Só para vídeo"),
+      publico: z.string(),
+      consciencia: z.enum(NIVEIS_CONSCIENCIA),
+      angulo: z.string(),
+      tipoGancho: z.string(),
+      inicioGancho: z.string().describe("Começo do gancho, com o produto ou a categoria nas primeiras palavras"),
+      promessa: z.string(),
+      evidencias: z.array(z.string()).describe("Códigos da análise que sustentam a pauta (E1, E2...)"),
+      porque: z.string().describe("Por que este criativo, em uma ou duas frases"),
+    }),
+    rotulo: () => "Criando a pauta",
+    executar: async (e) => {
+      const db = await getDb();
+      await nomeDoCliente(e.clienteId);
+      const [analise] = await db
+        .select({ id: analises.id })
+        .from(analises)
+        .where(eq(analises.clienteId, e.clienteId))
+        .orderBy(desc(analises.criadoEm))
+        .limit(1);
+      if (!analise) throw new Error("O cliente ainda não tem análise. Sem ela não há evidências para sustentar a pauta.");
+      if (e.formatoAnuncioId) {
+        const f = (await listarFormatosAnuncio()).find((x) => x.id === e.formatoAnuncioId);
+        if (!f) throw new Error("Formato não encontrado. Use listar_formatos.");
+        if (!serveParaMidia(f, e.midia)) throw new Error(`${f.nome} não serve para esta mídia.`);
+      }
+      let loteId = e.loteId ?? null;
+      if (loteId) {
+        const lote = await clienteDoLote(loteId);
+        if (lote.clienteId !== e.clienteId) throw new Error("Este lote é de outro cliente.");
+      } else {
+        const global = await metodoGlobal();
+        const doCliente = await metodoAtual(e.clienteId);
+        const [novo] = await db
+          .insert(lotes)
+          .values({
+            clienteId: e.clienteId,
+            analiseId: analise.id,
+            metodoGlobalId: global.id,
+            metodoClienteId: doCliente?.id ?? null,
+            pedido: { quantidade: 1, formatos: [e.midia as Midia], duracoes: e.duracao ? [e.duracao] : [], observacao: "Lote aberto pelo chat." },
+          })
+          .returning({ id: lotes.id });
+        loteId = novo.id;
+      }
+      const existentes = await db.select({ ordem: direcoes.ordem }).from(direcoes).where(eq(direcoes.loteId, loteId));
+      const [d] = await db
+        .insert(direcoes)
+        .values({
+          loteId,
+          ordem: Math.max(0, ...existentes.map((x) => x.ordem)) + 1,
+          formato: e.midia,
+          formatoAnuncioId: e.formatoAnuncioId ?? null,
+          persona: e.persona?.trim() || null,
+          duracao: e.midia.startsWith("video") ? e.duracao ?? null : null,
+          publico: e.publico,
+          consciencia: e.consciencia,
+          angulo: e.angulo,
+          tipoGancho: e.tipoGancho,
+          inicioGancho: e.inicioGancho,
+          promessa: e.promessa,
+          evidencias: e.evidencias,
+          porque: e.porque,
+          status: "aprovada",
+          editada: true,
+          // Não foi sugestão do sistema seguida de escolha do Breno: fica fora do aprendizado de formatos.
+          foraDoAprendizado: true,
+        })
+        .returning({ id: direcoes.id, ordem: direcoes.ordem });
+      revalidatePath("/clientes/[id]", "layout");
+      return { loteId, direcaoId: d.id, ordem: d.ordem, midia: MIDIAS[e.midia as Midia], status: "aprovada" };
+    },
+  }),
+  definir({
+    nome: "editar_pauta",
+    descricao:
+      "Altera uma pauta: textos, persona, duração, o formato de anúncio escolhido (formatoAnuncioId; texto vazio tira a escolha) e o status (proposta, aprovada, descartada). Só os campos enviados mudam. Pauta de vídeo sem formato escolhido não pode ser aprovada.",
+    entrada: z.object({
+      direcaoId: id("da pauta"),
+      ...PautaEditavel,
+      formatoAnuncioId: z.string().optional().describe("Id do formato escolhido; vazio tira a escolha"),
+      status: z.enum(["proposta", "aprovada", "descartada"]).optional(),
+    }),
+    rotulo: () => "Alterando a pauta",
+    executar: async ({ direcaoId, formatoAnuncioId, status, ...campos }) => {
+      await direcaoComLote(direcaoId);
+      const mudancas = Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined));
+      if (Object.keys(mudancas).length) {
+        const db = await getDb();
+        await db.update(direcoes).set({ ...mudancas, editada: true, atualizadoEm: new Date() }).where(eq(direcoes.id, direcaoId));
+      }
+      if (formatoAnuncioId !== undefined) await escolherFormato(direcaoId, formatoAnuncioId.trim() || null);
+      if (status) await definirStatusDirecao(direcaoId, status);
+      revalidatePath("/clientes/[id]", "layout");
+      return { alterados: [...Object.keys(mudancas), ...(formatoAnuncioId !== undefined ? ["formato"] : []), ...(status ? ["status"] : [])] };
+    },
+  }),
+  definir({
+    nome: "aprovar_pautas",
+    descricao:
+      "Aprova todas as pautas ainda propostas de um lote. Com aceitarSugestoes, antes preenche o formato das pautas sem escolha com o formato sugerido. A escolha de formato é do Breno: só aceite as sugestões quando ele disser.",
+    entrada: z.object({ loteId: id("do lote"), aceitarSugestoes: z.boolean() }),
+    rotulo: () => "Aprovando as pautas do lote",
+    executar: async ({ loteId, aceitarSugestoes }) => {
+      if (aceitarSugestoes) await aceitarSugestoesDeFormato(loteId);
+      await aprovarPropostas(loteId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "guardar_roteiro",
+    descricao:
+      "Guarda no sistema, como versão nova, o roteiro de uma pauta escrito aqui na conversa. As partes devem ter exatamente os rótulos e a ordem do esqueleto do formato da pauta (ver_formato). O código monta o texto de entrega e roda a checagem automática por código; o resultado da checagem volta para você corrigir se algo falhar. Use só depois que o Breno aprovar o texto na conversa ou pedir para guardar.",
+    entrada: z.object({
+      direcaoId: id("da pauta"),
+      roteiro: SaidaRoteiro,
+      instrucao: z.string().optional().describe("O que o Breno pediu, em uma frase"),
+    }),
+    rotulo: () => "Guardando o roteiro na pauta",
+    executar: async ({ direcaoId, roteiro, instrucao }) => {
+      const r = await guardarRoteiroDoChat(direcaoId, roteiro, instrucao?.trim().slice(0, 1500) || null);
+      revalidatePath("/clientes/[id]", "layout");
+      return { roteiroId: r.id, versao: r.versao, checagem: r.checagem };
+    },
+  }),
+  definir({
+    nome: "avaliar_roteiro",
+    descricao: "Marca um roteiro como aprovado, reprovado (com motivo obrigatório: é o que ensina o sistema) ou a revisar. Só quando o Breno der o veredito.",
+    entrada: z.object({ roteiroId: id("do roteiro"), status: z.enum(["aprovado", "reprovado", "a_revisar"]), motivo: z.string().optional() }),
+    rotulo: (e) => `Marcando o roteiro como ${e.status.replace("_", " ")}`,
+    executar: async ({ roteiroId, status, motivo }) => {
+      await avaliarRoteiro(roteiroId, status, motivo ?? "");
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "parar_execucao",
+    descricao: "Para uma execução que está rodando. O que já foi coletado ou escrito fica guardado.",
+    entrada: z.object({ execucaoId: id("da execução") }),
+    rotulo: () => "Parando a execução",
+    executar: async ({ execucaoId }) => {
+      await pararExecucao(execucaoId);
+      return { ok: true };
+    },
+  }),
+
+  // ---------- Ações pagas (o Breno confirma na tela antes) ----------
+  definir({
+    nome: "iniciar_coleta_web",
+    descricao:
+      "PAGA. Inicia a coleta de sites e notícias do cliente (site, falas do público, concorrentes, notícias, mercado) com o Claude buscando e lendo páginas. Teto de US$ 1,00.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Coleta de sites e notícias",
+    estimar: async ({ clienteId }) => `Coleta de sites e notícias de ${await nomeDoCliente(clienteId)}: até ${usd(COLETA_WEB.tetoUsd)} (API do Claude).`,
+    executar: async ({ clienteId }) => {
+      await iniciarColetaWeb(clienteId);
+      return execucaoIniciada(clienteId, ["coleta_web"]);
+    },
+  }),
+  definir({
+    nome: "coletar_youtube",
+    descricao:
+      "PAGA. Coleta comentários do YouTube pela API oficial (a coleta é grátis) por termos de busca ou links de vídeos, guarda como material de falas do público do cliente e inicia em seguida, sozinha, a extração das evidências desse material (API do Claude).",
+    entrada: z.object({ clienteId: id("do cliente"), termos: z.array(z.string()), links: z.array(z.string()) }),
+    rotulo: () => "Coletando comentários do YouTube",
+    estimar: async ({ clienteId, termos, links }) =>
+      `Comentários do YouTube para ${await nomeDoCliente(clienteId)}: coleta grátis; extração das evidências em seguida, até ${usd(custoMaximoExtracao(caracteresMaximosYoutube(termos.length, links.length)))} (API do Claude).`,
+    executar: async ({ clienteId, termos, links }) => ({ resultado: await coletarYoutubeAcao(clienteId, termos, links) }),
+  }),
+  definir({
+    nome: "iniciar_coleta_publico",
+    descricao:
+      "PAGA (Apify). Coleta reclamações do Reclame Aqui (`reclame_aqui`, só devolve cerca de 10 por empresa) ou avaliações do Google (`google`, exige o link exato do lugar no Google Maps) do cliente e de concorrentes. Vira material de falas do público, e a extração das evidências desse material (API do Claude) começa sozinha quando a coleta termina.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      fonte: z.enum(["reclame_aqui", "google"]),
+      alvos: z.array(z.object({ url: z.string(), doCliente: z.boolean().describe("true = página do próprio cliente; false = concorrente") })),
+      quantidade: z.number().int().min(1).describe("Itens por endereço"),
+    }),
+    rotulo: (e) => `Coleta de ${e.fonte === "google" ? "avaliações do Google" : "reclamações do Reclame Aqui"}`,
+    estimar: async ({ clienteId, fonte, alvos, quantidade }) => {
+      const pedido = validarPedidoPublico(fonte as FontePublico, alvos, quantidade);
+      const f = fonte as FontePublico;
+      const coleta = custoMaximoColetaPublico(f, pedido.alvos.length, pedido.quantidade);
+      const extracao = custoMaximoExtracao(caracteresMaximosColetaPublico(f, pedido.alvos.length, pedido.quantidade));
+      return `${FONTES_PUBLICO[f].ator} em ${pedido.alvos.length} endereço(s) de ${await nomeDoCliente(clienteId)}: até ${usd(coleta + extracao)} no total (coleta até ${usd(coleta)} na Apify; extração das evidências em seguida, até ${usd(extracao)} na API do Claude).`;
+    },
+    executar: async ({ clienteId, fonte, alvos, quantidade }) => {
+      await iniciarColetaPublico(clienteId, fonte, alvos, quantidade);
+      return execucaoIniciada(clienteId, ["coleta_publico"]);
+    },
+  }),
+  definir({
+    nome: "iniciar_descoberta_meta",
+    descricao:
+      "PAGA (Apify). Descobre quem anuncia sobre um tema na Biblioteca de Anúncios da Meta: ranking de anunciantes por número de anúncios ativos. O ranking fica no resultado da execução (ver_execucao).",
+    entrada: z.object({ clienteId: id("do cliente"), termos: z.array(z.string()).min(1).describe("Frases exatas do nicho") }),
+    rotulo: () => "Descoberta de anunciantes na Meta",
+    estimar: async ({ clienteId, termos }) =>
+      `Descoberta de anunciantes para ${await nomeDoCliente(clienteId)} com ${termos.length} termo(s): até ${usd(DESCOBERTA_META.tetoUsd)} (Apify).`,
+    executar: async ({ clienteId, termos }) => {
+      await iniciarDescobertaMeta(clienteId, termos);
+      return execucaoIniciada(clienteId, ["descoberta_meta"]);
+    },
+  }),
+  definir({
+    nome: "iniciar_coleta_meta",
+    descricao:
+      "PAGA (Apify). Coleta os anúncios ativos de anunciantes na Biblioteca da Meta, pelo nome ou pela página (nome e paginaId vindos da descoberta). Viram evidências com fonte anuncio_meta.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      anunciantes: z.array(z.union([z.string(), z.object({ nome: z.string(), paginaId: z.string() })])).min(1),
+    }),
+    rotulo: () => "Coleta de anúncios da Meta",
+    estimar: async ({ clienteId, anunciantes }) =>
+      `Anúncios da Meta de ${anunciantes.length} anunciante(s) para ${await nomeDoCliente(clienteId)}: até ${usd(COLETA_META.tetoUsd)} (Apify).`,
+    executar: async ({ clienteId, anunciantes }) => {
+      await iniciarColetaMeta(clienteId, anunciantes);
+      return execucaoIniciada(clienteId, ["coleta_meta"]);
+    },
+  }),
+  definir({
+    nome: "iniciar_extracao_material",
+    descricao: "PAGA. O Claude lê um material do cliente e extrai evidências (trechos literais) dele.",
+    entrada: z.object({ materialId: id("do material") }),
+    rotulo: () => "Extração de evidências do material",
+    estimar: async ({ materialId }) => {
+      const db = await getDb();
+      const [m] = await db.select().from(materiais).where(eq(materiais.id, materialId));
+      if (!m) throw new Error("Material não encontrado.");
+      return `Extrair evidências de “${m.nome}” (${Math.round(m.texto.length / 1000)} mil caracteres): até ${usd(custoMaximoExtracao(m.texto.length))} (API do Claude).`;
+    },
+    executar: async ({ materialId }) => {
+      const db = await getDb();
+      const [m] = await db.select({ clienteId: materiais.clienteId }).from(materiais).where(eq(materiais.id, materialId));
+      await iniciarExtracaoMaterial(materialId);
+      return m ? execucaoIniciada(m.clienteId, ["extracao_material"]) : { iniciada: true };
+    },
+  }),
+  definir({
+    nome: "iniciar_analise",
+    descricao: "PAGA. Roda a análise da pesquisa sobre todas as evidências do cliente (personas, dores, desejos, objeções, concorrentes, saturação, frases).",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Análise da pesquisa",
+    estimar: async ({ clienteId }) => {
+      const lista = await carregarEvidenciasParaAnalise(clienteId);
+      if (lista.length === 0) throw new Error("Não há evidências para analisar. Rode uma coleta antes.");
+      return `Análise de ${lista.length} evidências de ${await nomeDoCliente(clienteId)} com ${ANALISE.modelo}: até ${usd(custoMaximoAnalise(tokensEstimados(lista)))} (API do Claude).`;
+    },
+    executar: async ({ clienteId }) => {
+      await iniciarAnalise(clienteId);
+      return execucaoIniciada(clienteId, ["analise"]);
+    },
+  }),
+  definir({
+    nome: "iniciar_direcao",
+    descricao:
+      "PAGA. Pede ao sistema um lote de pautas (de 1 a 10) para o cliente, com persona, ângulo, gancho e formato sugerido, pelo fluxo normal (método, análise, aprendizado de formatos). As pautas ficam para o Breno revisar.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      quantidade: z.number().int().min(1).max(10),
+      midias: z.array(z.enum(["video", "estatico", "carrossel"])).min(1),
+      duracoes: z.array(z.enum(DURACOES)).describe("Obrigatório se houver vídeo"),
+      formatosAnuncio: z.array(z.string()).optional().describe("Ids dos formatos permitidos; vazio = todos os ativos"),
+      campanhaId: z.string().optional(),
+      observacao: z.string().optional().describe("Pedido do Breno para este lote"),
+    }),
+    rotulo: (e) => `Direção de ${e.quantidade} criativo(s)`,
+    estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
+      const maximo = await estimarDirecao(clienteId, {
+        quantidade,
+        formatos: midias,
+        duracoes,
+        formatosAnuncio,
+        campanhaId: campanhaId || null,
+        observacao: observacao ?? "",
+      });
+      if (maximo === null) throw new Error("O cliente ainda não tem análise. Rode a análise antes.");
+      return `Direção de ${quantidade} criativo(s) para ${await nomeDoCliente(clienteId)}: até ${usd(maximo)} (API do Claude).`;
+    },
+    executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
+      await iniciarDirecao(clienteId, {
+        quantidade,
+        formatos: midias,
+        duracoes,
+        formatosAnuncio,
+        campanhaId: campanhaId || null,
+        observacao: observacao ?? "",
+      });
+      return execucaoIniciada(clienteId, ["direcao"]);
+    },
+  }),
+  definir({
+    nome: "iniciar_escrita",
+    descricao:
+      "PAGA. Escreve, pelo fluxo normal do sistema (com checagem automática completa), os roteiros das pautas aprovadas de um lote que ainda não têm roteiro. Modo `imediato` (na hora) ou `lote` (fila, mais barato, demora).",
+    entrada: z.object({ loteId: id("do lote"), modo: z.enum(["imediato", "lote"]) }),
+    rotulo: () => "Escrita dos roteiros do lote",
+    estimar: async ({ loteId, modo }) => {
+      const e = await estimarEscritaAcao(loteId);
+      if (e.quantidade === 0) throw new Error("Não há pauta aprovada sem roteiro neste lote.");
+      return `Escrever ${e.quantidade} roteiro(s), modo ${modo}: até ${usd(modo === "lote" ? e.loteMax : e.imediatoMax)} (API do Claude).`;
+    },
+    executar: async ({ loteId, modo }) => {
+      const lote = await clienteDoLote(loteId);
+      await iniciarEscrita(loteId, modo);
+      return execucaoIniciada(lote.clienteId, ["escrita", "escrita_lote"]);
+    },
+  }),
+  definir({
+    nome: "reescrever_roteiro",
+    descricao:
+      "PAGA. Reescreve o roteiro de uma pauta pelo fluxo normal do sistema (com checagem automática completa), seguindo a instrução. Cria uma versão nova.",
+    entrada: z.object({ direcaoId: id("da pauta"), instrucao: z.string().describe("O que mudar, nas palavras do Breno") }),
+    rotulo: () => "Reescrita do roteiro",
+    estimar: async ({ direcaoId }) => {
+      const { d } = await direcaoComLote(direcaoId);
+      const e = await estimarEscrita(d.loteId, 1);
+      return `Reescrever o roteiro da pauta #${d.ordem}: até ${usd(e.imediatoMax)} (API do Claude).`;
+    },
+    executar: async ({ direcaoId, instrucao }) => {
+      const { lote } = await direcaoComLote(direcaoId);
+      await reescreverRoteiro(direcaoId, instrucao);
+      return execucaoIniciada(lote.clienteId, ["escrita"]);
+    },
+  }),
+];
+
+const PELO_NOME = new Map(FERRAMENTAS.map((f) => [f.nome, f]));
+
+export function ferramenta(nome: string): Ferramenta | null {
+  return PELO_NOME.get(nome) ?? null;
+}
+
+// Definições no formato da API. O resultado é o mesmo a cada chamada (ordem e textos fixos).
+export function ferramentasParaApi() {
+  return FERRAMENTAS.map((f) => {
+    const { $schema: _s, ...esquema } = z.toJSONSchema(f.entrada) as Record<string, unknown>;
+    void _s;
+    return { name: f.nome, description: f.descricao, input_schema: esquema as { type: "object"; [k: string]: unknown } };
+  });
+}
+
+// Confere a entrada que o Claude mandou. Erro vira texto para ele corrigir.
+export function validarEntrada(f: Ferramenta, entrada: unknown): { ok: true; dados: unknown } | { ok: false; erro: string } {
+  const r = f.entrada.safeParse(entrada ?? {});
+  if (r.success) return { ok: true, dados: r.data };
+  return { ok: false, erro: `Entrada inválida: ${r.error.issues.map((i) => `${i.path.join(".") || "entrada"}: ${i.message}`).join("; ")}` };
+}
+
+export function resultadoComoTexto(valor: unknown): string {
+  const texto = typeof valor === "string" ? valor : JSON.stringify(valor, null, 1);
+  return texto.length > LIMITE_RESULTADO
+    ? `${texto.slice(0, LIMITE_RESULTADO)}\n[cortado: o resultado tinha ${texto.length} caracteres; refine o pedido para ver o resto]`
+    : texto;
+}

@@ -1,15 +1,18 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, notLike } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { clientes, evidencias, execucoes, type Cliente } from "@/db/schema";
 import { custoUsd, type Consumo } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, encurtar, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
+import { lerPagina } from "@/lib/leitor-site";
 
 // Coleta de sites e notícias, em etapas (uma por categoria).
 // Em cada etapa o Claude busca e lê páginas e, no fim, entrega os trechos literais com link.
+// A busca é a ferramenta de servidor do Claude; a leitura de página é do próprio sistema (`ler_pagina`, feita por
+// src/lib/leitor-site.ts, D50): lê qualquer endereço público, inclusive os que a ferramenta do Claude recusa.
 // Não analisa nada; a análise é uma etapa separada que lê as evidências guardadas.
 // Cada busca, leitura e trecho vira um evento mostrado na tela em tempo real.
 
@@ -17,8 +20,10 @@ export const COLETA_WEB = {
   modelo: "claude-opus-5-5",
   // Limite do Breno (2026-11-09): nunca mais de US$ 1 por coleta.
   tetoUsd: 1.0,
+  // Cada parte marcada (D48) soma este valor ao teto da coleta, até o limite acima.
+  tetoPorParteUsd: 0.3,
   // Antes de cada chamada, reserva este valor (ou o maior custo de chamada já visto, se maior).
-  // Se gasto + reserva passar do teto, a coleta para antes de chamar.
+  // Se gasto + reserva passar do teto, a coleta para antes de chamar. Com teto pequeno (uma parte), a reserva é a metade.
   reservaMinimaUsd: 0.2,
   buscasPorCategoria: 5,
   leiturasPorCategoria: 4,
@@ -26,27 +31,30 @@ export const COLETA_WEB = {
   tokensPorPagina: 6000,
   estimativaMinUsd: 0.4,
   estimativaMaxUsd: 1.0,
-  chamadasPorCategoria: 4,
+  // Cada leitura de página é uma volta a mais na conversa (busca, 4 leituras, entrega e folga).
+  chamadasPorCategoria: 8,
 };
+
+// As partes da coleta pela navegação (D48). Cada uma é uma linha marcável no cartão "Coletar pesquisa":
+// site do cliente e sites dos concorrentes (o que o mercado promete), notícias e mercado (contexto).
+// A antiga etapa "Falas do público" saiu: repetia, com meia dúzia de trechos, o que YouTube, Reclame Aqui e Google
+// trazem às dezenas. A ordem importa: se o teto cortar a coleta, o que fica de fora são as últimas.
+export function tetoDaColetaWeb(partes: number): number {
+  return Math.min(COLETA_WEB.tetoUsd, Math.max(1, partes) * COLETA_WEB.tetoPorParteUsd);
+}
 
 export const CATEGORIAS = [
   {
     fonte: "site_cliente",
     nome: "Site do cliente",
     pedido:
-      "Leia o site do cliente: página inicial, planos ou preços, garantias, sobre. Extraia promessa principal, oferta, preços, garantias, provas (números, depoimentos) e a quem fala. Só busque se não chegar às páginas pelo link.",
+      "Leia o site do cliente: página inicial, planos ou preços, garantias, sobre e a página de depoimentos ou avaliações, se houver. Extraia promessa principal, oferta, preços, garantias, provas (números) e a quem fala. Depoimentos e avaliações de clientes publicados no site: copie a fala literal de cada pessoa, um trecho por pessoa, e diga na observação que é fala de cliente. Só busque se não chegar às páginas pelo link.",
   },
   {
     fonte: "concorrente",
-    nome: "Concorrentes",
+    nome: "Sites dos concorrentes",
     pedido:
-      "Identifique de 3 a 5 concorrentes diretos no Brasil (inclua os que o cliente citou) e extraia, das páginas deles, promessa, oferta, preço e diferencial de cada um.",
-  },
-  {
-    fonte: "publico",
-    nome: "Falas do público",
-    pedido:
-      "Encontre falas reais de consumidores desse tipo de produto: reviews, fóruns, reclamações, comentários. Copie as falas literais (dores, dúvidas, objeções, desejos). Alguns sites bloqueiam leitura; se falhar, siga para outro.",
+      "Leia os sites dos concorrentes informados no cadastro do cliente (são esses, não outros) e extraia, das páginas deles, promessa, oferta, preço, garantia e diferencial de cada um. Só se nenhum concorrente foi informado, identifique por busca de 3 a 5 concorrentes diretos no Brasil.",
   },
   {
     fonte: "noticia",
@@ -80,10 +88,12 @@ Sua tarefa é só COLETAR evidências brutas sobre uma categoria por vez. Não a
 Regras:
 - Antes de cada passo, diga em uma frase curta o que vai fazer agora (ex.: "Agora vou ler a página de preços da Hostinger.").
 - Você tem poucas buscas e poucas leituras de página por categoria. Use bem: prefira abrir as páginas mais promissoras.
-- Só abra com web_fetch endereços que já apareceram: nos resultados de busca, no pedido ou dentro de uma página que você leu. Nunca monte ou adivinhe um endereço (ex.: site.com.br/planos), porque a leitura falha e gasta uma das suas tentativas.
-- Se uma página não abrir (site bloqueia leitura), não tente de novo no mesmo site: siga para outro resultado.
+- Para abrir uma página use ler_pagina. Ela lê qualquer endereço público, inclusive o site do cliente e os dos concorrentes, e devolve o texto da página e a lista de links dela. Para ir mais fundo num site (preços, planos, sobre, depoimentos), use os links devolvidos.
+- Abra endereços que já apareceram: no pedido, nos resultados de busca ou na lista de links de uma página lida. Não monte nem adivinhe endereço (ex.: site.com.br/planos), porque a leitura falha e gasta uma das suas tentativas.
+- Quando o pedido traz o site do cliente, comece lendo esse endereço: não troque o site do cliente por sites de terceiros que falam dele.
+- Se uma página não abrir, a ferramenta diz o motivo. Não tente de novo o mesmo endereço: siga para outro.
 - Ao terminar a categoria, chame salvar_evidencias UMA única vez, com todos os trechos.
-- Cada trecho é copiado exatamente como está na página: mesmas palavras, sem parafrasear, sem traduzir, sem corrigir. Até uns 600 caracteres. Prefira trechos de páginas que você abriu com web_fetch, porque o sistema confere se o trecho existe no texto lido.
+- Cada trecho é copiado exatamente como está na página: mesmas palavras, sem parafrasear, sem traduzir, sem corrigir. Até uns 600 caracteres. Tire os trechos de páginas que você abriu com ler_pagina, porque o sistema confere se o trecho existe no texto lido.
 - Meta: de 5 a 8 trechos úteis e variados na categoria. Não invente nada: se não encontrar, entregue menos.`;
 
 const FERRAMENTA_SALVAR: Anthropic.Tool = {
@@ -114,6 +124,19 @@ const FERRAMENTA_SALVAR: Anthropic.Tool = {
       resumo: { type: "string", description: "Uma ou duas frases: o que cobriu e o que ficou faltando." },
     },
     required: ["itens", "resumo"],
+  },
+};
+
+const FERRAMENTA_LER: Anthropic.Tool = {
+  name: "ler_pagina",
+  description:
+    "Abre uma página da web e devolve o título, o texto e os links dela. Lê qualquer endereço público. Use para ler o site do cliente, os sites dos concorrentes e as páginas achadas na busca.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: { url: { type: "string", description: "Endereço completo da página, com https://." } },
+    required: ["url"],
   },
 };
 
@@ -158,6 +181,12 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, execucao.clienteId));
   if (!cliente) return;
 
+  // As partes pedidas (D48). Sem a lista (coleta iniciada pelo chat ou execução antiga), roda todas.
+  const pedido = (execucao.parametros ?? {}) as { categorias?: string[]; tetoUsd?: number };
+  const categorias = CATEGORIAS.filter((c) => !pedido.categorias?.length || pedido.categorias.includes(c.fonte));
+  const teto = pedido.tetoUsd ?? COLETA_WEB.tetoUsd;
+  const reservaMinima = Math.min(COLETA_WEB.reservaMinimaUsd, teto / 2);
+
   const controle = registrarExecucao(execucaoId);
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const anthropic = new Anthropic();
@@ -171,7 +200,52 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
   const resumos: string[] = [];
   let streamAtual: ReturnType<typeof anthropic.messages.stream> | null = null;
 
-  const gasto = () => custoUsd(COLETA_WEB.modelo, consumo);
+  // Leituras pelo navegador pago (quando a leitura direta não serve) entram no gasto e no teto.
+  let gastoLeituras = 0;
+  const gasto = () => custoUsd(COLETA_WEB.modelo, consumo) + gastoLeituras;
+
+  // Lê uma página pedida pelo Claude, registra o passo e devolve o que vai para ele como resultado.
+  const lerParaOClaude = async (endereco: string): Promise<{ texto: string; erro: boolean }> => {
+    registrar("leitura", endereco, endereco);
+    try {
+      const pagina = await lerPagina(endereco, controle.signal);
+      gastoLeituras += pagina.custoUsd;
+      leituras++;
+      // O texto inteiro fica guardado para conferir os trechos, pelo endereço pedido e pelo endereço final.
+      const inteiro = normalizar(pagina.texto);
+      paginas.set(endereco, inteiro);
+      paginas.set(pagina.url, inteiro);
+      const mil = Math.max(1, Math.round(pagina.texto.length / 1000));
+      registrar(
+        "pagina",
+        pagina.via === "direta"
+          ? `Página lida: ${pagina.titulo} (${mil} mil caracteres)`
+          : `Página lida pelo navegador: ${pagina.titulo} (${mil} mil caracteres; a leitura direta falhou: ${pagina.motivoNavegador}; custo ${usd(pagina.custoUsd)})`,
+        pagina.url,
+      );
+      const limite = COLETA_WEB.tokensPorPagina * 4;
+      return {
+        erro: false,
+        texto: [
+          `Endereço: ${pagina.url}`,
+          `Título: ${pagina.titulo}`,
+          "",
+          "# TEXTO DA PÁGINA",
+          pagina.texto.length > limite ? `${pagina.texto.slice(0, limite)}\n[texto cortado aqui]` : pagina.texto,
+          "",
+          "# LINKS DA PÁGINA",
+          ...pagina.links.map((l) => `- ${l.texto}: ${l.url}`),
+        ].join("\n"),
+      };
+    } catch (erro) {
+      if (controle.signal.aborted) throw erro;
+      gastoLeituras += (erro as { custoUsd?: number }).custoUsd ?? 0;
+      leituras++;
+      const mensagem = erro instanceof Error ? erro.message : String(erro);
+      registrar("aviso", mensagem, endereco);
+      return { erro: true, texto: `${mensagem} Não tente este endereço de novo.` };
+    }
+  };
 
   const somarUso = (u: Anthropic.Usage) => {
     consumo.entrada += u.input_tokens;
@@ -179,7 +253,6 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
     consumo.cacheEscrita += u.cache_creation_input_tokens ?? 0;
     consumo.cacheLeitura += u.cache_read_input_tokens ?? 0;
     consumo.buscas += u.server_tool_use?.web_search_requests ?? 0;
-    leituras += u.server_tool_use?.web_fetch_requests ?? 0;
   };
 
   const salvarConsumo = async (extra: Partial<typeof execucoes.$inferInsert> = {}) => {
@@ -270,8 +343,8 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
 
   // Uma chamada à API, com trava de custo antes e registro de consumo depois.
   const chamar = async (params: Anthropic.MessageCreateParamsNonStreaming) => {
-    const reserva = Math.max(COLETA_WEB.reservaMinimaUsd, maiorChamadaUsd);
-    if (gasto() + reserva > COLETA_WEB.tetoUsd) throw new TetoAtingido();
+    const reserva = Math.max(reservaMinima, maiorChamadaUsd);
+    if (gasto() + reserva > teto) throw new TetoAtingido();
     const antes = gasto();
     const stream = anthropic.messages.stream(params, { signal: controle.signal });
     streamAtual = stream;
@@ -287,12 +360,12 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
   const dados = dadosDoCliente(cliente);
   registrar(
     "inicio",
-    `Coleta de ${cliente.nome} iniciada: ${CATEGORIAS.length} etapas, até ${COLETA_WEB.buscasPorCategoria} buscas e ${COLETA_WEB.leiturasPorCategoria} páginas por etapa, teto de ${usd(COLETA_WEB.tetoUsd)}.`,
+    `Coleta de ${cliente.nome} iniciada: ${categorias.length} ${categorias.length === 1 ? "etapa" : "etapas"} (${categorias.map((c) => c.nome).join(", ")}), até ${COLETA_WEB.buscasPorCategoria} buscas e ${COLETA_WEB.leiturasPorCategoria} páginas por etapa, teto de ${usd(teto)}.`,
   );
 
   try {
-    for (const [indice, categoria] of CATEGORIAS.entries()) {
-      registrar("etapa", `Etapa ${indice + 1} de ${CATEGORIAS.length}: ${categoria.nome}`);
+    for (const [indice, categoria] of categorias.entries()) {
+      registrar("etapa", `Etapa ${indice + 1} de ${categorias.length}: ${categoria.nome}`);
       let buscasRestantes: number = COLETA_WEB.buscasPorCategoria;
       let leiturasRestantes: number = COLETA_WEB.leiturasPorCategoria;
       const messages: Anthropic.MessageParam[] = [
@@ -304,16 +377,7 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
           ...(buscasRestantes > 0
             ? [{ type: "web_search_20260209" as const, name: "web_search" as const, max_uses: buscasRestantes }]
             : []),
-          ...(leiturasRestantes > 0
-            ? [
-                {
-                  type: "web_fetch_20260209" as const,
-                  name: "web_fetch" as const,
-                  max_uses: leiturasRestantes,
-                  max_content_tokens: COLETA_WEB.tokensPorPagina,
-                },
-              ]
-            : []),
+          ...(leiturasRestantes > 0 ? [FERRAMENTA_LER] : []),
           FERRAMENTA_SALVAR,
         ];
         const resposta = await chamar({
@@ -326,7 +390,6 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
           messages,
         });
         buscasRestantes -= resposta.usage.server_tool_use?.web_search_requests ?? 0;
-        leiturasRestantes -= resposta.usage.server_tool_use?.web_fetch_requests ?? 0;
 
         const entrega = resposta.content.find(
           (b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "salvar_evidencias",
@@ -334,6 +397,20 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
         if (entrega) {
           const entrada = SalvarEvidencias.safeParse(entrega.input);
           if (entrada.success) {
+            // Coletar de novo substitui (D48): os trechos antigos desta parte saem quando os novos chegam.
+            // Trechos de arquivo (falas enviadas ou coletadas) têm outro endereço e ficam.
+            if (entrada.data.itens.length > 0) {
+              await db
+                .delete(evidencias)
+                .where(
+                  and(
+                    eq(evidencias.clienteId, cliente.id),
+                    eq(evidencias.fonte, categoria.fonte),
+                    ne(evidencias.execucaoId, execucaoId),
+                    notLike(evidencias.url, "/api/clientes/%"),
+                  ),
+                );
+            }
             await salvarItens(categoria.fonte, entrada.data.itens);
             if (entrada.data.resumo.trim()) resumos.push(`${categoria.nome}: ${entrada.data.resumo.trim()}`);
           } else {
@@ -343,6 +420,29 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
         }
 
         messages.push({ role: "assistant", content: resposta.content });
+        // Páginas pedidas pelo Claude: o sistema lê e devolve o texto. Passou do limite da etapa, devolve o aviso.
+        const pedidos = resposta.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "ler_pagina");
+        if (pedidos.length > 0) {
+          const resultados: Anthropic.ToolResultBlockParam[] = [];
+          for (const pedidoDeLeitura of pedidos) {
+            const endereco = String((pedidoDeLeitura.input as { url?: unknown } | null)?.url ?? "");
+            if (leiturasRestantes <= 0) {
+              resultados.push({
+                type: "tool_result",
+                tool_use_id: pedidoDeLeitura.id,
+                is_error: true,
+                content: "Limite de páginas desta etapa atingido. Chame salvar_evidencias com o que já tem.",
+              });
+              continue;
+            }
+            leiturasRestantes--;
+            const lida = await lerParaOClaude(endereco);
+            resultados.push({ type: "tool_result", tool_use_id: pedidoDeLeitura.id, is_error: lida.erro, content: lida.texto });
+          }
+          await salvarConsumo();
+          messages.push({ role: "user", content: resultados });
+          continue;
+        }
         if (resposta.stop_reason === "pause_turn") continue;
         if (resposta.stop_reason === "end_turn") {
           messages.push({
@@ -376,13 +476,13 @@ export async function executarColetaWeb(execucaoId: string): Promise<void> {
         resumo: [`Parada por você. ${salvas} evidências salvas, ${verificadas} verificadas.`, ...resumos].join("\n"),
       });
     } else if (erro instanceof TetoAtingido) {
-      registrar("aviso", `Parou antes de passar do teto de ${usd(COLETA_WEB.tetoUsd)}. Gasto: ${usd(gasto())}.`);
+      registrar("aviso", `Parou antes de passar do teto de ${usd(teto)}. Gasto: ${usd(gasto())}.`);
       await aguardar();
       await salvarConsumo({
         status: "concluida",
         concluidoEm: new Date(),
         resumo: [
-          `Parou antes de passar do teto de ${usd(COLETA_WEB.tetoUsd)}. ${salvas} evidências salvas, ${verificadas} verificadas.`,
+          `Parou antes de passar do teto de ${usd(teto)}. ${salvas} evidências salvas, ${verificadas} verificadas.`,
           ...resumos,
         ].join("\n"),
       });

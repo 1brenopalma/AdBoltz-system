@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0bbdc05c-5a45-4a2b-867f-d1da1508eacc",
+  "prevIds": [
+    "2f74c68f-3386-4405-b5fd-e674061358c9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "fontes_coleta"
+      ],
+      "writes": [
+        "s|col|public.clientes.fontes_coleta",
+        "n|col|public.clientes.fontes_coleta",
+        "e|col|public.clientes.fontes_coleta"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "fontes_coleta",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

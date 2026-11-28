@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { FontesColeta } from "@/lib/fontes-coleta";
 
 export const clientes = pgTable("clientes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -32,6 +33,8 @@ export const clientes = pgTable("clientes", {
   metaContaId: text("meta_conta_id"),
   // O que a Meta devolveu no último teste de conexão: { nome, moeda, fuso, status, conferidaEm }.
   metaConta: jsonb("meta_conta"),
+  // Endereços e termos das fontes de fala do público, guardados para coletar de novo sem digitar (D45).
+  fontesColeta: jsonb("fontes_coleta").$type<FontesColeta>(),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -129,7 +132,10 @@ export const materiais = pgTable("materiais", {
   descricao: text("descricao"), // o que é, nas palavras do Breno (ex.: "Call de onboarding, 05/11")
   // Nome do arquivo original em data/materiais; nulo quando o texto foi colado.
   arquivo: text("arquivo"),
-  tipo: text("tipo").notNull(), // pdf | docx | txt | md | texto
+  tipo: text("tipo").notNull(), // pdf | docx | txt | md | csv | texto
+  // interno = material do cliente (call, briefing); publico = falas do público (reviews, depoimentos, comentários).
+  // Muda a extração: as evidências de "publico" entram com a fonte "publico", como fala de consumidor.
+  natureza: text("natureza").notNull().default("interno"),
   texto: text("texto").notNull(),
   // Última extração de evidências feita com este material.
   execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
@@ -172,6 +178,49 @@ export const estruturas = pgTable("estruturas", {
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Formato de anúncio no vocabulário da AdBoltz (Falando para câmera, Depoimento, Tela Verde...): quem aparece
+// e como o criativo é executado. Diferente da mídia (vídeo falado, narrado, estático, carrossel) e da estrutura
+// (as partes do roteiro). Editável na tela "Método". Arquivar em vez de apagar: direções antigas apontam para ele.
+export const formatosAnuncio = pgTable("formatos_anuncio", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  numero: integer("numero"), // número na lista da AdBoltz, quando veio dela
+  nome: text("nome").notNull(),
+  // Em que mídia o formato serve: video | estatico | ambos
+  midia: text("midia").notNull().default("video"),
+  comoExecutar: text("como_executar").notNull().default(""),
+  // Esqueleto próprio do formato: as partes do vídeo depois dos 3 ganchos ([{ rotulo, instrucao }]).
+  // Preenchido = o roteiro segue estas partes em vez das da estrutura do lote (D31). Nulo = usa a estrutura.
+  partes: jsonb("partes"),
+  // Ficha de padrões do formato (D37): o que os roteiros de referência dele têm em comum na forma.
+  // Vem da nota "_Ficha do formato" da pasta do formato no Obsidian, pela sincronização. Entra em todo roteiro do formato.
+  ficha: text("ficha"),
+  ativa: boolean("ativa").notNull().default(true),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Roteiros de referência: textos que o Breno considera bons, usados como exemplo de ritmo e jeito de falar
+// na escrita (D31). Podem ser de qualquer nicho: o Claude imita a forma, não copia fato nem assunto.
+export const referencias = pgTable("referencias", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  titulo: text("titulo").notNull(),
+  // Formato de anúncio do exemplo (nulo = serve de exemplo geral, para qualquer formato).
+  formatoAnuncioId: uuid("formato_anuncio_id").references(() => formatosAnuncio.id, { onDelete: "set null" }),
+  texto: text("texto").notNull(),
+  // O que este roteiro tem de bom, nas palavras do Breno: é o que o Claude deve imitar.
+  porque: text("porque").notNull().default(""),
+  ativa: boolean("ativa").notNull().default(true),
+  // De onde veio: "tela" (subido ou colado no sistema) ou "obsidian" (nota da pasta do Obsidian, D34).
+  // As do Obsidian são só leitura aqui: mudam na nota e chegam pela sincronização.
+  origem: text("origem").notNull().default("tela"),
+  // Caminho da nota dentro da pasta do Obsidian (ex.: "Depoimento/Cliente que quase desistiu.md"). Identifica a nota.
+  arquivo: text("arquivo"),
+  // Outras propriedades da nota (nicho, cliente, gasto, ctr, fonte...), como texto.
+  dados: jsonb("dados"),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Um lote de criativos: primeiro as direções (aprovadas pelo Breno), depois os roteiros.
 export const lotes = pgTable("lotes", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -185,7 +234,8 @@ export const lotes = pgTable("lotes", {
   // Versões do método usadas, para saber depois com que regras o lote foi feito.
   metodoGlobalId: uuid("metodo_global_id").references(() => metodos.id, { onDelete: "set null" }),
   metodoClienteId: uuid("metodo_cliente_id").references(() => metodos.id, { onDelete: "set null" }),
-  pedido: jsonb("pedido").notNull(), // quantidade, formatos, durações, observação do Breno
+  // quantidade, formatos (as mídias), formatosAnuncio, durações, estruturas, observação do Breno
+  pedido: jsonb("pedido").notNull(),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -196,7 +246,26 @@ export const direcoes = pgTable("direcoes", {
     .notNull()
     .references(() => lotes.id, { onDelete: "cascade" }),
   ordem: integer("ordem").notNull(),
-  formato: text("formato").notNull(), // video_falado | video_narrado | estatico | carrossel
+  // A MÍDIA do criativo (na tela: "Mídia"): video_falado | video_narrado | estatico | carrossel.
+  // O nome da coluna é antigo; o formato no vocabulário da AdBoltz fica em formatoAnuncioId.
+  formato: text("formato").notNull(),
+  // Formato de anúncio ESCOLHIDO pelo Breno na revisão (D30). Nulo = ainda não escolheu (ou direção antiga,
+  // ou nenhum formato serve à mídia). O roteiro é escrito para este.
+  formatoAnuncioId: uuid("formato_anuncio_id").references(() => formatosAnuncio.id, { onDelete: "set null" }),
+  // O que o Claude sugeriu: um formato e até duas alternativas (ids). A diferença entre o sugerido e o
+  // escolhido é o que alimenta o aprendizado (src/lib/aprendizado-formato.ts).
+  formatoSugeridoId: uuid("formato_sugerido_id").references(() => formatosAnuncio.id, { onDelete: "set null" }),
+  formatosAlternativos: jsonb("formatos_alternativos"),
+  // true = esta escolha não entra mais no aprendizado (o Breno limpou o histórico).
+  foraDoAprendizado: boolean("fora_do_aprendizado").notNull().default(false),
+  // Nome da persona da análise a que o criativo fala (nulo em direções antigas ou análise sem personas).
+  persona: text("persona"),
+  // A dor, o desejo ou a objeção da análise que a pauta ataca, e a força dela na análise: alta | media | baixa (D38).
+  // Nulos em pautas anteriores.
+  dor: text("dor"),
+  forcaDor: text("forca_dor"),
+  // Quantas das evidências da pauta são fala do público (fonte "publico"). Contado pelo código, não pelo Claude.
+  falasPublico: integer("falas_publico"),
   duracao: text("duracao"), // ex.: "20 a 30 s"; nulo para estático e carrossel
   publico: text("publico").notNull(),
   consciencia: text("consciencia").notNull(),
@@ -288,12 +357,53 @@ export const metaMetricas = pgTable(
   (t) => [uniqueIndex("meta_metricas_anuncio_data").on(t.anuncioId, t.data), index("meta_metricas_cliente_data").on(t.clienteId, t.data)],
 );
 
+// Conversa do chat (tela /chat): o Breno fala com o Claude, que lê e opera o sistema por ferramentas (D33).
+// O custo das chamadas do chat fica aqui, não em `execucoes` (a conversa pode não ter cliente).
+export const conversas = pgTable("conversas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  titulo: text("titulo").notNull().default("Nova conversa"),
+  // Cliente em foco na última mensagem (nulo = nenhum). Só contexto: as ferramentas recebem o cliente a cada uso.
+  clienteId: uuid("cliente_id").references(() => clientes.id, { onDelete: "set null" }),
+  // Modelo da última mensagem (o Breno pode trocar a cada mensagem).
+  modelo: text("modelo").notNull(),
+  custoUsd: doublePrecision("custo_usd").notNull().default(0),
+  tokensEntrada: integer("tokens_entrada").notNull().default(0),
+  tokensSaida: integer("tokens_saida").notNull().default(0),
+  tokensCacheEscrita: integer("tokens_cache_escrita").notNull().default(0),
+  tokensCacheLeitura: integer("tokens_cache_leitura").notNull().default(0),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Mensagens da conversa, na ordem. O conteúdo são os blocos da API do Claude, guardados sem alteração
+// (inclusive os de raciocínio, que a API confere na volta: o histórico nunca é editado, só cresce).
+// Anexo binário (imagem, PDF sem texto) fica em data/chat e entra aqui como { type: "anexo", nome, midia, arquivo }.
+export const mensagensChat = pgTable(
+  "mensagens_chat",
+  {
+    id: serial("id").primaryKey(),
+    conversaId: uuid("conversa_id")
+      .notNull()
+      .references(() => conversas.id, { onDelete: "cascade" }),
+    papel: text("papel").notNull(), // user | assistant
+    conteudo: jsonb("conteudo").notNull(),
+    modelo: text("modelo"), // só nas respostas
+    custoUsd: doublePrecision("custo_usd").notNull().default(0),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mensagens_chat_conversa").on(t.conversaId, t.id)],
+);
+
 export type Cliente = typeof clientes.$inferSelect;
+export type Conversa = typeof conversas.$inferSelect;
+export type MensagemChat = typeof mensagensChat.$inferSelect;
 export type MetaCampanha = typeof metaCampanhas.$inferSelect;
 export type MetaMetrica = typeof metaMetricas.$inferSelect;
 export type Roteiro = typeof roteiros.$inferSelect;
 export type Metodo = typeof metodos.$inferSelect;
 export type Estrutura = typeof estruturas.$inferSelect;
+export type FormatoAnuncio = typeof formatosAnuncio.$inferSelect;
+export type Referencia = typeof referencias.$inferSelect;
 export type Lote = typeof lotes.$inferSelect;
 export type Direcao = typeof direcoes.$inferSelect;
 export type Execucao = typeof execucoes.$inferSelect;

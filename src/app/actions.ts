@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, clientes, evidencias, execucoes, materiais } from "@/db/schema";
-import { custoMaximoExtracao, executarExtracaoMaterial, MATERIAL } from "@/lib/material";
+import { analises, clientes, evidencias, execucoes } from "@/db/schema";
+import { abrirExtracao, executarExtracaoMaterial, substituirColetasAnteriores } from "@/lib/material";
 import { COLETA_WEB, executarColetaWeb } from "@/lib/coleta-web";
 import { pararExecucaoAtiva } from "@/lib/execucoes-ativas";
 import {
@@ -117,7 +117,7 @@ export async function iniciarColetaMeta(clienteId: string, anunciantes: AlvoCole
     const alvo: AlvoColeta | null =
       typeof a === "string"
         ? a.trim() || null
-        : /^\d+$/.test(a.paginaId) && a.nome.trim()
+        : "paginaId" in a && /^\d+$/.test(a.paginaId) && a.nome.trim()
           ? { nome: a.nome.trim(), paginaId: a.paginaId }
           : null;
     const chave = alvo === null ? "" : typeof alvo === "string" ? alvo.toLowerCase() : alvo.paginaId;
@@ -207,30 +207,72 @@ export async function iniciarAnalise(clienteId: string) {
 }
 
 export async function iniciarExtracaoMaterial(materialId: string) {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  const r = await abrirExtracao(materialId);
+  if ("motivo" in r) throw new Error(r.motivo);
+  after(() => executarExtracaoMaterial(r.execucaoId));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+// Coleta comentários do YouTube pela API oficial (grátis, por isso a coleta não vira execução) e guarda como
+// material de falas do público. A extração das evidências (paga) começa em seguida (D45). Devolve o resumo.
+export async function coletarYoutubeAcao(clienteId: string, termos: string[], links: string[]): Promise<string> {
+  const { coletarYoutube } = await import("@/lib/coleta-publico");
+  const r = await coletarYoutube(clienteId, { termos, links });
+  const extracao = await abrirExtracao(r.materialId);
+  if ("execucaoId" in extracao) {
+    after(async () => {
+      await executarExtracaoMaterial(extracao.execucaoId);
+      await substituirColetasAnteriores(r.materialId);
+    });
   }
+  revalidatePath("/clientes/[id]", "layout");
+  const guardado = `${r.comentarios} comentários de ${r.videos} vídeos guardados${r.semComentarios ? ` (${r.semComentarios} vídeos sem comentário útil ficaram de fora)` : ""}.`;
+  return "execucaoId" in extracao
+    ? `${guardado} A extração das evidências já começou.`
+    : `${guardado} A extração não começou: ${extracao.motivo} Use "Extrair evidências" no arquivo, na pasta Cliente.`;
+}
+
+// Coleta paga da fala do público pela Apify (Reclame Aqui ou avaliações do Google). Vira execução, com teto.
+// Quando termina, a extração das evidências do que foi coletado começa sozinha, como outra execução (D45).
+export async function iniciarColetaPublico(
+  clienteId: string,
+  fonte: string,
+  alvosBrutos: { url: string; doCliente: boolean }[],
+  quantidadeBruta: number,
+) {
+  if (!process.env.APIFY_TOKEN) throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
+  const { custoMaximoColetaPublico, executarColetaPublico, FONTES_PUBLICO, validarPedidoPublico } = await import(
+    "@/lib/coleta-publico"
+  );
+  if (!(fonte in FONTES_PUBLICO)) throw new Error("Fonte desconhecida.");
+  const f = fonte as keyof typeof FONTES_PUBLICO;
+  const { alvos, quantidade } = validarPedidoPublico(f, alvosBrutos, quantidadeBruta);
   const db = await getDb();
-  const [material] = await db.select().from(materiais).where(eq(materiais.id, materialId));
-  if (!material) throw new Error("Material não encontrado.");
   const emAndamento = await db
     .select({ id: execucoes.id })
     .from(execucoes)
-    .where(and(eq(execucoes.clienteId, material.clienteId), eq(execucoes.status, "rodando")));
+    .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
 
   const [execucao] = await db
     .insert(execucoes)
     .values({
-      clienteId: material.clienteId,
-      tipo: "extracao_material",
+      clienteId,
+      tipo: "coleta_publico",
       status: "rodando",
-      modelo: MATERIAL.modelo,
-      parametros: { materialId, tetoUsd: custoMaximoExtracao(material.texto.length) },
+      modelo: FONTES_PUBLICO[f].ator,
+      parametros: { fonte: f, alvos, quantidade, tetoUsd: custoMaximoColetaPublico(f, alvos.length, quantidade) },
     })
     .returning({ id: execucoes.id });
 
-  after(() => executarExtracaoMaterial(execucao.id));
+  after(async () => {
+    const materialId = await executarColetaPublico(execucao.id);
+    if (!materialId) return;
+    const extracao = await abrirExtracao(materialId);
+    if (!("execucaoId" in extracao)) return;
+    await executarExtracaoMaterial(extracao.execucaoId);
+    await substituirColetasAnteriores(materialId);
+  });
   revalidatePath("/clientes/[id]", "layout");
 }
 

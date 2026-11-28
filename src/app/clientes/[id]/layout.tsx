@@ -25,7 +25,7 @@ async function Topo({ params }: { params: Promise<{ id: string }> }) {
   const rodando = await execucoesRodando(id);
   return (
     <>
-      <div className="flex items-center gap-3 border-b border-zinc-200 pb-5">
+      <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3">
         <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} />
         <div className="min-w-0">
           <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{cliente.nome}</p>

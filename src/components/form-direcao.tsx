@@ -1,34 +1,38 @@
 "use client";
 
-import { useState, useTransition } from "react";
-
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { Pago } from "@/components/bloco";
 import type { PedidoLote as Pedido } from "@/lib/direcao";
 
-// Pedido do lote: quantidade, formatos, durações e observação. Mostra o custo máximo antes de rodar.
+const ROTULO = "text-sm font-medium text-zinc-900";
+
+// Pedido do lote de pautas: quantidade, oferta, mídias, formatos de anúncio, durações e observação.
+// O custo máximo aparece ao lado do botão, antes de rodar.
 export function FormDirecao({
-  formatos,
+  midias,
+  formatosAnuncio,
   duracoes,
-  estruturas,
   campanhas,
   desabilitado,
   motivoDesabilitado,
   estimar,
   acao,
 }: {
-  formatos: Record<string, string>;
+  midias: Record<string, string>;
+  // Formatos de anúncio ativos; midia = video | estatico | ambos.
+  formatosAnuncio: { id: string; nome: string; midia: string }[];
   duracoes: readonly string[];
-  estruturas: { id: string; nome: string; descricao: string }[];
   campanhas: { id: string; nome: string }[];
   desabilitado: boolean;
   motivoDesabilitado?: string;
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
 }) {
-  const [aberto, setAberto] = useState(false);
   const [quantidade, setQuantidade] = useState(8);
-  const [fmts, setFmts] = useState<Pedido["formatos"]>(Object.keys(formatos) as Pedido["formatos"]);
+  const [fmts, setFmts] = useState<Pedido["formatos"]>(Object.keys(midias) as Pedido["formatos"]);
+  // Formatos de anúncio marcados; começa com todos.
+  const [fas, setFas] = useState<string[]>(formatosAnuncio.map((f) => f.id));
   const [durs, setDurs] = useState<string[]>([...duracoes]);
-  const [ests, setEsts] = useState<string[]>(estruturas.map((e) => e.id));
   const [observacao, setObservacao] = useState("");
   const [campanhaId, setCampanhaId] = useState("");
   const [maximo, setMaximo] = useState<number | null>(null);
@@ -38,160 +42,210 @@ export function FormDirecao({
   const pedido = (): Pedido => ({
     quantidade,
     formatos: fmts,
+    formatosAnuncio: fas,
     duracoes: durs,
-    estruturas: ests,
     campanhaId: campanhaId || null,
     observacao,
   });
   const temVideo = fmts.some((f) => f.startsWith("video"));
+  const temEstatico = fmts.some((f) => !f.startsWith("video"));
+  // Só aparecem os formatos que servem a alguma mídia marcada.
+  const formatosVisiveis = formatosAnuncio.filter((f) => f.midia === "ambos" || (f.midia === "video" ? temVideo : temEstatico));
+  const marcadosVisiveis = formatosVisiveis.filter((f) => fas.includes(f.id)).length;
   const alternar = <T extends string>(lista: T[], v: T) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
+
+  // A estimativa do custo máximo não custa nada: é calculada ao abrir e ao trocar a oferta.
+  useEffect(() => {
+    if (desabilitado) return;
+    let vivo = true;
+    estimar(pedido())
+      .then((v) => vivo && setMaximo(v))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [campanhaId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta muda o texto do pedido de forma relevante
 
   if (desabilitado) {
     return (
       <div className="space-y-1">
-        <button disabled className="rounded-md bg-zinc-300 px-4 py-2 text-sm text-zinc-600">
-          Propor direções
+        <button disabled className="rounded-lg bg-zinc-200 px-4 py-2 text-sm text-zinc-500">
+          Criar pautas
         </button>
         {motivoDesabilitado && <p className="text-sm text-amber-700">{motivoDesabilitado}</p>}
       </div>
     );
   }
 
-  if (!aberto) {
-    return (
-      <button
-        onClick={() => {
-          setAberto(true);
-          iniciar(async () => setMaximo(await estimar(pedido())));
-        }}
-        className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
-      >
-        Propor direções
-      </button>
-    );
-  }
-
   return (
-    <div className="max-w-2xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">
-          <span className="font-medium text-amber-900">Quantidade</span>
-          <select
+    <div className="space-y-5 text-sm">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="quantidade-pautas" className={ROTULO}>
+              Quantidade de pautas
+            </label>
+            <span className="font-display text-2xl leading-none font-semibold text-zinc-900 tabular-nums">{quantidade}</span>
+          </div>
+          <input
+            id="quantidade-pautas"
+            type="range"
+            min={1}
+            max={10}
+            step={1}
             value={quantidade}
             onChange={(e) => setQuantidade(Number(e.target.value))}
-            className="rounded-md border border-amber-300 bg-white px-2 py-1"
+            className="h-2 w-full cursor-pointer accent-acao"
+          />
+          <div className="flex justify-between text-xs text-zinc-400">
+            <span>1</span>
+            <span>Cada pauta aprovada vira um roteiro</span>
+            <span>10</span>
+          </div>
+        </div>
+
+        <label className="block space-y-2">
+          <span className={ROTULO}>Oferta</span>
+          <select
+            value={campanhaId}
+            onChange={(e) => {
+              setMaximo(null);
+              setCampanhaId(e.target.value);
+            }}
+            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-zinc-900"
           >
-            {[6, 7, 8, 9, 10].map((n) => (
-              <option key={n} value={n}>
-                {n}
+            <option value="">Oferta padrão</option>
+            {campanhas.map((c) => (
+              <option key={c.id} value={c.id}>
+                Campanha: {c.nome}
               </option>
             ))}
           </select>
+          {campanhas.length === 0 && <span className="block text-xs text-zinc-400">Para outra oferta, crie uma campanha personalizada antes.</span>}
         </label>
-        {campanhas.length > 0 && (
-          <label className="flex items-center gap-2">
-            <span className="font-medium text-amber-900">Campanha</span>
-            <select
-              value={campanhaId}
-              onChange={(e) => {
-                setCampanhaId(e.target.value);
-                const id = e.target.value || null;
-                iniciar(async () => setMaximo(await estimar({ ...pedido(), campanhaId: id })));
-              }}
-              className="rounded-md border border-amber-300 bg-white px-2 py-1"
-            >
-              <option value="">Sem campanha (base)</option>
-              {campanhas.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
-      <fieldset className="flex flex-wrap gap-3">
-        <legend className="mb-1 font-medium text-amber-900">Formatos</legend>
-        {Object.entries(formatos).map(([k, nome]) => (
-          <label key={k} className="flex items-center gap-1">
-            <input type="checkbox" checked={fmts.includes(k as Pedido["formatos"][number])} onChange={() => setFmts((l) => alternar(l, k as Pedido["formatos"][number]))} />
-            {nome}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="flex flex-wrap gap-3">
-        <legend className="mb-1 font-medium text-amber-900">Durações dos vídeos</legend>
-        {duracoes.map((d) => (
-          <label key={d} className="flex items-center gap-1">
-            <input type="checkbox" checked={durs.includes(d)} onChange={() => setDurs((l) => alternar(l, d))} />
-            {d}
-          </label>
-        ))}
-      </fieldset>
-      {temVideo && (
-        <fieldset className="space-y-1">
-          <legend className="mb-1 font-medium text-amber-900">
-            Estruturas dos vídeos{" "}
-            <span className="font-normal text-amber-800">(o Claude distribui entre as marcadas; você troca na revisão)</span>
-          </legend>
-          {estruturas.map((e) => (
-            <label key={e.id} className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={ests.includes(e.id)}
-                onChange={() => setEsts((l) => (l.includes(e.id) && l.length === 1 ? l : alternar(l, e.id)))}
-              />
-              <span>
-                <span className="font-medium">{e.nome}</span>
-                {e.descricao && <span className="text-amber-800">. {e.descricao}</span>}
-              </span>
-            </label>
+
+      <fieldset className="space-y-2">
+        <legend className={ROTULO}>Mídias</legend>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(midias).map(([k, nome]) => (
+            <Chip key={k} marcado={fmts.includes(k as Pedido["formatos"][number])} aoClicar={() => setFmts((l) => alternar(l, k as Pedido["formatos"][number]))}>
+              {nome}
+            </Chip>
           ))}
+        </div>
+      </fieldset>
+
+      {temVideo && (
+        <fieldset className="space-y-2">
+          <legend className={ROTULO}>Duração dos vídeos</legend>
+          <div className="flex flex-wrap gap-2">
+            {duracoes.map((d) => (
+              <Chip key={d} marcado={durs.includes(d)} aoClicar={() => setDurs((l) => alternar(l, d))}>
+                {d}
+              </Chip>
+            ))}
+          </div>
         </fieldset>
       )}
-      <label className="block space-y-1">
-        <span className="font-medium text-amber-900">Observação para este lote (opcional)</span>
+
+      <details className="group/formatos rounded-xl border border-zinc-200">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
+          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/formatos:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+            <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="font-medium text-zinc-900">Formatos de anúncio</span>
+          <span className="text-zinc-500">
+            {marcadosVisiveis === formatosVisiveis.length || marcadosVisiveis === 0
+              ? `todos os ${formatosVisiveis.length} valem`
+              : `${marcadosVisiveis} de ${formatosVisiveis.length} marcados`}
+          </span>
+        </summary>
+        <div className="space-y-3 border-t border-zinc-200 px-3 py-3">
+          <p className="text-zinc-500">O Claude sugere um formato por pauta, entre os marcados. Quem escolhe é você, na revisão.</p>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setFas(formatosAnuncio.map((f) => f.id))} className="text-sky-700 hover:underline">
+              Marcar todos
+            </button>
+            <button type="button" onClick={() => setFas([])} className="text-sky-700 hover:underline">
+              Desmarcar todos
+            </button>
+          </div>
+          {formatosVisiveis.length === 0 ? (
+            <p className="text-amber-700">Nenhum formato cadastrado serve às mídias marcadas. Cadastre na tela Formatos.</p>
+          ) : (
+            <div className="grid max-h-56 gap-x-4 gap-y-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+              {formatosVisiveis.map((f) => (
+                <label key={f.id} className="flex cursor-pointer items-center gap-2 text-zinc-700">
+                  <input type="checkbox" className="accent-acao" checked={fas.includes(f.id)} onChange={() => setFas((l) => alternar(l, f.id))} />
+                  {f.nome}
+                </label>
+              ))}
+            </div>
+          )}
+          {marcadosVisiveis === 0 && formatosVisiveis.length > 0 && <p className="text-zinc-500">Nenhum marcado: valem todos.</p>}
+        </div>
+      </details>
+
+      <label className="block space-y-2">
+        <span className={ROTULO}>
+          Observação para este lote <span className="font-normal text-zinc-400">(opcional)</span>
+        </span>
         <textarea
           value={observacao}
           onChange={(e) => setObservacao(e.target.value)}
           rows={2}
           placeholder="Ex.: foco em quem já conhece o problema e está comparando opções"
-          className="w-full rounded-md border border-amber-300 bg-white px-3 py-2"
+          className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2"
         />
       </label>
-      <p className="font-semibold text-amber-900">Esta execução gasta crédito da API.</p>
-      <p className="text-amber-900">
-        Custo: <strong>{maximo === null ? "calculando..." : `no máximo ${usd(maximo)}`}</strong>. Uma chamada ao Claude
-        com o método, a análise e os anúncios dos concorrentes. Você aprova cada direção antes de qualquer texto.
-      </p>
-      {erro && <p className="text-red-700">{erro}</p>}
-      <div className="flex gap-2">
+
+      {erro && <p className="rounded-xl bg-red-100 px-3 py-2 text-red-700">{erro}</p>}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-zinc-200 pt-4">
         <button
-          disabled={pendente}
+          disabled={pendente || maximo === null || fmts.length === 0}
           onClick={() =>
             iniciar(async () => {
               try {
                 setErro(null);
                 await acao(pedido());
-                setAberto(false);
               } catch (e) {
                 setErro(e instanceof Error ? e.message : String(e));
               }
             })
           }
-          className="rounded-md bg-amber-700 px-4 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+          className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
-          {pendente ? "Aguarde..." : "Confirmar e rodar"}
+          {pendente ? "Aguarde..." : `Criar ${quantidade} ${quantidade === 1 ? "pauta" : "pautas"}`}
         </button>
-        <button
-          disabled={pendente}
-          onClick={() => setAberto(false)}
-          className="rounded-md border border-zinc-300 bg-white px-4 py-2 hover:bg-zinc-50"
-        >
-          Cancelar
-        </button>
+        <Pago rotulo={maximo === null ? "calculando o custo..." : `no máximo ${usd(maximo)}`} />
+        <p className="min-w-0 flex-1 basis-64 text-xs leading-5 text-zinc-500">
+          {fmts.length === 0
+            ? "Marque pelo menos uma mídia."
+            : "Uma chamada ao Claude, com o método, a análise e os anúncios dos concorrentes. Nenhum roteiro é escrito antes de você aprovar as pautas."}
+        </p>
       </div>
     </div>
+  );
+}
+
+// Opção de marcar e desmarcar, em forma de etiqueta.
+function Chip({ marcado, aoClicar, children }: { marcado: boolean; aoClicar: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={marcado}
+      onClick={aoClicar}
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 transition-colors ${
+        marcado ? "border-zinc-400 bg-zinc-100 font-medium text-zinc-900" : "border-zinc-200 text-zinc-500 hover:border-zinc-300 hover:text-zinc-900"
+      }`}
+    >
+      <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 ${marcado ? "text-acao" : "text-zinc-300"}`} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+        {marcado ? <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" /> : <circle cx="8" cy="8" r="5" />}
+      </svg>
+      {children}
+    </button>
   );
 }

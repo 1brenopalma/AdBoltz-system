@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
-import { avaliarRoteiro, reescreverRoteiro } from "@/app/acoes-criativos";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { avaliarRoteiro, excluirRoteiro, reescreverRoteiro } from "@/app/acoes-criativos";
+import { BotaoExcluir } from "@/components/botao-excluir";
+import { Pago, Selo, type Tom } from "@/components/bloco";
 import { dataHora } from "@/lib/formato";
 
 export type RoteiroTela = {
@@ -23,219 +26,380 @@ export type ItemRoteiros = {
   formato: string;
   duracao: string | null;
   inicioGancho: string;
+  // Título do documento (o ângulo da pauta). Sem ele, usa o início do gancho.
+  titulo?: string;
+  // Propriedades mostradas no topo do documento: lote, formato, persona, dor...
+  propriedades?: { rotulo: string; valor: string }[];
   versoes: RoteiroTela[]; // mais nova primeiro
 };
 
-const STATUS: Record<string, { nome: string; cor: string }> = {
-  a_revisar: { nome: "a revisar", cor: "bg-zinc-100 text-zinc-700" },
-  aprovado: { nome: "aprovado", cor: "bg-emerald-100 text-emerald-800" },
-  reprovado: { nome: "reprovado", cor: "bg-red-100 text-red-700" },
+const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atencao" }> = {
+  a_revisar: { nome: "a revisar", tom: "ambar", icone: "atencao" },
+  aprovado: { nome: "aprovado", tom: "verde", icone: "feito" },
+  reprovado: { nome: "reprovado", tom: "vermelho" },
 };
+const MODO: Record<string, string> = { lote: "escrita na fila", chat: "escrito no chat" };
 
-// Mostra o texto no formato de entrega: rótulos em negrito, ---, blocos de notas.
-function TextoRoteiro({ texto }: { texto: string }) {
-  const [falado, notas = ""] = texto.split("\n---\n");
-  const render = (t: string) =>
-    t.split("\n").map((linha, i): ReactNode => {
-      const rotulo = linha.match(/^\*\*(.+)\*\*$/);
-      if (rotulo) return <p key={i} className="mt-3 font-semibold first:mt-0">{rotulo[1]}</p>;
-      if (!linha.trim()) return <div key={i} className="h-2" />;
-      return <p key={i}>{linha}</p>;
-    });
-  return (
-    <div className="space-y-2">
-      <div className="rounded-md bg-zinc-50 p-3 leading-6 text-zinc-900">{render(falado)}</div>
-      {notas && (
-        <details className="text-zinc-700">
-          <summary className="cursor-pointer text-sky-700">Direção de cena, legenda e notas</summary>
-          <div className="mt-2 rounded-md border border-zinc-100 p-3 text-xs leading-5">{render(notas)}</div>
-        </details>
-      )}
-    </div>
-  );
-}
-
+// Os roteiros de um lote, um por linha. Clicar abre o roteiro como documento, por cima da tela.
 export function ListaRoteiros({ itens, formatos }: { itens: ItemRoteiros[]; formatos: Record<string, string> }) {
+  const [aberto, setAberto] = useState<string | null>(null);
+  const comRoteiro = itens.filter((i) => i.versoes.length > 0);
+  const indice = comRoteiro.findIndex((i) => i.direcaoId === aberto);
+  const atual = indice >= 0 ? comRoteiro[indice] : null;
+
   return (
-    <ol className="space-y-3">
-      {itens.map((item) => (
-        <CartaoRoteiro key={item.direcaoId} item={item} formatos={formatos} />
-      ))}
-    </ol>
+    <>
+      <ol className="space-y-2">
+        {itens.map((item) => {
+          const v = item.versoes[0];
+          const midia = `${formatos[item.formato] ?? item.formato}${item.duracao ? ` · ${item.duracao}` : ""}`;
+          if (!v) {
+            return (
+              <li key={item.direcaoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">
+                <span className="font-mono text-xs text-zinc-400">#{item.ordem}</span>
+                <span className="min-w-0 flex-1 truncate">{item.titulo ?? `“${item.inicioGancho}...”`}</span>
+                <Selo tom="cinza">sem roteiro ainda</Selo>
+              </li>
+            );
+          }
+          const falhas = v.checagem.filter((c) => !c.ok).length;
+          const st = STATUS[v.status] ?? { nome: v.status, tom: "cinza" as Tom };
+          return (
+            <li key={item.direcaoId}>
+              <button
+                type="button"
+                onClick={() => setAberto(item.direcaoId)}
+                aria-haspopup="dialog"
+                className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left text-sm transition-colors hover:border-zinc-300 hover:bg-zinc-100/60"
+              >
+                <span className="font-mono text-xs text-zinc-400">#{item.ordem}</span>
+                <span className="min-w-0 flex-1 basis-64">
+                  <span className="block truncate font-medium text-zinc-900">{item.titulo ?? `“${item.inicioGancho}...”`}</span>
+                  <span className="block truncate text-zinc-500">
+                    {midia} · “{item.inicioGancho}...”
+                  </span>
+                </span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-zinc-500">v{v.versao}</span>
+                  {falhas > 0 && (
+                    <Selo tom="ambar" icone="atencao">
+                      {falhas} {falhas === 1 ? "regra" : "regras"} a conferir
+                    </Selo>
+                  )}
+                  {falhas === 0 && <Selo tom="verde" icone="feito">regras ok</Selo>}
+                  {v.status !== "a_revisar" && (
+                    <Selo tom={st.tom} icone={st.icone}>
+                      {st.nome}
+                    </Selo>
+                  )}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {atual && (
+        <Documento
+          key={atual.direcaoId}
+          item={atual}
+          midia={`${formatos[atual.formato] ?? atual.formato}${atual.duracao ? ` · ${atual.duracao}` : ""}`}
+          posicao={indice + 1}
+          total={comRoteiro.length}
+          anterior={comRoteiro[indice - 1]?.direcaoId ?? null}
+          proximo={comRoteiro[indice + 1]?.direcaoId ?? null}
+          ir={setAberto}
+        />
+      )}
+    </>
   );
 }
 
-function CartaoRoteiro({ item, formatos }: { item: ItemRoteiros; formatos: Record<string, string> }) {
+// O texto no formato de entrega: os rótulos (**GANCHO 1**) viram títulos pequenos; "---" separa a fala das notas.
+function linhas(texto: string): ReactNode[] {
+  return texto.split("\n").map((linha, i) => {
+    const rotulo = linha.match(/^\*\*(.+)\*\*$/);
+    if (rotulo) {
+      return (
+        <h3 key={i} className="mt-6 text-xs font-semibold tracking-wide text-zinc-500 uppercase first:mt-0">
+          {rotulo[1].replace(/^\[(.+)\]$/, "$1")}
+        </h3>
+      );
+    }
+    if (!linha.trim()) return <div key={i} className="h-2" />;
+    return <p key={i}>{linha}</p>;
+  });
+}
+
+// O roteiro aberto como documento: propriedades em cima, o texto em largura de leitura e, ao lado, a decisão,
+// a checagem de regras e as versões. Fica por cima do painel da pasta.
+function Documento({
+  item,
+  midia,
+  posicao,
+  total,
+  anterior,
+  proximo,
+  ir,
+}: {
+  item: ItemRoteiros;
+  midia: string;
+  posicao: number;
+  total: number;
+  anterior: string | null;
+  proximo: string | null;
+  ir: (direcaoId: string | null) => void;
+}) {
   const atual = item.versoes[0];
-  const [aberto, setAberto] = useState(false);
+  // Versão em leitura: a atual, ou uma anterior escolhida na lista de versões.
+  const [vistaId, setVistaId] = useState(atual.id);
+  const vista = item.versoes.find((v) => v.id === vistaId) ?? atual;
+  const ehAtual = vista.id === atual.id;
   const [acao, setAcao] = useState<null | "reprovar" | "reescrever">(null);
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [pendente, iniciar] = useTransition();
-  const rodar = (f: () => Promise<void>) =>
+
+  // Esc fecha só o documento (o painel da pasta, por baixo, continua aberto).
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      ir(null);
+    };
+    document.addEventListener("keydown", aoTeclar, true);
+    return () => document.removeEventListener("keydown", aoTeclar, true);
+  }, [ir]);
+
+  const rodar = (f: () => Promise<void>, depois?: () => void) =>
     iniciar(async () => {
       try {
         setErro(null);
         await f();
         setAcao(null);
         setTexto("");
+        depois?.();
       } catch (e) {
         setErro(e instanceof Error ? e.message : String(e));
       }
     });
 
-  const cabecalho = (
-    <span className="flex flex-wrap items-center gap-2">
-      <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
-      <span className="font-mono text-xs text-zinc-400">#{item.ordem}</span>
-      <span className="font-medium">
-        {formatos[item.formato] ?? item.formato}
-        {item.duracao ? ` · ${item.duracao}` : ""}
-      </span>
-      <span className="text-zinc-600">“{item.inicioGancho}...”</span>
-    </span>
-  );
+  const [falado, notas = ""] = vista.texto.split("\n---\n");
+  const st = STATUS[vista.status] ?? { nome: vista.status, tom: "cinza" as Tom };
+  const falhas = vista.checagem.filter((c) => !c.ok);
+  const certas = vista.checagem.filter((c) => c.ok);
+  const botao = "w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
 
-  if (!atual) {
-    return (
-      <li className="rounded-lg border border-dashed border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-500">
-        {cabecalho} <span className="ml-2">sem roteiro ainda</span>
-      </li>
-    );
-  }
-
-  const falhas = atual.checagem.filter((c) => !c.ok);
-  const st = STATUS[atual.status] ?? { nome: atual.status, cor: "" };
-
-  return (
-    <li className="rounded-lg border border-zinc-200 bg-white text-sm">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        className="flex w-full flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-zinc-50"
-      >
-        {cabecalho}
-        <span className="ml-auto flex items-center gap-2">
-          <span className="text-xs text-zinc-500">v{atual.versao}</span>
-          <span className={`rounded px-1.5 text-xs ${falhas.length ? "bg-amber-100 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
-            {falhas.length ? `${falhas.length} regra(s) a conferir` : "regras ok"}
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(8_8_10/0.7)] p-3 backdrop-blur-md sm:p-6"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) ir(null);
+      }}
+    >
+      <div role="dialog" aria-modal="true" aria-label={item.titulo ?? "Roteiro"} className="w-full max-w-6xl rounded-3xl border border-zinc-200 bg-white shadow-2xl">
+        <header className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-5 py-3 sm:px-6">
+          <button type="button" onClick={() => ir(null)} className="rounded-lg px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
+            ← Voltar à lista
+          </button>
+          <span className="ml-auto text-sm text-zinc-500 tabular-nums">
+            {posicao} de {total}
           </span>
-          <span className={`rounded px-1.5 text-xs ${st.cor}`}>{st.nome}</span>
-        </span>
-      </button>
+          <button type="button" disabled={!anterior} onClick={() => ir(anterior)} className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
+            Anterior
+          </button>
+          <button type="button" disabled={!proximo} onClick={() => ir(proximo)} className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
+            Próximo
+          </button>
+        </header>
 
-      {aberto && (
-        <div className="space-y-3 border-t border-zinc-100 px-4 pb-4 pt-3">
-          <TextoRoteiro texto={atual.texto} />
-
-          <div>
-            <p className="font-medium">Checagem de regras</p>
-            <ul className="mt-1 space-y-0.5">
-              {atual.checagem.map((c, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✓" : "!"}</span>
-                  <span>
-                    <span className={c.ok ? "text-zinc-700" : "font-medium text-amber-900"}>{c.regra}</span>
-                    {!c.ok && <span className="text-zinc-600">: {c.detalhe}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <p className="text-xs text-zinc-500">
-            Versão {atual.versao}, {atual.modo === "lote" ? "escrita na fila" : "escrita imediata"}, {dataHora(atual.criadoEm)}, custo US${" "}
-            {atual.custoUsd.toFixed(2).replace(".", ",")}.
-            {atual.instrucao && ` Ajuste pedido: ${atual.instrucao}`}
-          </p>
-          {atual.motivo && (
-            <p className={atual.status === "reprovado" ? "text-red-700" : "text-zinc-700"}>Motivo: {atual.motivo}</p>
-          )}
-
-          <div className="flex flex-wrap gap-3">
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(atual.texto);
-                setCopiado(true);
-                setTimeout(() => setCopiado(false), 2000);
-              }}
-              className="text-sky-700 hover:underline"
-            >
-              {copiado ? "Copiado" : "Copiar texto"}
-            </button>
-            {atual.status !== "aprovado" && (
-              <button disabled={pendente} onClick={() => rodar(() => avaliarRoteiro(atual.id, "aprovado", ""))} className="text-emerald-700 hover:underline">
-                Aprovar
-              </button>
-            )}
-            {atual.status !== "reprovado" && (
-              <button onClick={() => setAcao(acao === "reprovar" ? null : "reprovar")} className="text-red-700 hover:underline">
-                Reprovar
-              </button>
-            )}
-            <button
-              onClick={() => {
-                setAcao(acao === "reescrever" ? null : "reescrever");
-                setTexto(atual.motivo ?? "");
-              }}
-              className="text-sky-700 hover:underline"
-            >
-              Reescrever
-            </button>
-            {atual.status !== "a_revisar" && (
-              <button disabled={pendente} onClick={() => rodar(() => avaliarRoteiro(atual.id, "a_revisar", ""))} className="text-zinc-600 hover:underline">
-                Voltar para revisão
-              </button>
-            )}
-          </div>
-
-          {acao && (
-            <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-              <p className="font-medium">
-                {acao === "reprovar"
-                  ? "Por que reprova? O motivo fica guardado e vira aprendizado."
-                  : "O que mudar nesta nova versão? (gasta crédito: uma escrita imediata, cerca de US$ 0,10 a 0,25)"}
-              </p>
-              <textarea
-                value={texto}
-                onChange={(e) => setTexto(e.target.value)}
-                rows={3}
-                className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2"
-              />
-              <button
-                disabled={pendente}
-                onClick={() =>
-                  rodar(() =>
-                    acao === "reprovar" ? avaliarRoteiro(atual.id, "reprovado", texto) : reescreverRoteiro(item.direcaoId, texto),
-                  )
-                }
-                className="rounded-md bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700 disabled:opacity-50"
-              >
-                {acao === "reprovar" ? "Reprovar" : "Confirmar e reescrever"}
-              </button>
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <article className="px-5 py-7 sm:px-10">
+            <div className="mx-auto max-w-[68ch] space-y-6">
+              <div className="space-y-3">
+                <p className="text-sm text-zinc-500">
+                  Roteiro #{item.ordem} · {midia}
+                </p>
+                <h2 className="font-display text-2xl leading-tight font-semibold text-zinc-900">{item.titulo ?? `“${item.inicioGancho}...”`}</h2>
+                {item.propriedades && item.propriedades.length > 0 && (
+                  <dl className="grid gap-x-6 gap-y-1.5 border-b border-zinc-200 pb-5 text-sm sm:grid-cols-[auto_1fr]">
+                    {item.propriedades.map((p) => (
+                      <div key={p.rotulo} className="contents">
+                        <dt className="text-zinc-500">{p.rotulo}</dt>
+                        <dd className="text-zinc-900">{p.valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+              {!ehAtual && (
+                <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-700">
+                  Você está lendo a versão {vista.versao}, que não é a atual.{" "}
+                  <button type="button" onClick={() => setVistaId(atual.id)} className="underline">
+                    Ver a atual (v{atual.versao})
+                  </button>
+                </p>
+              )}
+              <div className="space-y-1 text-[15px] leading-7 text-zinc-900">{linhas(falado)}</div>
+              {notas && (
+                <details className="rounded-xl border border-zinc-200 px-4 py-3 text-sm">
+                  <summary className="cursor-pointer text-zinc-600 hover:text-zinc-900">Direção de cena, legenda e notas</summary>
+                  <div className="mt-3 space-y-1 leading-6 text-zinc-700">{linhas(notas)}</div>
+                </details>
+              )}
             </div>
-          )}
-          {erro && <p className="text-red-700">{erro}</p>}
+          </article>
 
-          {item.versoes.length > 1 && (
-            <details>
-              <summary className="cursor-pointer text-zinc-600">Versões anteriores ({item.versoes.length - 1})</summary>
-              <ul className="mt-2 space-y-2">
-                {item.versoes.slice(1).map((v) => (
-                  <li key={v.id} className="rounded-md border border-zinc-100 p-2">
-                    <p className="text-xs text-zinc-500">
-                      Versão {v.versao} · {STATUS[v.status]?.nome ?? v.status}
-                      {v.motivo ? ` · Motivo: ${v.motivo}` : ""}
+          <aside className="space-y-5 border-t border-zinc-200 bg-zinc-50 px-5 py-6 text-sm lg:rounded-br-3xl lg:border-t-0 lg:border-l">
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Selo tom={st.tom} icone={st.icone}>
+                  {st.nome}
+                </Selo>
+                <span className="text-zinc-500">versão {vista.versao}</span>
+              </div>
+              {vista.motivo && <p className={vista.status === "reprovado" ? "text-red-700" : "text-zinc-600"}>Motivo: {vista.motivo}</p>}
+              {ehAtual && (
+                <div className="space-y-2">
+                  {atual.status !== "aprovado" && (
+                    <button
+                      type="button"
+                      disabled={pendente}
+                      onClick={() => rodar(() => avaliarRoteiro(atual.id, "aprovado", ""), () => ir(proximo ?? anterior))}
+                      className="w-full rounded-lg bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                    >
+                      {pendente ? "Salvando..." : proximo ? "Aprovar e ir ao próximo" : "Aprovar"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAcao(acao === "reescrever" ? null : "reescrever");
+                      setTexto(atual.motivo ?? "");
+                    }}
+                    className={botao}
+                  >
+                    Pedir nova versão
+                  </button>
+                  {atual.status !== "reprovado" && (
+                    <button type="button" onClick={() => setAcao(acao === "reprovar" ? null : "reprovar")} className={botao}>
+                      Reprovar
+                    </button>
+                  )}
+                  {atual.status !== "a_revisar" && (
+                    <button type="button" disabled={pendente} onClick={() => rodar(() => avaliarRoteiro(atual.id, "a_revisar", ""))} className={botao}>
+                      Voltar para revisão
+                    </button>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(vista.texto);
+                  setCopiado(true);
+                  setTimeout(() => setCopiado(false), 2000);
+                }}
+                className={botao}
+              >
+                {copiado ? "Copiado" : "Copiar texto"}
+              </button>
+              {acao && (
+                <div className="space-y-2 rounded-xl border border-zinc-200 bg-white p-3">
+                  <p className="font-medium text-zinc-900">{acao === "reprovar" ? "Por que reprova?" : "O que mudar na nova versão?"}</p>
+                  {acao === "reescrever" ? (
+                    <p className="flex flex-wrap items-center gap-2 text-zinc-500">
+                      <Pago /> uma escrita imediata, cerca de US$ 0,10 a 0,25.
                     </p>
-                    <TextoRoteiro texto={v.texto} />
+                  ) : (
+                    <p className="text-zinc-500">O motivo fica guardado com o roteiro.</p>
+                  )}
+                  <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2" />
+                  <button
+                    type="button"
+                    disabled={pendente}
+                    onClick={() => rodar(() => (acao === "reprovar" ? avaliarRoteiro(atual.id, "reprovado", texto) : reescreverRoteiro(item.direcaoId, texto)))}
+                    className="w-full rounded-lg bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                  >
+                    {pendente ? "Enviando..." : acao === "reprovar" ? "Reprovar" : "Confirmar e reescrever"}
+                  </button>
+                </div>
+              )}
+              {erro && <p className="text-red-700">{erro}</p>}
+            </section>
+
+            <section className="space-y-2 border-t border-zinc-200 pt-4">
+              <h3 className="font-semibold text-zinc-900">
+                Checagem de regras{" "}
+                <span className="font-normal text-zinc-500">
+                  {falhas.length ? `${falhas.length} a conferir` : "tudo ok"}
+                </span>
+              </h3>
+              {falhas.length > 0 && (
+                <ul className="space-y-2">
+                  {falhas.map((c, i) => (
+                    <li key={i} className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5">
+                      <span className="font-medium text-amber-700">{c.regra}</span>
+                      {c.detalhe && <span className="mt-1 block leading-6 text-zinc-700">{c.detalhe}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {certas.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer text-zinc-500 hover:text-zinc-900">{certas.length} regras cumpridas</summary>
+                  <ul className="mt-2 space-y-1 text-zinc-600">
+                    {certas.map((c, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span className="text-emerald-600">✓</span>
+                        {c.regra}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
+
+            <section className="space-y-2 border-t border-zinc-200 pt-4">
+              <h3 className="font-semibold text-zinc-900">Versões</h3>
+              <ul className="space-y-1">
+                {item.versoes.map((v) => (
+                  <li key={v.id}>
+                    <button
+                      type="button"
+                      onClick={() => setVistaId(v.id)}
+                      className={`w-full rounded-lg px-3 py-2 text-left ${v.id === vista.id ? "bg-white font-medium text-zinc-900 ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span>
+                          v{v.versao}
+                          {v.id === atual.id ? " (atual)" : ""}
+                        </span>
+                        <span className="text-xs font-normal text-zinc-500">{STATUS[v.status]?.nome ?? v.status}</span>
+                      </span>
+                      <span className="block text-xs font-normal text-zinc-500">
+                        {dataHora(v.criadoEm)}, {MODO[v.modo] ?? "escrita imediata"}, US$ {v.custoUsd.toFixed(2).replace(".", ",")}
+                      </span>
+                      {v.instrucao && <span className="block text-xs font-normal text-zinc-500">Ajuste pedido: {v.instrucao}</span>}
+                    </button>
                   </li>
                 ))}
               </ul>
-            </details>
-          )}
+            </section>
+
+            <section className="border-t border-zinc-200 pt-4">
+              <BotaoExcluir
+                rotulo="Excluir roteiro"
+                confirmacao={`Excluir o roteiro #${item.ordem}${item.versoes.length > 1 ? `, com as ${item.versoes.length} versões` : ""}? A pauta continua aprovada e volta a ficar sem roteiro.`}
+                acao={() => excluirRoteiro(item.direcaoId)}
+                depois={() => ir(null)}
+              />
+            </section>
+          </aside>
         </div>
-      )}
-    </li>
+      </div>
+    </div>,
+    document.body,
   );
 }

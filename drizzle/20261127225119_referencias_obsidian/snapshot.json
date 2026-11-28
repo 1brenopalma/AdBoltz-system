@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f2b3600a-451d-40e5-a0e7-5bae0dae1bba",
+  "prevIds": [
+    "fdf9268b-9a49-4b90-99d4-03c996819207"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "referencias",
+        "origem"
+      ],
+      "writes": [
+        "s|col|public.referencias.origem",
+        "n|col|public.referencias.origem",
+        "e|col|public.referencias.origem"
+      ],
+      "reads": [
+        "n|tbl|public.referencias",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "referencias",
+        "arquivo"
+      ],
+      "writes": [
+        "s|col|public.referencias.arquivo",
+        "n|col|public.referencias.arquivo",
+        "e|col|public.referencias.arquivo"
+      ],
+      "reads": [
+        "n|tbl|public.referencias",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "referencias",
+        "dados"
+      ],
+      "writes": [
+        "s|col|public.referencias.dados",
+        "n|col|public.referencias.dados",
+        "e|col|public.referencias.dados"
+      ],
+      "reads": [
+        "n|tbl|public.referencias",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "origem",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'tela'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "arquivo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "dados",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "98e6d201-7886-41f4-ae2d-d806bfa56074",
+  "prevIds": [
+    "f2b3600a-451d-40e5-a0e7-5bae0dae1bba"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "formatos_anuncio",
+        "ficha"
+      ],
+      "writes": [
+        "s|col|public.formatos_anuncio.ficha",
+        "n|col|public.formatos_anuncio.ficha",
+        "e|col|public.formatos_anuncio.ficha"
+      ],
+      "reads": [
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "ficha",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

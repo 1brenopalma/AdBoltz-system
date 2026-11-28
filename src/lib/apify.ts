@@ -12,7 +12,22 @@ export type ExecucaoApify = {
   status: string;
   defaultDatasetId: string;
   usageTotalUsd?: number;
+  // Atores cobrados por evento: quantos eventos de cada tipo foram cobrados, e o preço de cada um.
+  chargedEventCounts?: Record<string, number>;
+  pricingInfo?: { pricingPerEvent?: { actorChargeEvents?: Record<string, { eventPriceUsd?: number }> } };
 };
+
+// Custo de uma execução terminada. O usageTotalUsd pode vir zerado por alguns segundos depois do fim
+// (visto em 2026-11-27: 0 na hora, US$ 0,15 um minuto depois), então soma também os eventos cobrados
+// e fica com o maior dos dois.
+export function custoDaExecucao(run: ExecucaoApify): number {
+  const precos = run.pricingInfo?.pricingPerEvent?.actorChargeEvents ?? {};
+  const porEventos = Object.entries(run.chargedEventCounts ?? {}).reduce(
+    (soma, [evento, qtd]) => soma + qtd * (precos[evento]?.eventPriceUsd ?? 0),
+    0,
+  );
+  return Math.max(run.usageTotalUsd ?? 0, porEventos);
+}
 
 const FINAIS = new Set(["SUCCEEDED", "FAILED", "TIMED-OUT", "ABORTED"]);
 

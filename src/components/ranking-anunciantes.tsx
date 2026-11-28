@@ -122,17 +122,17 @@ export function RankingAnunciantes({
           <button
             disabled={escolhidos.length === 0}
             onClick={() => setConfirmando(true)}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
+            className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-40"
           >
             Buscar anúncios dos marcados ({escolhidos.length})
           </button>
           <span className="text-xs text-zinc-500">Marque quem é do nicho, até {maxSelecao}.</span>
         </div>
       ) : (
-        <div className="max-w-xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
-          <p className="text-amber-900">{escolhidos.map((e) => e.pagina).join(", ")}</p>
-          <p className="font-semibold text-amber-900">Esta execução gasta crédito da Apify.</p>
-          <p className="text-amber-900">
+        <div className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
+          <p className="text-zinc-600">{escolhidos.map((e) => e.pagina).join(", ")}</p>
+          <p className="font-semibold text-amber-700">Esta execução gasta crédito da Apify.</p>
+          <p className="text-zinc-600">
             Estimativa: <strong>cerca de {usd(escolhidos.length * custoPorAnunciante)}</strong> ({escolhidos.length}{" "}
             páginas, até 30 anúncios ativos no Brasil cada, os mais vistos primeiro). Teto: {usd(tetoUsd)}. Os anúncios
             viram evidência.
@@ -153,14 +153,14 @@ export function RankingAnunciantes({
                   }
                 })
               }
-              className="rounded-md bg-amber-700 px-4 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+              className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Iniciando..." : "Confirmar e rodar"}
             </button>
             <button
               disabled={pendente}
               onClick={() => setConfirmando(false)}
-              className="rounded-md border border-zinc-300 bg-white px-4 py-2 hover:bg-zinc-50"
+              className="rounded-lg border border-zinc-200 px-4 py-2 text-zinc-900 hover:bg-zinc-100"
             >
               Cancelar
             </button>

@@ -58,8 +58,9 @@ export type ResultadoDescoberta = {
   ranking: AnuncianteDescoberto[];
 };
 
-// Anunciante a coletar: pelo nome (busca por palavra, filtrada pelo nome da página) ou pelo código da página.
-export type AlvoColeta = string | { nome: string; paginaId: string };
+// Anunciante a coletar: pelo nome (busca por palavra, filtrada pelo nome da página), pelo código da página
+// (vindo da descoberta) ou pelo endereço da página no Facebook (vindo do preparo das fontes, D49).
+export type AlvoColeta = string | { nome: string; paginaId: string } | { nome: string; paginaUrl: string };
 
 // Item devolvido pelo ator com onlyTotal (conferido em 2026-11-24).
 type TotalApify = { pageId?: string; totalCount?: number; isTotalCountExact?: boolean };
@@ -364,18 +365,24 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
       }
       // Com o código da página, vêm só os anúncios dela; pelo nome, a busca é por palavra e precisa de filtro.
       const termo = typeof alvo === "string" ? alvo : alvo.nome;
-      const paginaId = typeof alvo === "string" ? null : alvo.paginaId;
+      const paginaId = typeof alvo !== "string" && "paginaId" in alvo ? alvo.paginaId : null;
+      const paginaUrl = typeof alvo !== "string" && "paginaUrl" in alvo ? alvo.paginaUrl : null;
+      // Com a página (código ou endereço), tudo o que volta é dela e não precisa de filtro.
+      const pelaPagina = Boolean(paginaId || paginaUrl);
       registrar("etapa", `Anunciante ${i + 1} de ${lista.length}: ${termo}`);
       registrar(
         "busca",
-        paginaId
+        pelaPagina
           ? `Biblioteca de Anúncios, Brasil, ativos, página ${termo} (mais vistos primeiro)`
           : `Biblioteca de Anúncios, Brasil, ativos: "${termo}" (mais vistos primeiro)`,
+        paginaUrl ?? undefined,
       );
 
       const run = await rodarBiblioteca(
         paginaId
           ? { advertisers: [paginaId], maxItems: COLETA_META.anunciosPorAnunciante }
+          : paginaUrl
+            ? { startUrls: [{ url: paginaUrl }], resultsLimit: COLETA_META.anunciosPorAnunciante, maxItems: COLETA_META.anunciosPorAnunciante }
           : { searchTerms: [termo], searchMode: "keyword_unordered", maxItems: COLETA_META.anunciosPorAnunciante },
         Math.min(COLETA_META.tetoPorAnuncianteUsd, restante),
         controle.signal,
@@ -390,7 +397,7 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
 
       const itens = await itensDoDataset<AnuncioApify>(run.defaultDatasetId);
       let novosDoTermo = 0;
-      const doAnunciante = paginaId ? itens : itens.filter((a) => paginaDoAnunciante(a.page_name, termo));
+      const doAnunciante = pelaPagina ? itens : itens.filter((a) => paginaDoAnunciante(a.page_name, termo));
       const descartados = itens.length - doAnunciante.length;
       if (doAnunciante.length === 0 && itens.length > 0) {
         registrar(

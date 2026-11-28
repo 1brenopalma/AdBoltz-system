@@ -29,10 +29,12 @@ export async function situacao(clienteId: string) {
     temChave: Boolean(process.env.ANTHROPIC_API_KEY),
     temApify: Boolean(process.env.APIFY_TOKEN),
     temMeta: Boolean(process.env.META_ACCESS_TOKEN),
+    temYoutube: Boolean(process.env.YOUTUBE_API_KEY),
   };
 }
 
 export const SEM_CHAVE = "Falta a chave ANTHROPIC_API_KEY no arquivo .env.local (veja o README).";
 export const SEM_APIFY = "Falta a chave APIFY_TOKEN no arquivo .env.local (veja o README).";
 export const SEM_META = "Falta o token META_ACCESS_TOKEN no arquivo .env.local (veja o README).";
+export const SEM_YOUTUBE = "Falta a chave YOUTUBE_API_KEY no arquivo .env.local (veja o README).";
 export const AGUARDE = "Aguarde a execução em andamento.";

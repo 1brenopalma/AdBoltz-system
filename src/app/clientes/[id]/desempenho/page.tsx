@@ -183,7 +183,7 @@ function Filtros({ clienteId, dias, r }: { clienteId: string; dias: number; r: R
             href={`/clientes/${clienteId}/desempenho?dias=${p}`}
             aria-current={p === dias ? "page" : undefined}
             scroll={false}
-            className={`rounded px-3 py-1.5 text-sm font-medium ${p === dias ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-100"}`}
+            className={`rounded px-3 py-1.5 text-sm font-medium ${p === dias ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
           >
             {p} dias
           </Link>

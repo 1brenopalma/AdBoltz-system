@@ -16,10 +16,12 @@ import {
   type Direcao,
 } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
-import { FORMATOS } from "@/lib/direcao";
+import { NOME_MIDIA } from "@/lib/direcao";
+import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
+import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { estruturaPadrao, listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
-import type { Estrutura } from "@/db/schema";
+import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
@@ -38,7 +40,7 @@ export const ESCRITA = {
   palavrasMaxTituloEstatico: 8,
 };
 
-const SaidaRoteiro = z.object({
+export const SaidaRoteiro = z.object({
   ganchos: z
     .array(z.string())
     .describe("Exatamente 3. Vídeo: os 3 ganchos falados (H1, H2, H3). Estático: 3 títulos. Carrossel: 3 opções de primeiro cartão."),
@@ -75,7 +77,17 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de uma direção já aprovada pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Use só fatos das evidências do cliente (cite os códigos).
-Não mude a direção aprovada: público, ângulo, promessa e o começo do gancho vêm dela.`;
+Não mude a direção aprovada: persona, público, ângulo, promessa e formato do anúncio vêm dela.
+Quando a direção traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
+O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois da pauta).
+
+Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
+- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato que está nas evidências é dito de forma direta. Um fato que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
+- Mostre uma cena antes de explicar: um momento concreto que a persona vive, com o detalhe que dói. Ficha técnica (lista de características) não é corpo de anúncio.
+- Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir à pauta.
+- O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
+- O CTA nasce do que acabou de ser dito e fala com a persona da pauta. Não repita a fórmula "toque em Saiba mais, veja os planos e escolha o seu".
+- Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
 const SISTEMA_CHECAGEM = `Você confere um anúncio contra três regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
@@ -300,24 +312,42 @@ async function montarContexto(
   return { contexto: { sistema, corpusFatos, textoEvidencias, compliance }, clienteId: lote.clienteId };
 }
 
-function pedidoDoRoteiro(d: Direcao, instrucao: string | null, estrutura: Estrutura | null): string {
-  const partes = partesDoRoteiro(d.formato, estrutura);
+function pedidoDoRoteiro(
+  d: Direcao,
+  instrucao: string | null,
+  estrutura: Estrutura | null,
+  formato: FormatoAnuncio | null,
+  referencias: Referencia[] = [],
+  nomeDoFormato: (id: string | null) => string | null = () => null,
+): string {
+  const esqueleto = partesDoFormato(formato);
+  const partes = partesDoRoteiro(d.formato, estrutura, esqueleto);
   const blocoEstrutura = [
-    d.formato.startsWith("video") && estrutura ? `\nEstrutura: ${estrutura.nome}.` : "",
+    d.formato.startsWith("video") && esqueleto
+      ? `\nEsqueleto do formato ${formato?.nome}: as partes abaixo são as deste formato.`
+      : d.formato.startsWith("video") && estrutura
+        ? `\nEstrutura: ${estrutura.nome}.`
+        : "",
     "Depois dos 3 ganchos, escreva estas partes, nesta ordem e com estes rótulos exatos:",
     ...partes.map((p, i) => `${i + 1}. ${p.rotulo}: ${p.instrucao}`),
   ];
   return [
     "Escreva este criativo.",
-    `Formato: ${FORMATOS[d.formato as keyof typeof FORMATOS] ?? d.formato}${d.duracao ? `, ${d.duracao}` : ""}`,
+    `Mídia: ${NOME_MIDIA[d.formato] ?? d.formato}${d.duracao ? `, ${d.duracao}` : ""}`,
+    formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
+    d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
     `Ângulo: ${d.angulo}`,
     `Tipo de gancho: ${d.tipoGancho}`,
-    `Começo do gancho aprovado: ${d.inicioGancho}`,
+    `Começo do gancho aprovado (a ideia; ajuste a abertura ao formato): ${d.inicioGancho}`,
     `Promessa: ${d.promessa}`,
     `Evidências de base: ${(d.evidencias as string[]).join(", ")}`,
     `Por quê: ${d.porque}`,
     ...blocoEstrutura,
+    formato?.ficha?.trim()
+      ? `\nPADRÕES DO FORMATO ${formato.nome} (tirados dos roteiros de referência do Breno; siga a forma, nunca o assunto):\n${formato.ficha.trim()}`
+      : "",
+    blocoReferencias(referencias, nomeDoFormato),
     instrucao ? `\nAjuste pedido pelo Breno nesta versão: ${instrucao}` : "",
   ]
     .filter(Boolean)
@@ -329,13 +359,20 @@ function paramsRoteiro(
   d: Direcao,
   instrucao: string | null,
   estrutura: Estrutura | null,
+  formato: FormatoAnuncio | null,
+  apoio: Apoio,
 ): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model: ESCRITA.modelo,
     max_tokens: ESCRITA.maxTokensRoteiro,
     system: ctx.sistema,
     output_config: { effort: "medium", format: zodOutputFormat(SaidaRoteiro) },
-    messages: [{ role: "user", content: pedidoDoRoteiro(d, instrucao, estrutura) }],
+    messages: [
+      {
+        role: "user",
+        content: pedidoDoRoteiro(d, instrucao, estrutura, formato, referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId), apoio.nomeDoFormato),
+      },
+    ],
   };
 }
 
@@ -362,12 +399,24 @@ function lerJson<T>(resposta: Anthropic.Message, schema: z.ZodType<T>): T {
   return r.data;
 }
 
-// Estrutura de cada direção. Vídeo sem estrutura (direções antigas) usa a estrutura padrão (a clássica).
+// LEGADO (D32): estrutura das direções antigas, que não têm formato. Com formato escolhido, valem as partes dele.
 async function estruturasDasDirecoes(lista: Direcao[]): Promise<(d: Direcao) => Estrutura | null> {
   void lista;
   const todas = new Map((await listarEstruturas()).map((e) => [e.id, e]));
   const padrao = await estruturaPadrao();
   return (d) => (d.formato.startsWith("video") ? (d.estruturaId ? todas.get(d.estruturaId) : undefined) ?? padrao : null);
+}
+
+// O que a escrita precisa além da direção: os formatos e as referências do Breno.
+type Apoio = { referencias: Referencia[]; nomeDoFormato: (id: string | null) => string | null };
+
+// Formato de anúncio de cada direção (nulo em direções antigas). Vale mesmo se o formato foi arquivado depois.
+async function formatosDasDirecoes(): Promise<{ formatoDe: (d: Direcao) => FormatoAnuncio | null; apoio: Apoio }> {
+  const todos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f]));
+  return {
+    formatoDe: (d) => (d.formatoAnuncioId ? todos.get(d.formatoAnuncioId) ?? null : null),
+    apoio: { referencias: await listarReferencias(true), nomeDoFormato: (id) => (id ? todos.get(id)?.nome ?? null : null) },
+  };
 }
 
 // ---------- Estimativa ----------
@@ -378,12 +427,73 @@ export async function estimarEscrita(loteId: string, quantidade: number, usados:
   const tokensSistema = Math.ceil(contexto.sistema.map((b) => b.text).join("").length / 4);
   const tokensChecagem = Math.ceil(contexto.textoEvidencias.length / 4) + 1500;
   // Máximo por roteiro: entrada sem cache + saída máxima; mais a checagem com saída máxima.
-  const roteiroMax = (p.entrada * (tokensSistema + 600) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;
+  // 600 do pedido, mais até 3 referências de 3.500 caracteres cada (cerca de 3.000 tokens).
+  const roteiroMax = (p.entrada * (tokensSistema + 5300) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;
   const checagemMax = (p.entrada * tokensChecagem + p.saida * ESCRITA.maxTokensChecagem) / 1e6;
   return {
     imediatoMax: quantidade * (roteiroMax + checagemMax),
     loteMax: quantidade * (roteiroMax / 2 + checagemMax),
   };
+}
+
+// ---------- Rascunho de comparação ----------
+
+// Escreve o roteiro de uma pauta SEM guardar nada, para comparar jeitos de escrever (D37): com outro formato
+// que o da pauta e com ou sem a ficha de padrões e os roteiros de referência. Mesma chamada da escrita normal,
+// sem a checagem. É paga: quem chama avisa o custo antes.
+export async function escreverRascunhoDeComparacao(direcaoId: string, opcoes: { formatoAnuncioId?: string; semReferencias?: boolean }) {
+  const db = await getDb();
+  const [original] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
+  if (!original) throw new Error("Pauta não encontrada.");
+  const d: Direcao = { ...original, formatoAnuncioId: opcoes.formatoAnuncioId ?? original.formatoAnuncioId };
+  const { contexto } = await montarContexto(d.loteId);
+  const { formatoDe, apoio } = await formatosDasDirecoes();
+  const completo = formatoDe(d);
+  const formato = completo && opcoes.semReferencias ? { ...completo, ficha: null } : completo;
+  const usadas = opcoes.semReferencias ? [] : referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId);
+  const estrutura = (await estruturasDasDirecoes([d]))(d);
+  const anthropic = new Anthropic();
+  const resposta = await anthropic.messages
+    .stream(paramsRoteiro(contexto, d, null, estrutura, formato, { ...apoio, referencias: opcoes.semReferencias ? [] : apoio.referencias }))
+    .finalMessage();
+  const { consumo, somar } = criarConsumo();
+  somar(resposta.usage);
+  const conteudo = lerJson(resposta, SaidaRoteiro);
+  return {
+    texto: montarTexto(d.formato, conteudo),
+    custoUsd: custoUsd(ESCRITA.modelo, consumo),
+    formato: completo?.nome ?? null,
+    comFicha: Boolean(formato?.ficha),
+    referencias: usadas.map((r) => r.titulo),
+    pauta: { ordem: d.ordem, persona: d.persona, angulo: d.angulo, inicioGancho: d.inicioGancho, promessa: d.promessa, duracao: d.duracao },
+  };
+}
+
+// ---------- Roteiro escrito no chat ----------
+
+// Guarda como versão nova um roteiro que o Claude escreveu na conversa do chat (D33). Não chama a API:
+// roda só a checagem por código e avisa, na própria checagem, que as regras conferidas pelo Claude ficaram de fora.
+export async function guardarRoteiroDoChat(direcaoId: string, conteudo: ConteudoRoteiro, instrucao: string | null) {
+  const db = await getDb();
+  const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
+  if (!d) throw new Error("Pauta não encontrada.");
+  const { contexto } = await montarContexto(d.loteId);
+  const { formatoDe } = await formatosDasDirecoes();
+  const estrutura = (await estruturasDasDirecoes([d]))(d);
+  const checagem: ItemChecagem[] = [
+    ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estrutura, partesDoFormato(formatoDe(d)))),
+    {
+      regra: "Escrito no chat",
+      ok: false,
+      detalhe: "Produto no início do gancho, compliance e promessas com fato não passaram pela conferência automática. Confira antes de aprovar.",
+    },
+  ];
+  const versao = await proximaVersao(direcaoId);
+  const [novo] = await db
+    .insert(roteiros)
+    .values({ direcaoId, versao, modo: "chat", conteudo, texto: montarTexto(d.formato, conteudo), checagem, instrucao })
+    .returning({ id: roteiros.id });
+  return { id: novo.id, versao, checagem };
 }
 
 // ---------- Execuções ----------
@@ -444,6 +554,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
     const lista = await db.select().from(direcoes).where(inArray(direcoes.id, par.direcaoIds));
     lista.sort((a, b) => a.ordem - b.ordem);
     const estruturaDe = await estruturasDasDirecoes(lista);
+    const { formatoDe, apoio } = await formatosDasDirecoes();
     const anthropic = new Anthropic();
     registrar("inicio", `Escrita imediata de ${lista.length} roteiro(s). Teto de ${usd(ESCRITA.tetoUsd)}.`);
 
@@ -454,11 +565,13 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
         break;
       }
       const antes = gasto();
-      registrar("etapa", `Roteiro ${i + 1} de ${lista.length}: direção #${d.ordem}, ${FORMATOS[d.formato as keyof typeof FORMATOS] ?? d.formato}`);
+      registrar("etapa", `Roteiro ${i + 1} de ${lista.length}: direção #${d.ordem}, ${[formatoDe(d)?.nome, NOME_MIDIA[d.formato] ?? d.formato].filter(Boolean).join(", ")}`);
       registrar("nota", `Escrevendo: "${d.inicioGancho}..."`);
       const estrutura = estruturaDe(d);
-      if (estrutura) registrar("nota", `Estrutura: ${estrutura.nome}.`);
-      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura), {
+      const doFormato = partesDoFormato(formatoDe(d));
+      if (doFormato) registrar("nota", `Partes do formato ${formatoDe(d)?.nome}: ${doFormato.map((x) => x.rotulo).join(", ")}.`);
+      else if (estrutura) registrar("nota", `Direção antiga, sem formato: estrutura ${estrutura.nome}.`);
+      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura, formatoDe(d), apoio), {
         signal: controle.signal,
       });
       streamAtual = stream;
@@ -477,7 +590,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estrutura)),
+        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estrutura, partesDoFormato(formatoDe(d)))),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = gasto() - antes;
@@ -552,12 +665,13 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
     const lista = await db.select().from(direcoes).where(inArray(direcoes.id, par.direcaoIds));
     const porId = new Map(lista.map((d) => [d.id, d]));
     const estruturaDe = await estruturasDasDirecoes(lista);
+    const { formatoDe, apoio } = await formatosDasDirecoes();
 
     if (!batchId) {
       const batch = await anthropic.messages.batches.create({
         requests: lista.map((d) => ({
           custom_id: d.id,
-          params: paramsRoteiro(contexto, d, par.instrucao ?? null, estruturaDe(d)),
+          params: paramsRoteiro(contexto, d, par.instrucao ?? null, estruturaDe(d), formatoDe(d), apoio),
         })),
       });
       batchId = batch.id;
@@ -605,7 +719,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estruturaDe(d))),
+        ...checarPorCodigo(d.formato, conteudo, contexto.corpusFatos, partesDoRoteiro(d.formato, estruturaDe(d), partesDoFormato(formatoDe(d)))),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {

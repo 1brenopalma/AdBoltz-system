@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 
 // Situação de uma etapa: concluída, rodando agora, pedindo atenção (ex.: análise mais velha que as evidências)
-// ou ainda por fazer. É o que pinta o número da seção e o trilho de etapas.
+// ou ainda por fazer. É o que pinta o número da seção e as pastas de etapas.
 export type Situacao = "feito" | "rodando" | "atencao" | "afazer";
 
 // Título e explicação curta de cada tela do cliente.
 export function CabecalhoTela({ titulo, children }: { titulo: string; children?: ReactNode }) {
   return (
     <header className="space-y-1.5">
-      <h1 className="text-3xl font-bold text-zinc-900">{titulo}</h1>
-      {children && <p className="max-w-3xl text-sm leading-6 text-zinc-600">{children}</p>}
+      <h1 className="text-3xl font-bold tracking-tight text-zinc-900">{titulo}</h1>
+      {children && <p className="max-w-3xl text-sm leading-6 text-zinc-500">{children}</p>}
     </header>
   );
 }
@@ -25,7 +25,7 @@ export function Bloco({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3 rounded-lg border border-zinc-200 bg-white p-4">
+    <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">{titulo}</h2>
         {estado && <span className="text-sm text-zinc-500">{estado}</span>}
@@ -39,18 +39,96 @@ export function Carregando() {
   return <p className="text-sm text-zinc-500">Carregando...</p>;
 }
 
-const MARCA: Record<Situacao, string> = {
-  feito: "border-emerald-600 bg-emerald-600 text-white",
-  rodando: "border-sky-600 bg-sky-600 text-white motion-safe:animate-pulso",
-  atencao: "border-amber-500 bg-amber-50 text-amber-800",
-  afazer: "border-zinc-300 bg-white text-zinc-500",
+// ---------- Selos ----------
+
+// Selo: ícone e texto na mesma cor, sobre um fundo bem escuro (ou bem claro, no tema claro) dessa cor, sem borda.
+export type Tom = "ambar" | "azul" | "verde" | "vermelho" | "cinza";
+
+const TOM: Record<Tom, string> = {
+  ambar: "bg-amber-100 text-amber-700",
+  azul: "bg-sky-100 text-sky-700",
+  verde: "bg-emerald-100 text-emerald-700",
+  vermelho: "bg-red-100 text-red-700",
+  cinza: "bg-zinc-100 text-zinc-600",
 };
 
-const NOME_SITUACAO: Record<Situacao, string> = {
-  feito: "concluída",
-  rodando: "rodando agora",
-  atencao: "pede atenção",
-  afazer: "a fazer",
+const tracos = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+// Ícones dos selos, todos no mesmo traço.
+const ICONE = {
+  moeda: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 4.5v7M10 6.2c-.4-.6-1.1-.9-2-.9-1.1 0-1.9.6-1.9 1.4 0 1.9 4 1 4 2.9 0 .8-.9 1.4-2.1 1.4-.9 0-1.7-.4-2.1-1" />
+    </>
+  ),
+  feito: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="m5.5 8.2 1.8 1.8 3.3-3.8" />
+    </>
+  ),
+  rodando: <circle cx="8" cy="8" r="6" strokeDasharray="2.6 2.6" />,
+  atencao: (
+    <>
+      <path d="M8 2.5 14 13H2L8 2.5Z" />
+      <path d="M8 6.8v2.8M8 11.3v.1" />
+    </>
+  ),
+  afazer: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 4.8V8l2 1.6" />
+    </>
+  ),
+} as const;
+
+export function Selo({ tom, icone, children }: { tom: Tom; icone?: keyof typeof ICONE; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
+      {icone && (
+        <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 shrink-0 ${icone === "rodando" ? "motion-safe:animate-spin motion-safe:[animation-duration:3s]" : ""}`} {...tracos} aria-hidden>
+          {ICONE[icone]}
+        </svg>
+      )}
+      {children}
+    </span>
+  );
+}
+
+// Marca de custo: aparece em toda seção que tem ação paga, sempre igual.
+export function Pago({ rotulo = "pago" }: { rotulo?: string }) {
+  return (
+    <Selo tom="ambar" icone="moeda">
+      {rotulo}
+    </Selo>
+  );
+}
+
+const SELO_SITUACAO: Record<Situacao, { tom: Tom; nome: string }> = {
+  feito: { tom: "verde", nome: "Concluída" },
+  rodando: { tom: "azul", nome: "Rodando agora" },
+  atencao: { tom: "ambar", nome: "Pede atenção" },
+  afazer: { tom: "cinza", nome: "A fazer" },
+};
+
+// A situação de uma etapa, escrita.
+export function SeloSituacao({ situacao }: { situacao: Situacao }) {
+  const s = SELO_SITUACAO[situacao];
+  return (
+    <Selo tom={s.tom} icone={situacao}>
+      {s.nome}
+    </Selo>
+  );
+}
+
+// ---------- Marca da etapa ----------
+
+const MARCA: Record<Situacao, string> = {
+  feito: "border-emerald-600 bg-emerald-600 text-white",
+  rodando: "border-acao bg-acao text-sobre-acao motion-safe:animate-pulso",
+  atencao: "border-amber-500 bg-amber-50 text-amber-800",
+  afazer: "border-zinc-300 bg-white text-zinc-500",
 };
 
 function Check() {
@@ -62,33 +140,22 @@ function Check() {
 }
 
 // Círculo da etapa: o número, ou um visto quando concluída.
-function MarcaEtapa({ numero, situacao, tamanho = "p" }: { numero: number; situacao: Situacao; tamanho?: "p" | "g" }) {
-  const medida = tamanho === "g" ? "h-7 w-7 text-sm" : "h-6 w-6 text-xs";
+export function MarcaEtapa({ numero, situacao, tamanho = "p" }: { numero: number; situacao: Situacao; tamanho?: "p" | "g" }) {
+  const medida = tamanho === "g" ? "h-7 min-w-7 px-1.5 text-sm" : "h-6 min-w-6 px-1 text-xs";
   return (
     <span
       className={`relative z-10 flex ${medida} shrink-0 items-center justify-center rounded-full border-2 font-semibold ${MARCA[situacao]}`}
-      title={NOME_SITUACAO[situacao]}
+      title={SELO_SITUACAO[situacao].nome}
     >
       {situacao === "feito" ? <Check /> : numero}
     </span>
   );
 }
 
-// Marca de custo: aparece em toda seção que tem ação paga, sempre igual.
-export function Pago({ rotulo = "pago" }: { rotulo?: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-      <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-        <circle cx="8" cy="8" r="6" />
-        <path d="M8 4.5v7M10 6.2c-.4-.6-1.1-.9-2-.9-1.1 0-1.9.6-1.9 1.4 0 1.9 4 1 4 2.9 0 .8-.9 1.4-2.1 1.4-.9 0-1.7-.4-2.1-1" strokeLinecap="round" />
-      </svg>
-      {rotulo}
-    </span>
-  );
-}
+// ---------- Seção recolhível ----------
 
 // Seção recolhível de uma tela (começa fechada): título, estado à direita e conteúdo.
-// Numa sequência de etapas, passe `numero` e `situacao`: o número vira o círculo colorido do trilho.
+// Numa sequência de etapas, passe `numero` e `situacao`: o número vira o círculo colorido da etapa.
 export function Secao({
   titulo,
   estado,
@@ -107,8 +174,8 @@ export function Secao({
   children: ReactNode;
 }) {
   return (
-    <details id={ancora} className="group/secao scroll-mt-6 rounded-lg border border-zinc-200 bg-white open:border-zinc-300">
-      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3.5 hover:bg-zinc-50 [&::-webkit-details-marker]:hidden">
+    <details id={ancora} className="group/secao scroll-mt-6 rounded-2xl border border-zinc-200 bg-white open:border-zinc-300">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-5 py-4 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
         {numero !== undefined && <MarcaEtapa numero={numero} situacao={situacao} />}
         {/* No celular o estado desce para baixo do título; no computador fica à direita. */}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
@@ -127,40 +194,85 @@ export function Secao({
           <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </summary>
-      <div className="space-y-3 border-t border-zinc-100 px-4 py-4">{children}</div>
+      <div className="space-y-3 border-t border-zinc-200 px-5 py-5">{children}</div>
     </details>
   );
 }
 
-export type Etapa = { nome: string; detalhe: string; situacao: Situacao; ancora: string };
+// ---------- Pastas de etapa ----------
 
-// Trilho de etapas no topo da tela: onde o cliente está na sequência. Cada etapa leva à sua seção.
+export type Etapa = {
+  nome: string;
+  detalhe: string;
+  situacao: Situacao;
+  ancora: string;
+  // Quantas folhas saem da pasta (0 a 4): quanto mais conteúdo a etapa tem, mais folhas. Padrão 1.
+  folhas?: number;
+};
+
+// De uma quantidade de itens para o número de folhas da pasta.
+export function folhasDe(quantidade: number): number {
+  return quantidade <= 0 ? 0 : quantidade <= 2 ? 1 : quantidade <= 15 ? 2 : quantidade <= 60 ? 3 : 4;
+}
+
+// Contorno da frente da pasta (152 x 112): mais alta à esquerda, onde fica a aba, com um degrau curvo para a direita.
+const FRENTE = "M0 38 Q0 26 12 26 L62 26 C78 26 78 42 94 42 L140 42 Q152 42 152 54 L152 100 Q152 112 140 112 L12 112 Q0 112 0 100 Z";
+// Inclinação de cada folha, da de trás para a da frente.
+const GIRO = [-6, 5, -3, 2];
+
+// Pasta de uma etapa, em tamanho fixo: o fundo, as folhas saindo (mais folhas, mais conteúdo) e a frente de vidro
+// fosco, que desfoca as folhas. A situação aparece só no círculo da frente (o número, ou o visto).
+export function Pasta({ numero, situacao, folhas = 1 }: { numero: number; situacao: Situacao; folhas?: number }) {
+  const n = Math.max(0, Math.min(4, Math.round(folhas)));
+  return (
+    <span aria-hidden className="relative block h-28 w-[152px] shrink-0">
+      <span className="absolute inset-x-0 top-4 bottom-0 rounded-[14px] bg-zinc-300" />
+      {Array.from({ length: n }, (_, i) => (
+        <span
+          key={i}
+          style={{ left: 10 + i * 5, right: 10 + (n - 1 - i) * 5, top: 2 + i * 5, transform: `rotate(${GIRO[i + 4 - n]}deg)`, opacity: 0.72 + ((i + 4 - n) * 0.28) / 3 }}
+          className="absolute h-[72px] origin-bottom rounded-md bg-papel shadow-sm transition-transform duration-300 group-hover/etapa:-translate-y-1 motion-reduce:transition-none"
+        />
+      ))}
+      <span className="vidro absolute inset-0" style={{ clipPath: `path("${FRENTE}")` }} />
+      <svg viewBox="0 0 152 112" className="absolute inset-0 h-full w-full" fill="none">
+        <path d={FRENTE} className="borda-vidro" strokeWidth="1" />
+      </svg>
+      <span className="absolute bottom-2.5 left-2.5">
+        <MarcaEtapa numero={numero} situacao={situacao} tamanho="g" />
+      </span>
+    </span>
+  );
+}
+
+// O que vai embaixo da pasta: nome e situação resumida.
+export function LegendaPasta({ etapa }: { etapa: Etapa }) {
+  return (
+    <span className="block w-[152px] space-y-0.5 px-0.5 pb-0.5 text-left">
+      <span className="block truncate text-sm font-medium text-zinc-900">{etapa.nome}</span>
+      <span className={`block truncate text-xs ${etapa.situacao === "atencao" ? "text-amber-700" : etapa.situacao === "rodando" ? "text-sky-700" : "text-zinc-500"}`}>
+        {etapa.detalhe}
+      </span>
+    </span>
+  );
+}
+
+export const CLASSE_CARTAO_PASTA = "group/etapa block space-y-3 rounded-2xl border border-zinc-200 bg-white p-3 transition-colors hover:border-zinc-300";
+
+// Etapas da tela, no topo: uma pasta por etapa, na ordem. Cada uma mostra a situação e leva à sua seção.
+// (Na tela Estudo as pastas abrem um painel em vez de levar a uma seção: src/components/pastas-etapas.tsx.)
 export function Trilho({ etapas }: { etapas: Etapa[] }) {
   return (
-    <nav aria-label="Etapas" className="overflow-x-auto rounded-lg border border-zinc-200 bg-white px-4 py-4">
-      <ol className="flex min-w-max gap-0">
-        {etapas.map((e, i) => {
-          return (
-            <li key={e.ancora} className="relative min-w-32 flex-1 pr-3">
-              {i < etapas.length - 1 && (
-                // Linha até a próxima etapa: verde quando esta já foi concluída.
-                <span
-                  aria-hidden
-                  className={`absolute top-3.5 right-0 left-7 h-0.5 ${e.situacao === "feito" ? "bg-emerald-600" : "bg-zinc-200"}`}
-                />
-              )}
-              <a href={`#${e.ancora}`} className="group/etapa flex flex-col items-start gap-2 rounded-md outline-offset-4">
-                <MarcaEtapa numero={i + 1} situacao={e.situacao} tamanho="g" />
-                <span className="space-y-0.5">
-                  <span className="block text-sm font-medium text-zinc-900 group-hover/etapa:text-sky-700">{e.nome}</span>
-                  <span className={`block text-xs ${e.situacao === "atencao" ? "text-amber-700" : e.situacao === "rodando" ? "text-sky-700" : "text-zinc-500"}`}>
-                    {e.detalhe}
-                  </span>
-                </span>
-              </a>
-            </li>
-          );
-        })}
+    <nav aria-label="Etapas">
+      <ol className="flex flex-wrap gap-3">
+        {etapas.map((e, i) => (
+          <li key={e.ancora}>
+            <a href={`#${e.ancora}`} className={CLASSE_CARTAO_PASTA}>
+              <Pasta numero={i + 1} situacao={e.situacao} folhas={e.folhas} />
+              <LegendaPasta etapa={e} />
+            </a>
+          </li>
+        ))}
       </ol>
     </nav>
   );

@@ -1,38 +1,41 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, campanhas, direcoes, lotes, materiais, roteiros } from "@/db/schema";
+import { analises, campanhas, materiais } from "@/db/schema";
 import {
   estimarDirecao,
   estimarEscritaAcao,
   excluirCampanha,
+  excluirLote,
   salvarCampanha,
-  salvarCompliance,
   iniciarDirecao,
   iniciarEscrita,
-  salvarMetodoAcao,
+  limparAprendizadoDeFormato,
 } from "@/app/acoes-criativos";
-import { AbrirAncora } from "@/components/abrir-ancora";
-import { CabecalhoTela, Carregando, Secao, Trilho, type Etapa, type Situacao } from "@/components/bloco";
-import { EditorMetodo } from "@/components/editor-metodo";
-import { FormCompliance } from "@/components/form-compliance";
-import { BotaoExcluirCampanha, FormCampanha, NovaCampanha } from "@/components/form-campanha";
+import { Bancada } from "@/components/bancada";
+import { BotaoExcluir } from "@/components/botao-excluir";
+import { CabecalhoTela, Carregando, Selo } from "@/components/bloco";
+import { Abas, Cartao, Numeros } from "@/components/painel";
+import { PainelAprendizado } from "@/components/painel-aprendizado";
+import { BotaoExcluirCampanha, FormCampanha } from "@/components/form-campanha";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { FormDirecao } from "@/components/form-direcao";
 import { FormEscrita } from "@/components/form-escrita";
 import { ListaDirecoes } from "@/components/lista-direcoes";
 import { ListaRoteiros } from "@/components/lista-roteiros";
+import { escolhasDeFormato, resumirAprendizado } from "@/lib/aprendizado-formato";
 import { periodoCampanha, situacaoCampanha } from "@/lib/campanha";
 import { AGUARDE, carregarCliente, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
-import { DURACOES, FORMATOS, NIVEIS_CONSCIENCIA } from "@/lib/direcao";
-import { listarEstruturas } from "@/lib/estrutura";
-import { dataHora } from "@/lib/formato";
+import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/direcao";
+import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
+import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
 import { ESCRITA } from "@/lib/roteiro";
 
-// Copy do cliente: tudo que cria as comunicações (regras, direção dos criativos e roteiros), em cima do Estudo.
+// Copy do cliente (D42): em cima, um cartão por ação (criar campanha, criar pautas, criar roteiros); embaixo, as
+// pastas do que já foi produzido (pautas, roteiros, arquivados). Tudo abre num painel por cima da tela.
 export default function PaginaCopy({ params }: PageProps<"/clientes/[id]/copy">) {
   return (
     <Suspense fallback={<Carregando />}>
@@ -48,7 +51,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const { rodando, temChave } = await situacao(id);
   const regras = await metodoAtual(id);
   const compliance = (await carregarCliente(id)).compliance?.trim() ?? "";
-  const todasEstruturas = await listarEstruturas();
+  const todosFormatos = await listarFormatosAnuncio();
+  const escolhas = await escolhasDeFormato(id);
   const [analise] = await db
     .select({ id: analises.id })
     .from(analises)
@@ -72,315 +76,431 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     .from(materiais)
     .where(and(eq(materiais.clienteId, id), isNotNull(materiais.campanhaId)))
     .orderBy(asc(materiais.criadoEm));
-  const [lote] = await db.select().from(lotes).where(eq(lotes.clienteId, id)).orderBy(desc(lotes.criadoEm)).limit(1);
-  const lista = lote
-    ? await db.select().from(direcoes).where(eq(direcoes.loteId, lote.id)).orderBy(asc(direcoes.ordem))
-    : [];
-  const aprovadas = lista.filter((d) => d.status === "aprovada");
-  const versoes = aprovadas.length
-    ? await db
-        .select()
-        .from(roteiros)
-        .where(inArray(roteiros.direcaoId, aprovadas.map((d) => d.id)))
-        .orderBy(desc(roteiros.versao))
-    : [];
-  // Estado dos roteiros: só a versão mais nova de cada um conta.
-  const atuais = new Map<string, string>();
-  for (const v of versoes) if (!atuais.has(v.direcaoId)) atuais.set(v.direcaoId, v.status);
-  const campanhaDoLote = lote?.campanhaId ? listaCampanhas.find((c) => c.id === lote.campanhaId) : undefined;
   const noAr = listaCampanhas.filter((c) => situacaoCampanha(c) === "no ar");
-  const aRevisar = [...atuais.values()].filter((s) => s === "a_revisar").length;
-  const aprovadosRot = [...atuais.values()].filter((s) => s === "aprovado").length;
+  const lotes = await lotesDoCliente(id);
 
-  // Trilho: o que já está pronto e o que espera uma decisão sua (âmbar) no lote mais recente.
   const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
-  const paraDecidir = lista.filter((d) => d.status === "proposta").length;
-  const semRoteiro = aprovadas.filter((d) => !atuais.has(d.id)).length;
+  const propondo = tiposRodando.has("direcao");
   const escrevendo = tiposRodando.has("escrita") || tiposRodando.has("escrita_lote");
-  const situacaoDirecao: Situacao = tiposRodando.has("direcao")
-    ? "rodando"
-    : !lote
-      ? "afazer"
-      : paraDecidir > 0
-        ? "atencao"
-        : aprovadas.length > 0
-          ? "feito"
-          : "afazer";
-  const situacaoRoteiros: Situacao = escrevendo
-    ? "rodando"
-    : aRevisar > 0
-      ? "atencao"
-      : atuais.size > 0 && semRoteiro === 0
-        ? "feito"
-        : "afazer";
-  const etapas: Etapa[] = [
-    {
-      nome: "Regras do cliente",
-      ancora: "regras",
-      situacao: regras ? "feito" : "afazer",
-      detalhe: [regras ? `versão ${regras.versao}` : "nenhuma ainda", compliance ? "com compliance" : null]
-        .filter(Boolean)
-        .join(" · "),
-    },
-    {
-      nome: "Campanhas",
-      ancora: "campanhas",
-      situacao: listaCampanhas.length ? "feito" : "afazer",
-      detalhe: noAr.length ? `no ar: ${noAr.map((c) => c.nome).join(", ")}` : listaCampanhas.length ? `${listaCampanhas.length} cadastradas` : "opcional",
-    },
-    {
-      nome: "Direção",
-      ancora: "direcao",
-      situacao: situacaoDirecao,
-      detalhe: tiposRodando.has("direcao")
-        ? "propondo agora"
-        : !lote
-          ? "nenhum lote"
-          : paraDecidir > 0
-            ? `${paraDecidir} para decidir`
-            : `${aprovadas.length}/${lista.length} aprovadas`,
-    },
-    {
-      nome: "Roteiros",
-      ancora: "roteiros",
-      situacao: situacaoRoteiros,
-      detalhe: escrevendo
-        ? "escrevendo agora"
-        : aRevisar > 0
-          ? `${aRevisar} a revisar`
-          : semRoteiro > 0
-            ? `${semRoteiro} sem roteiro`
-            : atuais.size
-              ? `${aprovadosRot}/${atuais.size} aprovados`
-              : "nenhum ainda",
-    },
-  ];
+  const soma = (f: (l: LoteCompleto) => number) => lotes.reduce((n, l) => n + f(l), 0);
+  const totalPautas = soma((l) => l.pautas.length);
+  const paraDecidir = soma((l) => l.paraDecidir);
+  const semRoteiro = soma((l) => l.semRoteiro);
+  const aRevisar = soma((l) => l.aRevisar);
+  const reprovados = soma((l) => l.roteirosReprovados);
+  const arquivados = soma((l) => l.roteirosAprovados);
+  const emProducao = semRoteiro + aRevisar + reprovados;
+
+  const formatosDaLista = todosFormatos.map((f) => ({
+    id: f.id,
+    nome: f.nome,
+    midia: f.midia,
+    ativa: f.ativa,
+    partes: (partesDoFormato(f) ?? []).map((x) => x.rotulo),
+  }));
+  // Os roteiros de um lote para a lista: só as pautas aprovadas cujo roteiro está (ou não) aprovado.
+  const roteirosDoLote = (l: LoteCompleto, aprovado: boolean) =>
+    l.pautas
+      .filter((d) => d.status === "aprovada" && (l.roteiroDe.get(d.id) === "aprovado") === aprovado)
+      .map((d) => ({
+        direcaoId: d.id,
+        ordem: d.ordem,
+        formato: d.formato,
+        duracao: d.duracao,
+        inicioGancho: d.inicioGancho,
+        titulo: d.angulo,
+        propriedades: [
+          { rotulo: "Lote", valor: l.titulo },
+          { rotulo: "Formato", valor: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome ?? "" },
+          { rotulo: "Persona", valor: d.persona ?? "" },
+          { rotulo: "Dor", valor: d.dor ? `${d.dor}${d.forcaDor ? ` (força ${d.forcaDor})` : ""}` : "" },
+          { rotulo: "Promessa", valor: d.promessa },
+          { rotulo: "Consciência", valor: d.consciencia },
+        ].filter((p) => p.valor),
+        versoes: l.versoes
+          .filter((r) => r.direcaoId === d.id)
+          .map((r) => ({
+            id: r.id,
+            versao: r.versao,
+            modo: r.modo,
+            texto: r.texto,
+            checagem: r.checagem as { regra: string; ok: boolean; detalhe: string }[],
+            instrucao: r.instrucao,
+            status: r.status,
+            motivo: r.motivo,
+            custoUsd: r.custoUsd,
+            criadoEm: r.criadoEm.toISOString(),
+          })),
+      }));
+  const apoioDoLote = (l: LoteCompleto) => `${l.pautas.length} pautas${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}`;
 
   return (
     <>
       <CabecalhoTela titulo="Copy">
-        A criação das comunicações em cima do Estudo: o Claude propõe a direção de cada criativo, você aprova, e só
-        então os roteiros são escritos, seguindo o{" "}
+        Crie as pautas, aprove, escreva os roteiros das aprovadas e revise. Tudo segue o{" "}
         <Link href="/metodo" className="text-sky-700 hover:underline">
-          método e as estruturas
-        </Link>
-        .
+          método
+        </Link>{" "}
+        e as{" "}
+        <Link href={`/clientes/${id}/estudo#cliente:regras`} className="text-sky-700 hover:underline">
+          regras do cliente
+        </Link>{" "}
+        ({regras ? `versão ${regras.versao}` : "nenhuma ainda"}, {compliance ? "com compliance" : "sem compliance"}).
       </CabecalhoTela>
 
-      <AbrirAncora />
-      <Trilho etapas={etapas} />
-
-      <div className="space-y-2">
-        <Secao
-          titulo="Regras e compliance deste cliente"
-          numero={1}
-          ancora="regras"
-          situacao={etapas[0].situacao}
-          estado={etapas[0].detalhe}
-        >
-          <EditorMetodo
-            texto={regras?.texto ?? ""}
-            versao={regras?.versao ?? null}
-            linhas={8}
-            dica="Regras que valem só para este cliente: o que nunca dizer, números ou promessas proibidos, CTA e destino, tom."
-            acao={salvarMetodoAcao.bind(null, id)}
-          />
-          <div className="space-y-2 border-t border-zinc-100 pt-4">
-            <h3 className="font-semibold text-zinc-900">Compliance</h3>
-            <FormCompliance texto={compliance} acao={salvarCompliance.bind(null, id)} />
-          </div>
-        </Secao>
-
-        <Secao
-          titulo="Campanhas"
-          numero={2}
-          ancora="campanhas"
-          situacao={etapas[1].situacao}
-          estado={noAr.length ? `no ar: ${noAr.map((c) => c.nome).join(", ")}` : `${listaCampanhas.length} campanhas`}
-        >
-          <p className="text-sm text-zinc-600">
-            Datas especiais com oferta própria (Black Friday, aniversário, lançamento). No lote, escolha a campanha: os
-            criativos vendem a oferta dela e seguem as regras dela, com o Estudo valendo por baixo. Os materiais da
-            campanha (briefing, tabela de preços) entram inteiros, sem custo de extração.
-          </p>
-          {listaCampanhas.map((c) => {
-            const doMaterial = materiaisCampanhas.filter((m) => m.campanhaId === c.id);
-            const sit = situacaoCampanha(c);
-            return (
-              <details key={c.id} className="rounded-lg border border-zinc-200">
-                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 text-sm hover:bg-zinc-50 [&::-webkit-details-marker]:hidden">
-                  <span className="font-medium">{c.nome}</span>
-                  <span className="text-zinc-500">{periodoCampanha(c)}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${sit === "no ar" ? "bg-emerald-100 text-emerald-800" : sit === "agendada" ? "bg-zinc-200 text-zinc-800" : "bg-zinc-100 text-zinc-500"}`}
-                  >
-                    {sit}
-                  </span>
-                  <span className="ml-auto text-zinc-500">{doMaterial.length} materiais</span>
-                </summary>
-                <div className="space-y-4 border-t border-zinc-100 p-3">
-                  <FormCampanha
-                    rotulo="Salvar campanha"
-                    inicial={{ nome: c.nome, inicio: c.inicio, fim: c.fim, oferta: c.oferta, regras: c.regras }}
-                    acao={salvarCampanha.bind(null, id, c.id)}
+      <Bancada
+        tituloPastas="Materiais"
+        acoes={[
+          {
+            ancora: "campanha",
+            nome: "Criar campanha personalizada",
+            titulo: "Campanhas personalizadas",
+            descricao: "Black Friday, lançamento, aniversário: oferta, regras e materiais próprios. Sem campanha, os criativos usam a oferta padrão.",
+            icone: "campanha",
+            rodape: noAr.length ? `no ar: ${noAr.map((c) => c.nome).join(", ")}` : listaCampanhas.length ? `${listaCampanhas.length} cadastradas` : "nenhuma ainda",
+            estado: `${listaCampanhas.length} cadastradas`,
+            ajuda: (
+              <>
+                  <p>
+                    Nos lotes da campanha, os criativos vendem a oferta dela e seguem as regras dela, com o Estudo valendo por baixo. Os
+                    materiais da campanha entram inteiros no pedido, sem custo de extração.
+                  </p>
+                
+              </>
+            ),
+            conteudo: (
+              <>
+                <Abas
+                  abas={[
+                    {
+                      nome: "Nova campanha",
+                      conteudo: (
+                        <Cartao titulo="Nova campanha" apoio="Depois de criar, escolha a campanha em “Criar pautas”. Os materiais dela (briefing, tabela de preços) entram na aba Cadastradas.">
+                          <FormCampanha rotulo="Criar campanha" acao={salvarCampanha.bind(null, id, null)} />
+                        </Cartao>
+                      ),
+                    },
+                    {
+                      nome: "Cadastradas",
+                      contagem: listaCampanhas.length,
+                                  conteudo:
+                        listaCampanhas.length === 0 ? (
+                          <p className="text-sm text-zinc-500">Nenhuma campanha ainda.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {listaCampanhas.map((c) => {
+                              const doMaterial = materiaisCampanhas.filter((m) => m.campanhaId === c.id);
+                              const sit = situacaoCampanha(c);
+                              return (
+                                <Grupo
+                                  key={c.id}
+                                  titulo={c.nome}
+                                  apoio={`${periodoCampanha(c)} · ${doMaterial.length} materiais`}
+                                  selos={<Selo tom={sit === "no ar" ? "verde" : "cinza"}>{sit}</Selo>}
+                                >
+                                  <FormCampanha
+                                    rotulo="Salvar campanha"
+                                    inicial={{ nome: c.nome, inicio: c.inicio, fim: c.fim, oferta: c.oferta, regras: c.regras }}
+                                    acao={salvarCampanha.bind(null, id, c.id)}
+                                  />
+                                  <div className="space-y-2">
+                                    <p className="text-sm font-medium">Materiais da campanha</p>
+                                    {doMaterial.length > 0 && (
+                                      <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 text-sm">
+                                        {doMaterial.map((m) => (
+                                          <li key={m.id} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2">
+                                            <span className="font-medium">{m.descricao || m.nome}</span>
+                                            <span className="text-zinc-500">
+                                              {m.tipo.toUpperCase()} · {m.caracteres.toLocaleString("pt-BR")} caracteres
+                                            </span>
+                                            <span className="ml-auto flex gap-3">
+                                              <a href={`/api/clientes/${id}/materiais/${m.id}`} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+                                                Abrir
+                                              </a>
+                                              <BotaoExcluirMaterial clienteId={id} materialId={m.id} evidencias={0} />
+                                            </span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                    <FormMaterial clienteId={id} campanhaId={c.id} dica="Ex.: Briefing da Black Friday" />
+                                  </div>
+                                  <BotaoExcluirCampanha nome={c.nome} acao={excluirCampanha.bind(null, c.id)} />
+                                </Grupo>
+                              );
+                            })}
+                          </div>
+                        ),
+                    },
+                  ]}
+                />
+              </>
+            ),
+          },
+          {
+            ancora: "criar-pautas",
+            nome: "Criar pautas",
+            titulo: "Criar pautas",
+            descricao: "O Claude propõe de 6 a 10 pautas a partir das dores mais fortes do Estudo. Você escolhe o formato e aprova.",
+            icone: "pautas",
+            pago: "pago",
+            rodape: propondo ? "propondo agora" : !analise ? "falta a análise no Estudo" : paraDecidir ? `${paraDecidir} esperando decisão` : "pronto para pedir",
+            alerta: !propondo && (!analise || paraDecidir > 0),
+            estado: "Oferta padrão ou campanha",
+            ajuda: (
+              <>
+                  <p>
+                    As pautas novas aparecem na pasta Pautas quando o Claude termina. Ele sugere o formato de cada uma; você escolhe, e só
+                    então aprova, edita ou descarta. Nenhum roteiro é escrito antes disso.
+                  </p>
+                
+              </>
+            ),
+            conteudo: (
+              <>
+                <Cartao titulo="Novo lote de pautas" apoio="Quantas, em que mídias e formatos, e de qual oferta: a padrão ou uma campanha.">
+                  <FormDirecao
+                    midias={MIDIAS}
+                    formatosAnuncio={todosFormatos.filter((f) => f.ativa).map((f) => ({ id: f.id, nome: f.nome, midia: f.midia }))}
+                    duracoes={DURACOES}
+                    campanhas={listaCampanhas
+                      .filter((c) => situacaoCampanha(c) !== "encerrada")
+                      .map((c) => ({ id: c.id, nome: `${c.nome} (${situacaoCampanha(c)})` }))}
+                    desabilitado={rodando || !temChave || !analise}
+                    motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined}
+                    estimar={estimarDirecao.bind(null, id)}
+                    acao={iniciarDirecao.bind(null, id)}
                   />
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">Materiais da campanha</p>
-                    {doMaterial.length > 0 && (
-                      <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 text-sm">
-                        {doMaterial.map((m) => (
-                          <li key={m.id} className="flex flex-wrap items-baseline gap-x-3 px-3 py-2">
-                            <span className="font-medium">{m.descricao || m.nome}</span>
-                            <span className="text-zinc-500">
-                              {m.tipo.toUpperCase()} · {m.caracteres.toLocaleString("pt-BR")} caracteres
-                            </span>
-                            <span className="ml-auto flex gap-3">
-                              <a
-                                href={`/api/clientes/${id}/materiais/${m.id}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-sky-700 hover:underline"
-                              >
-                                Abrir
-                              </a>
-                              <BotaoExcluirMaterial clienteId={id} materialId={m.id} evidencias={0} />
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                </Cartao>
+                <PainelAprendizado
+                  resumo={resumirAprendizado(escolhas)}
+                  deOutros={escolhas.filter((e) => !e.doCliente).length}
+                  limpar={limparAprendizadoDeFormato.bind(null, id)}
+                />
+              </>
+            ),
+          },
+          {
+            ancora: "criar-roteiros",
+            nome: "Criar roteiros",
+            titulo: "Criar roteiros",
+            descricao: "Um roteiro para cada pauta aprovada que ainda não tem. Cada um passa pela checagem de regras.",
+            icone: "roteiros",
+            pago: "pago",
+            rodape: escrevendo ? "escrevendo agora" : semRoteiro ? `${semRoteiro} pautas esperando roteiro` : "nenhuma pauta esperando",
+            alerta: !escrevendo && semRoteiro > 0,
+            estado: semRoteiro ? `${semRoteiro} pautas aprovadas sem roteiro` : "nenhuma pauta aprovada sem roteiro",
+            ajuda: (
+              <>
+                  <p>
+                    Os roteiros escritos aparecem na pasta Roteiros, para você aprovar, reprovar com motivo ou pedir nova versão. Os aprovados
+                    vão para a pasta Arquivados.
+                  </p>
+                
+              </>
+            ),
+            conteudo: (
+              <>
+                {lotes.filter((l) => l.semRoteiro > 0).length === 0 && (
+                  <p className="text-sm text-zinc-500">
+                    Nenhuma pauta aprovada está sem roteiro. Aprove pautas na pasta Pautas, ou peça um lote novo em “Criar pautas”.
+                  </p>
+                )}
+                {lotes
+                  .filter((l) => l.semRoteiro > 0)
+                  .map((l) => (
+                    <Cartao
+                      key={l.id}
+                      titulo={l.titulo}
+                      apoio={`${l.semRoteiro} de ${l.aprovadas} pautas aprovadas ainda sem roteiro.`}
+                      lado={<Selo tom="ambar" icone="atencao">{l.semRoteiro} sem roteiro</Selo>}
+                    >
+                      <FormEscrita
+                        tetoUsd={ESCRITA.tetoUsd}
+                        desabilitado={rodando || !temChave}
+                        motivoDesabilitado={!temChave ? SEM_CHAVE : rodando ? AGUARDE : undefined}
+                        estimar={estimarEscritaAcao.bind(null, l.id)}
+                        acao={iniciarEscrita.bind(null, l.id)}
+                      />
+                    </Cartao>
+                  ))}
+              </>
+            ),
+          },
+        ]}
+        pastas={[
+          {
+            ancora: "pautas",
+            nome: "Pautas",
+            titulo: "Pautas",
+            quantidade: totalPautas,
+            alerta: paraDecidir > 0,
+            detalhe: propondo ? "propondo agora" : paraDecidir ? `${paraDecidir} para decidir` : totalPautas ? "todas decididas" : "nenhuma ainda",
+            estado: `${totalPautas} pautas em ${lotes.length} lotes`,
+            conteudo: (
+              <>
+                <Numeros
+                  itens={[
+                    { rotulo: "pautas", valor: totalPautas },
+                    { rotulo: "para decidir", valor: paraDecidir, alerta: paraDecidir > 0 },
+                    { rotulo: "aprovadas", valor: soma((l) => l.aprovadas) },
+                    { rotulo: "lotes", valor: lotes.length },
+                  ]}
+                />
+                {lotes.length === 0 && <p className="text-sm text-zinc-500">Nenhuma pauta ainda. Peça o primeiro lote em “Criar pautas”.</p>}
+                {lotes.map((l) => (
+                  <Grupo
+                    key={l.id}
+                    titulo={l.titulo}
+                    apoio={apoioDoLote(l)}
+                    selos={
+                      l.paraDecidir > 0 ? (
+                        <Selo tom="ambar" icone="atencao">{l.paraDecidir} para decidir</Selo>
+                      ) : l.pautas.length ? (
+                        <Selo tom="verde" icone="feito">{l.aprovadas} aprovadas</Selo>
+                      ) : (
+                        <Selo tom="cinza">sem pautas</Selo>
+                      )
+                    }
+                  >
+                    {l.pedido.observacao && <p className="text-sm text-zinc-500">Observação do pedido: {l.pedido.observacao}</p>}
+                    {l.pautas.length === 0 ? (
+                      <p className="text-sm text-zinc-500">
+                        {propondo ? "O Claude está propondo as pautas. Elas aparecem aqui quando ele terminar." : "Este lote não tem pautas: a execução parou antes de propor."}
+                      </p>
+                    ) : (
+                      <ListaDirecoes
+                        loteId={l.id}
+                        midias={NOME_MIDIA}
+                        niveis={NIVEIS_CONSCIENCIA}
+                        formatosAnuncio={formatosDaLista}
+                        personas={l.personas}
+                        itens={l.pautas.map((d) => ({
+                          id: d.id,
+                          ordem: d.ordem,
+                          formato: d.formato,
+                          duracao: d.duracao,
+                          publico: d.publico,
+                          consciencia: d.consciencia,
+                          angulo: d.angulo,
+                          tipoGancho: d.tipoGancho,
+                          inicioGancho: d.inicioGancho,
+                          promessa: d.promessa,
+                          evidencias: d.evidencias as string[],
+                          porque: d.porque,
+                          status: d.status,
+                          editada: d.editada,
+                          estruturaId: d.estruturaId,
+                          persona: d.persona,
+                          dor: d.dor,
+                          forcaDor: d.forcaDor,
+                          falasPublico: d.falasPublico,
+                          formatoAnuncioId: d.formatoAnuncioId,
+                          formatoSugeridoId: d.formatoSugeridoId,
+                          formatosAlternativos: (d.formatosAlternativos as string[] | null) ?? [],
+                        }))}
+                      />
                     )}
-                    <FormMaterial clienteId={id} campanhaId={c.id} dica="Ex.: Briefing da Black Friday" />
-                  </div>
-                  <BotaoExcluirCampanha nome={c.nome} acao={excluirCampanha.bind(null, c.id)} />
-                </div>
-              </details>
-            );
-          })}
-          <NovaCampanha acao={salvarCampanha.bind(null, id, null)} />
-        </Secao>
-
-        <Secao
-          titulo="Criativos: direção"
-          numero={3}
-          ancora="direcao"
-          situacao={situacaoDirecao}
-          pago="pago"
-          estado={
-            lote
-              ? `${aprovadas.length}/${lista.length} aprovadas · lote de ${dataHora(lote.criadoEm).slice(0, 5)}${campanhaDoLote ? ` · ${campanhaDoLote.nome}` : ""}`
-              : "nenhum lote"
-          }
-        >
-          <p className="text-sm text-zinc-600">
-            De 6 a 10 criativos com mensagens diferentes (público, ângulo, gancho, promessa e estrutura). Você aprova,
-            edita ou descarta cada um antes de qualquer roteiro ser escrito.
-          </p>
-          <FormDirecao
-            formatos={FORMATOS}
-            duracoes={DURACOES}
-            estruturas={todasEstruturas.filter((e) => e.ativa).map((e) => ({ id: e.id, nome: e.nome, descricao: e.descricao }))}
-            campanhas={listaCampanhas
-              .filter((c) => situacaoCampanha(c) !== "encerrada")
-              .map((c) => ({ id: c.id, nome: `${c.nome} (${situacaoCampanha(c)})` }))}
-            desabilitado={rodando || !temChave || !analise}
-            motivoDesabilitado={
-              !temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined
-            }
-            estimar={estimarDirecao.bind(null, id)}
-            acao={iniciarDirecao.bind(null, id)}
-          />
-          {lote && lista.length > 0 && (
-            <ListaDirecoes
-              loteId={lote.id}
-              formatos={FORMATOS}
-              niveis={NIVEIS_CONSCIENCIA}
-              estruturas={todasEstruturas.map((e) => ({ id: e.id, nome: e.nome, ativa: e.ativa }))}
-              itens={lista.map((d) => ({
-                id: d.id,
-                ordem: d.ordem,
-                formato: d.formato,
-                duracao: d.duracao,
-                publico: d.publico,
-                consciencia: d.consciencia,
-                angulo: d.angulo,
-                tipoGancho: d.tipoGancho,
-                inicioGancho: d.inicioGancho,
-                promessa: d.promessa,
-                evidencias: d.evidencias as string[],
-                porque: d.porque,
-                status: d.status,
-                editada: d.editada,
-                estruturaId: d.estruturaId,
-              }))}
-            />
-          )}
-        </Secao>
-
-        <Secao
-          titulo="Roteiros"
-          numero={4}
-          ancora="roteiros"
-          situacao={situacaoRoteiros}
-          pago="pago"
-          estado={
-            atuais.size
-              ? aRevisar
-                ? `${aRevisar} a revisar`
-                : `${aprovadosRot}/${atuais.size} aprovados`
-              : `${aprovadas.length} direções aprovadas sem roteiro`
-          }
-        >
-          <p className="text-sm text-zinc-600">
-            Um roteiro por direção aprovada. Cada um passa por uma checagem de regras (sem nota de gosto). Você aprova,
-            reprova com motivo ou pede uma nova versão.
-          </p>
-          {lote ? (
-            <FormEscrita
-              tetoUsd={ESCRITA.tetoUsd}
-              desabilitado={rodando || !temChave || aprovadas.length === 0}
-              motivoDesabilitado={
-                !temChave
-                  ? SEM_CHAVE
-                  : aprovadas.length === 0
-                    ? "Aprove pelo menos uma direção acima."
-                    : rodando
-                      ? AGUARDE
-                      : undefined
-              }
-              estimar={estimarEscritaAcao.bind(null, lote.id)}
-              acao={iniciarEscrita.bind(null, lote.id)}
-            />
-          ) : (
-            <p className="text-sm text-zinc-500">Gere e aprove um lote de criativos antes.</p>
-          )}
-          {aprovadas.length > 0 && (
-            <ListaRoteiros
-              formatos={FORMATOS}
-              itens={aprovadas.map((d) => ({
-                direcaoId: d.id,
-                ordem: d.ordem,
-                formato: d.formato,
-                duracao: d.duracao,
-                inicioGancho: d.inicioGancho,
-                versoes: versoes
-                  .filter((r) => r.direcaoId === d.id)
-                  .map((r) => ({
-                    id: r.id,
-                    versao: r.versao,
-                    modo: r.modo,
-                    texto: r.texto,
-                    checagem: r.checagem as { regra: string; ok: boolean; detalhe: string }[],
-                    instrucao: r.instrucao,
-                    status: r.status,
-                    motivo: r.motivo,
-                    custoUsd: r.custoUsd,
-                    criadoEm: r.criadoEm.toISOString(),
-                  })),
-              }))}
-            />
-          )}
-        </Secao>
-      </div>
+                    <div className="flex justify-end border-t border-zinc-200 pt-3">
+                      <BotaoExcluir
+                        rotulo="Excluir lote"
+                        confirmacao={`Excluir o lote "${l.titulo}"? Apaga ${l.pautas.length} pautas e ${l.roteiroDe.size - l.semRoteiro} roteiros.`}
+                        acao={excluirLote.bind(null, l.id)}
+                      />
+                    </div>
+                  </Grupo>
+                ))}
+              </>
+            ),
+          },
+          {
+            ancora: "roteiros",
+            nome: "Roteiros",
+            titulo: "Roteiros em produção",
+            quantidade: emProducao,
+            alerta: aRevisar > 0,
+            detalhe: escrevendo ? "escrevendo agora" : aRevisar ? `${aRevisar} a revisar` : semRoteiro ? `${semRoteiro} sem roteiro` : emProducao ? `${reprovados} reprovados` : "nada pendente",
+            estado: "Os aprovados ficam na pasta Arquivados",
+            conteudo: (
+              <>
+                <Numeros
+                  itens={[
+                    { rotulo: "a revisar", valor: aRevisar, alerta: aRevisar > 0 },
+                    { rotulo: "reprovados", valor: reprovados },
+                    { rotulo: "pautas sem roteiro", valor: semRoteiro },
+                    { rotulo: "já aprovados", valor: arquivados },
+                  ]}
+                />
+                {emProducao === 0 && (
+                  <p className="text-sm text-zinc-500">Nenhum roteiro esperando você. Para escrever novos, use “Criar roteiros”.</p>
+                )}
+                {lotes
+                  .filter((l) => l.aRevisar + l.roteirosReprovados + l.semRoteiro > 0)
+                  .map((l) => (
+                    <Grupo
+                      key={l.id}
+                      titulo={l.titulo}
+                      apoio={apoioDoLote(l)}
+                      selos={
+                        <>
+                          {l.aRevisar > 0 && <Selo tom="ambar" icone="atencao">{l.aRevisar} a revisar</Selo>}
+                          {l.roteirosReprovados > 0 && <Selo tom="vermelho">{l.roteirosReprovados} reprovados</Selo>}
+                          {l.semRoteiro > 0 && <Selo tom="cinza">{l.semRoteiro} sem roteiro</Selo>}
+                        </>
+                      }
+                    >
+                      <ListaRoteiros formatos={NOME_MIDIA} itens={roteirosDoLote(l, false)} />
+                    </Grupo>
+                  ))}
+              </>
+            ),
+          },
+          {
+            ancora: "arquivados",
+            nome: "Arquivados",
+            titulo: "Roteiros aprovados",
+            quantidade: arquivados,
+            detalhe: arquivados ? "roteiros aprovados" : "nenhum ainda",
+            estado: `${arquivados} roteiros aprovados`,
+            conteudo: (
+              <>
+                {arquivados === 0 && <p className="text-sm text-zinc-500">Nenhum roteiro aprovado ainda. Os que você aprovar na pasta Roteiros vêm para cá.</p>}
+                {lotes
+                  .filter((l) => l.roteirosAprovados > 0)
+                  .map((l) => (
+                    <Grupo
+                      key={l.id}
+                      titulo={l.titulo}
+                      apoio={apoioDoLote(l)}
+                      selos={<Selo tom="verde" icone="feito">{l.roteirosAprovados} aprovados</Selo>}
+                    >
+                      <ListaRoteiros formatos={NOME_MIDIA} itens={roteirosDoLote(l, true)} />
+                    </Grupo>
+                  ))}
+              </>
+            ),
+          },
+        ]}
+      />
     </>
+  );
+}
+
+// Um grupo recolhível dentro do painel: um lote (ou uma campanha), com o nome, um apoio e selos à direita.
+function Grupo({ titulo, apoio, selos, aberto, children }: { titulo: string; apoio?: string; selos?: ReactNode; aberto?: boolean; children: ReactNode }) {
+  return (
+    <details open={aberto} className="group/grupo rounded-2xl border border-zinc-200 bg-zinc-50">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-4 py-3 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
+        <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-open/grupo:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+          <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold text-zinc-900">{titulo}</span>
+          {apoio && <span className="block truncate text-sm text-zinc-500">{apoio}</span>}
+        </span>
+        <span className="flex flex-wrap items-center gap-2">{selos}</span>
+      </summary>
+      <div className="space-y-4 border-t border-zinc-200 px-4 py-4">{children}</div>
+    </details>
   );
 }

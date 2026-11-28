@@ -1,0 +1,1 @@
+ALTER TABLE "formatos_anuncio" ADD COLUMN "ficha" text;

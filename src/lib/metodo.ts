@@ -28,7 +28,7 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 - Proponha um gancho visual na direção de cena: um cenário, objeto ou ação que prenda o olho no primeiro segundo, além da fala. Nada de parede branca.
 
 ## Promessa
-- Uma frase com o ganho concreto da pessoa, logo depois do gancho quando a estrutura pedir.
+- Uma frase com o ganho concreto da pessoa, quando o formato pedir.
 - Tangível: número, prazo ou situação que a pessoa quase sente na mão. "Mudar de vida" não serve.
 - Crível: fica entre a realidade crua (ninguém se interessa) e a mágica (ninguém acredita).
 - Só o que as evidências do cliente sustentam.
@@ -42,13 +42,12 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 
 ## CTA
 - Diz para quem é (filtro), o que a pessoa vai encontrar depois do clique, o que fazer lá e qual botão tocar.
-- Um convite leve para clicar pode vir logo no começo, antes do contexto (CTA antecipado), quando a estrutura pedir.
 
-## Estruturas de vídeo
-- A estrutura de cada vídeo (as partes depois dos 3 ganchos) vem da direção aprovada. Siga as partes e os rótulos dela, na ordem.
+## Partes do vídeo
+- As partes de cada vídeo (depois dos 3 ganchos) vêm do formato de anúncio escolhido na pauta. Siga as partes e os rótulos dele, na ordem.
 
 ## Variedade entre os criativos de um lote
-- Varie a mensagem, não só o formato: público e nível de consciência, ângulo, tipo de gancho, promessa e estrutura diferentes.
+- Varie a mensagem, não só o formato: público e nível de consciência, ângulo, tipo de gancho e promessa diferentes.
 - Fuja do que a pesquisa marcou como saturação (o que todos os concorrentes já dizem).
 
 ## Fatos
@@ -65,7 +64,7 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 
 ## Formato de entrega do vídeo
 No topo, só o que vai ao ar, nesta ordem, cada rótulo em negrito entre colchetes com uma linha em branco depois:
-**[HOOK 1]**, **[HOOK 2]**, **[HOOK 3]** e depois as partes da estrutura do vídeo, com os rótulos dela.
+**[HOOK 1]**, **[HOOK 2]**, **[HOOK 3]** e depois as partes do formato, com os rótulos dele.
 Nos hooks, uma frase por linha. Nas outras partes, uma frase por parágrafo.
 Depois de uma linha ---: direção de cena por fala (cena, texto na tela, som, com o gancho visual), legenda do anúncio (título e texto principal), mecânica de cada gancho, contagem de palavras, fatos usados com os códigos das evidências e dúvidas.
 

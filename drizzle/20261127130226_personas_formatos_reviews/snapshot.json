@@ -1,0 +1,327 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "0a3377cc-a112-4eca-917a-4d642c106bfc",
+  "prevIds": [
+    "aa42878c-180d-403f-b42e-4a1ce1cb124b"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "formatos_anuncio"
+      ],
+      "writes": [
+        "s|tbl|public.formatos_anuncio",
+        "n|tbl|public.formatos_anuncio",
+        "e|tbl|public.formatos_anuncio",
+        "n|rel|public.formatos_anuncio",
+        "n|type|public.formatos_anuncio",
+        "n|rel|public.formatos_anuncio_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "formato_anuncio_id"
+      ],
+      "writes": [
+        "s|col|public.direcoes.formato_anuncio_id",
+        "n|col|public.direcoes.formato_anuncio_id",
+        "e|col|public.direcoes.formato_anuncio_id"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "direcoes",
+        "persona"
+      ],
+      "writes": [
+        "s|col|public.direcoes.persona",
+        "n|col|public.direcoes.persona",
+        "e|col|public.direcoes.persona"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "materiais",
+        "natureza"
+      ],
+      "writes": [
+        "s|col|public.materiais.natureza",
+        "n|col|public.materiais.natureza",
+        "e|col|public.materiais.natureza"
+      ],
+      "reads": [
+        "n|tbl|public.materiais",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|fk|public.direcoes.direcoes_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "n|fk|public.direcoes.direcoes_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "e|fk|public.direcoes.direcoes_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "n|con|public.direcoes.direcoes_formato_anuncio_id_formatos_anuncio_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.direcoes",
+        "n|sch|public",
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public",
+        "n|col|public.direcoes.formato_anuncio_id",
+        "n|col|public.formatos_anuncio.id",
+        "e|uniqueness|public.formatos_anuncio.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "formatos_anuncio",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "formato_anuncio_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "persona",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "numero",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "nome",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "midia",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'video'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "como_executar",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "ativa",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "materiais",
+        "name": "natureza",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'interno'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "direcoes",
+        "name": "direcoes_formato_anuncio_id_formatos_anuncio_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "formato_anuncio_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "formatos_anuncio",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "formatos_anuncio_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

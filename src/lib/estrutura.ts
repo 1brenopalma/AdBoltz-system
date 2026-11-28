@@ -3,8 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { estruturas, type Estrutura } from "@/db/schema";
 
-// Biblioteca de estruturas de anúncio de vídeo. Todo vídeo tem 3 ganchos; a estrutura define
-// as partes que vêm depois, em ordem, e como escrever cada uma. O Breno edita na tela "Método".
+// LEGADO (D32). As estruturas de vídeo do método foram absorvidas pelo esqueleto de cada formato de anúncio
+// (formatos_anuncio.partes, tela "Formatos"). Este arquivo fica só para as direções antigas, que apontam para
+// uma estrutura e não têm formato, e para as partes fixas de estático e carrossel. Nada novo usa estrutura.
 
 export type Parte = { rotulo: string; instrucao: string };
 
@@ -79,10 +80,12 @@ export async function estruturaPadrao(): Promise<Estrutura> {
   return lista[0];
 }
 
-// Partes que o roteiro deve ter, conforme o formato e a estrutura escolhida.
-export function partesDoRoteiro(formato: string, estrutura: Estrutura | null): Parte[] {
-  if (formato === "estatico") return PARTES_ESTATICO;
-  if (formato === "carrossel") return PARTES_CARROSSEL;
+// Partes que o roteiro deve ter. Estático e carrossel têm partes fixas. Em vídeo valem as partes do formato
+// de anúncio escolhido (D31, D32). A estrutura só entra em direção antiga, sem formato.
+export function partesDoRoteiro(midia: string, estrutura: Estrutura | null, partesDoFormato: Parte[] | null = null): Parte[] {
+  if (midia === "estatico") return PARTES_ESTATICO;
+  if (midia === "carrossel") return PARTES_CARROSSEL;
+  if (partesDoFormato?.length) return partesDoFormato;
   return (estrutura?.partes as Parte[] | undefined) ?? ESTRUTURAS_INICIAIS[0].partes;
 }
 
@@ -91,18 +94,4 @@ export async function buscarEstrutura(id: string | null): Promise<Estrutura | nu
   const db = await getDb();
   const [e] = await db.select().from(estruturas).where(eq(estruturas.id, id));
   return e ?? null;
-}
-
-// Limpa e valida o que vem da tela.
-export function validarEstrutura(dados: { nome: string; descricao: string; partes: Parte[] }) {
-  const nome = dados.nome.trim().slice(0, 120);
-  if (!nome) throw new Error("Dê um nome para a estrutura.");
-  const partes = dados.partes
-    .map((p) => ({ rotulo: p.rotulo.trim().toUpperCase().slice(0, 40), instrucao: p.instrucao.trim().slice(0, 1500) }))
-    .filter((p) => p.rotulo);
-  if (partes.length === 0) throw new Error("A estrutura precisa de pelo menos uma parte depois dos ganchos.");
-  const rotulos = partes.map((p) => p.rotulo);
-  if (new Set(rotulos).size !== rotulos.length) throw new Error("Duas partes com o mesmo nome. Use nomes diferentes.");
-  if (rotulos.some((r) => /^HOOK/.test(r))) throw new Error("Os 3 ganchos já vêm antes de toda estrutura; não inclua HOOK nas partes.");
-  return { nome, descricao: dados.descricao.trim().slice(0, 600), partes };
 }

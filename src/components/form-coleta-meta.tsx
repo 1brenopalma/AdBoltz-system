@@ -60,7 +60,7 @@ export function FormColetaMeta({
     return (
       <button
         onClick={() => setAberto(true)}
-        className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+        className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110"
       >
         {rotuloBotao}
       </button>
@@ -68,9 +68,9 @@ export function FormColetaMeta({
   }
 
   return (
-    <div className="max-w-xl space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+    <div className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm">
       <label className="block space-y-1">
-        <span className="font-medium text-amber-900">
+        <span className="font-medium text-zinc-900">
           {instrucao ?? `Anunciantes para buscar (um por linha, até ${maxAnunciantes}). Use o nome como aparece no Facebook.`}
         </span>
         <textarea
@@ -78,11 +78,11 @@ export function FormColetaMeta({
           onChange={(e) => setTexto(e.target.value)}
           placeholder={exemplo}
           rows={Math.min(10, Math.max(4, lista.length + 1))}
-          className="w-full rounded-md border border-amber-300 bg-white px-3 py-2"
+          className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2"
         />
       </label>
-      <p className="font-semibold text-amber-900">Esta execução gasta crédito da Apify.</p>
-      <p className="text-amber-900">
+      <p className="font-semibold text-amber-700">Esta execução gasta crédito da Apify.</p>
+      <p className="text-zinc-600">
         Estimativa: <strong>cerca de {usd(lista.length * custoPorAnunciante + custoExtra)}</strong> ({lista.length} {unidade}, até
         30 anúncios ativos no Brasil cada){notaCusto ? ` ${notaCusto}` : ""}. Teto: {usd(tetoUsd)}. Sem transcrição de vídeo nesta etapa.
       </p>
@@ -101,14 +101,14 @@ export function FormColetaMeta({
               }
             })
           }
-          className="rounded-md bg-amber-700 px-4 py-2 font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+          className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente ? "Iniciando..." : "Confirmar e rodar"}
         </button>
         <button
           disabled={pendente}
           onClick={() => setAberto(false)}
-          className="rounded-md border border-zinc-300 bg-white px-4 py-2 hover:bg-zinc-50"
+          className="rounded-lg border border-zinc-200 px-4 py-2 text-zinc-900 hover:bg-zinc-100"
         >
           Cancelar
         </button>
