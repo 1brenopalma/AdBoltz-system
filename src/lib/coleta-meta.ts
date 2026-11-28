@@ -9,7 +9,9 @@ import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 // Coleta de anúncios ativos na Biblioteca de Anúncios da Meta (Brasil), via Apify.
 // Ator escolhido pelo Breno em 2026-11-09: memo23/facebook-ads-library-scraper-ppe.
 // No plano grátis da Apify, cada execução traz no máximo 30 anúncios e um só alvo de busca,
-// por isso roda uma execução por anunciante. Sem transcrição nesta etapa (ela é cobrada à parte).
+// por isso roda uma execução por anunciante. A coleta por anunciante pede a transcrição dos vídeos (D51): o
+// coletor devolve a fala do vídeo e os 3 primeiros segundos falados, cobrados como "dado adicional" por anúncio.
+// A descoberta por tema não transcreve.
 
 export const COLETA_META = {
   ator: "memo23/facebook-ads-library-scraper-ppe",
@@ -17,8 +19,11 @@ export const COLETA_META = {
   // Teto do Breno: no máximo US$ 1 por coleta. Cada execução da Apify também tem teto próprio.
   tetoUsd: 1.0,
   tetoPorAnuncianteUsd: 0.1,
-  // Preço do ator no plano grátis, conferido em 2026-11-09: US$ 0,005 por início e US$ 0,0005 por anúncio.
-  custoEstimadoPorAnuncianteUsd: 0.005 + 30 * 0.0005,
+  // Preço do ator no plano grátis, conferido em 2026-11-09 e de novo em 2026-11-28: US$ 0,005 por início,
+  // US$ 0,0005 por anúncio e US$ 0,001 por "dado adicional" (a transcrição do vídeo, D51).
+  custoEstimadoPorAnuncianteUsd: 0.005 + 30 * 0.0005 + 30 * 0.001,
+  // A fala do vídeo entra no trecho da evidência até este tamanho (o gancho e o começo do roteiro).
+  caracteresDaFala: 1500,
   maxAnunciantes: 8,
 };
 
@@ -79,6 +84,9 @@ type AnuncioApify = {
   videoUrls?: string[];
   imageUrls?: string[];
   publisher_platform?: string[];
+  // Só quando a coleta pede transcrição: a fala do vídeo e os 3 primeiros segundos falados.
+  transcript?: string | null;
+  hookSpoken?: string | null;
   snapshot?: {
     body?: { text?: string } | null;
     title?: string | null;
@@ -132,11 +140,21 @@ function textoReal(t: string | null | undefined): string {
   return limpo.includes("{{") ? "" : limpo;
 }
 
+const falaDoVideo = (a: AnuncioApify) => (a.transcript ?? "").replace(/\s+/g, " ").trim();
+
+// O que o anúncio diz: o título e a legenda e, quando há vídeo transcrito, a fala (é nela que está o gancho).
 function textoDoAnuncio(a: AnuncioApify): string {
   const s = a.snapshot ?? {};
   const corpo = textoReal(s.body?.text) || textoReal(s.cards?.find((c) => textoReal(c.body))?.body);
   const titulo = textoReal(s.title) || textoReal(s.cards?.find((c) => textoReal(c.title))?.title);
-  return [titulo && `Título: ${titulo}`, corpo].filter(Boolean).join("\n");
+  const fala = falaDoVideo(a);
+  return [
+    titulo && `Título: ${titulo}`,
+    corpo && (fala ? `Legenda: ${corpo}` : corpo),
+    fala && `Fala do vídeo: ${fala.slice(0, COLETA_META.caracteresDaFala)}${fala.length > COLETA_META.caracteresDaFala ? " [...]" : ""}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 // Uma execução do ator na Biblioteca de Anúncios (Brasil, só ativos), com teto de custo próprio.
@@ -346,6 +364,7 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
   let salvos = 0;
   let repetidos = 0;
   let videos = 0;
+  let transcritos = 0;
 
   const salvarCusto = (extra: Partial<typeof execucoes.$inferInsert> = {}) =>
     db.update(execucoes).set({ custoUsd: gasto, ...extra }).where(eq(execucoes.id, execucaoId));
@@ -379,11 +398,14 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
       );
 
       const run = await rodarBiblioteca(
-        paginaId
-          ? { advertisers: [paginaId], maxItems: COLETA_META.anunciosPorAnunciante }
-          : paginaUrl
-            ? { startUrls: [{ url: paginaUrl }], resultsLimit: COLETA_META.anunciosPorAnunciante, maxItems: COLETA_META.anunciosPorAnunciante }
-          : { searchTerms: [termo], searchMode: "keyword_unordered", maxItems: COLETA_META.anunciosPorAnunciante },
+        {
+          transcribeVideos: true,
+          ...(paginaId
+            ? { advertisers: [paginaId], maxItems: COLETA_META.anunciosPorAnunciante }
+            : paginaUrl
+              ? { startUrls: [{ url: paginaUrl }], resultsLimit: COLETA_META.anunciosPorAnunciante, maxItems: COLETA_META.anunciosPorAnunciante }
+              : { searchTerms: [termo], searchMode: "keyword_unordered", maxItems: COLETA_META.anunciosPorAnunciante }),
+        },
         Math.min(COLETA_META.tetoPorAnuncianteUsd, restante),
         controle.signal,
       );
@@ -409,14 +431,29 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
         const adId = a.ad_archive_id;
         const texto = textoDoAnuncio(a);
         if (!adId || !texto) continue;
+        const fala = falaDoVideo(a);
+        const gancho = (a.hookSpoken ?? "").replace(/\s+/g, " ").trim();
         const ja = await db
-          .select({ id: evidencias.id })
+          .select({ id: evidencias.id, metadados: evidencias.metadados })
           .from(evidencias)
           .where(
             and(eq(evidencias.clienteId, execucao.clienteId), sql`${evidencias.metadados}->>'adId' = ${adId}`),
           )
           .limit(1);
         if (ja.length > 0) {
+          // Anúncio guardado antes da transcrição: ganha a fala do vídeo agora, sem virar evidência nova.
+          const antigo = (ja[0].metadados ?? {}) as MetadadosAnuncio;
+          if (fala && !antigo.transcricao) {
+            await db
+              .update(evidencias)
+              .set({
+                trecho: texto,
+                metadados: { ...antigo, transcricao: fala, ...(gancho ? { ganchoFalado: gancho } : {}) },
+                ...(gancho ? { observacao: sql`${evidencias.observacao} || ${` · começa falando: "${gancho.slice(0, 160)}"`}` } : {}),
+              })
+              .where(eq(evidencias.id, ja[0].id));
+            transcritos++;
+          }
           repetidos++;
           continue;
         }
@@ -439,7 +476,10 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
           cta: a.snapshot?.cta_text ?? null,
           linkDestino: a.snapshot?.link_url ?? null,
           plataformas: a.publisher_platform ?? [],
+          ...(fala ? { transcricao: fala } : {}),
+          ...(gancho ? { ganchoFalado: gancho } : {}),
         };
+        if (fala) transcritos++;
         await db.insert(evidencias).values({
           clienteId: execucao.clienteId,
           execucaoId,
@@ -454,6 +494,7 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
             diasNoAr !== null ? `${diasNoAr} dias no ar` : null,
             metadados.formato,
             metadados.cta ? `botão "${metadados.cta}"` : null,
+            gancho ? `começa falando: "${gancho.slice(0, 160)}"` : null,
           ]
             .filter(Boolean)
             .join(" · "),
@@ -468,7 +509,7 @@ export async function executarColetaMeta(execucaoId: string): Promise<void> {
       );
     }
 
-    const resumo = `${salvos} anúncios salvos (${videos} em vídeo)${repetidos ? `, ${repetidos} já existiam` : ""}. Custo ${usd(gasto)}.`;
+    const resumo = `${salvos} anúncios salvos (${videos} em vídeo)${repetidos ? `, ${repetidos} já existiam` : ""}; ${transcritos} com a fala do vídeo transcrita. Custo ${usd(gasto)}.`;
     registrar("fim", `Coleta de anúncios concluída: ${resumo}`);
     await aguardar();
     await salvarCusto({ status: "concluida", concluidoEm: new Date(), resumo });

@@ -383,7 +383,7 @@ export async function executarColetaPublico(execucaoId: string): Promise<string 
 
     let texto = "";
     for (const b of blocos) {
-      const parte = `${b.cabecalho}\n${b.linhas.join(fonte === "reclame_aqui" ? "\n\n" : "\n")}`;
+      const parte = `${b.cabecalho}\n${b.linhas.join(fonte === "google" ? "\n" : "\n\n")}`;
       if (texto.length + parte.length + 2 > MATERIAL.caracteresMaximos) {
         registrar("aviso", "O texto passou do limite de um material; os últimos endereços ficaram de fora.");
         break;
@@ -403,7 +403,7 @@ export async function executarColetaPublico(execucaoId: string): Promise<string 
       })
       .returning({ id: materiais.id });
 
-    const resumo = `${total} ${f.item} de ${blocos.length} ${blocos.length === 1 ? "empresa" : "empresas"} guardadas como material de falas do público. Custo ${usd(gasto)}.`;
+    const resumo = `${total} ${f.item} de ${blocos.length} ${blocos.length === 1 ? "empresa" : "empresas"} guardadas como arquivo de falas do público. Custo ${usd(gasto)}.`;
     registrar("fim", `${resumo} A extração das evidências começa em seguida.`);
     await aguardar();
     await salvarCusto({ status: "concluida", concluidoEm: new Date(), resumo });

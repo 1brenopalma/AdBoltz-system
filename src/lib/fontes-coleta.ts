@@ -7,6 +7,9 @@
 // As quatro últimas são as partes da coleta pela navegação e têm o mesmo nome das categorias de coleta-web.ts.
 export const CHAVES_WEB = ["site_cliente", "concorrente", "noticia", "mercado"] as const;
 export type ChaveWeb = (typeof CHAVES_WEB)[number];
+// As fontes de fala que têm endereços do cliente e de concorrentes (mesmas chaves de FONTES_PUBLICO).
+export const CHAVES_PUBLICO = ["reclame_aqui", "google"] as const;
+export type ChavePublico = (typeof CHAVES_PUBLICO)[number];
 export const CHAVES_FONTE = ["youtube", "reclame_aqui", "google", "meta", ...CHAVES_WEB] as const;
 
 // Os três grupos do cartão (D48): cada um responde a uma pergunta da análise.
@@ -81,8 +84,8 @@ export function paginaDe(nome: string, guardadas: PaginaMeta[] | undefined): Pag
 
 // Análise ao fim da coleta (D45): o custo dela depende do que a coleta trouxer, então a tela soma à entrada atual
 // uma folga por fonte marcada. Fala: até 60 evidências de cerca de 150 tokens. Sites e notícias: cerca de 130 trechos.
-// Cada parte da navegação: cerca de 30 trechos. Anúncios da Meta: até 240 anúncios curtos.
-export const TOKENS_NOVOS_ANALISE = { fala: 9000, web: 5000, meta: 20000 };
+// Cada parte da navegação: cerca de 30 trechos. Anúncios da Meta: até 240 anúncios, com a fala dos vídeos (D51).
+export const TOKENS_NOVOS_ANALISE = { fala: 9000, web: 5000, meta: 45000 };
 
 // Anunciantes da coleta da Meta feita pela fila: o próprio cliente e os concorrentes do cadastro, pelo nome.
 export function anunciantesDoCadastro(nome: string, concorrentes: string | null, maximo: number): string[] {

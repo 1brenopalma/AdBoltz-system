@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { Pago, Selo } from "@/components/bloco";
-import { CHAVES_WEB, GRUPOS_FONTE, type ChaveFonte, type ChaveWeb, type FontesColeta } from "@/lib/fontes-coleta";
+import { CHAVES_WEB, GRUPOS_FONTE, type ChaveFonte, type ChavePublico, type ChaveWeb, type FontesColeta } from "@/lib/fontes-coleta";
 
 // As fontes da pesquisa que rodam juntas (D45): o Breno marca as que quer e clica uma vez. Os endereços e termos
 // de cada fonte ficam guardados no cliente (salvos ao sair do campo e ao coletar), então coletar de novo é só
@@ -64,7 +64,7 @@ export function PainelColeta({
   // tudo o que dá para coletar já marcado e a análise no fim; o Breno confere e confirma.
   montagem: boolean;
   youtube: { maxTermos: number; videosPorTermo: number; maxLinks: number; caracteresPorVideo: number };
-  publico: Record<"reclame_aqui" | "google", LimitesPublico>;
+  publico: Record<ChavePublico, LimitesPublico>;
   // Preços da extração das evidências: a mesma conta do servidor (custoMaximoExtracao).
   extracao: { fixoUsd: number; porCaractereUsd: number; caracteresMaximos: number };
   // Análise ao terminar: preço fixo (a saída máxima), preço por token de entrada, a entrada de hoje e a folga
@@ -85,12 +85,15 @@ export function PainelColeta({
   coletar: (fontes: FontesColeta, marcadas: string[], analisar: boolean) => Promise<{ avisos: string[] }>;
 }) {
   const [yt, setYt] = useState({ termos: (fontes.youtube?.termos ?? []).join("\n"), links: (fontes.youtube?.links ?? []).join("\n") });
-  const inicialPublico = (k: "reclame_aqui" | "google") => ({
+  const inicialPublico = (k: ChavePublico) => ({
     doCliente: (fontes[k]?.doCliente ?? []).join("\n"),
     concorrentes: (fontes[k]?.concorrentes ?? []).join("\n"),
     quantidade: fontes[k]?.quantidade || publico[k].padrao,
   });
-  const [pub, setPub] = useState({ reclame_aqui: inicialPublico("reclame_aqui"), google: inicialPublico("google") });
+  const [pub, setPub] = useState({
+    reclame_aqui: inicialPublico("reclame_aqui"),
+    google: inicialPublico("google"),
+  });
   // Na montagem, tudo começa marcado; o filtro de `prontas` tira o que não tem termo, endereço ou chave.
   const [marcadas, setMarcadas] = useState<ChaveFonte[]>(montagem ? linhas.map((l) => l.chave) : []);
   const [aberta, setAberta] = useState<ChaveFonte | null>(null);
@@ -121,7 +124,7 @@ export function PainelColeta({
   const guardarAgora = () => guardar(() => salvar(montar()).catch(() => undefined));
 
   const custoExtracao = (caracteres: number) => extracao.fixoUsd + extracao.porCaractereUsd * Math.min(extracao.caracteresMaximos, caracteres);
-  const alvosDe = (k: "reclame_aqui" | "google") => linhasDe(pub[k].doCliente).length + linhasDe(pub[k].concorrentes).length;
+  const alvosDe = (k: ChavePublico) => linhasDe(pub[k].doCliente).length + linhasDe(pub[k].concorrentes).length;
   const videos = Math.min(linhasDe(yt.termos).length, youtube.maxTermos) * youtube.videosPorTermo + Math.min(linhasDe(yt.links).length, youtube.maxLinks);
 
   // O que falta para a fonte poder ser marcada, e o custo máximo dela (mesmas contas do servidor).
@@ -169,7 +172,7 @@ export function PainelColeta({
       }
     });
 
-  const campoPublico = (k: "reclame_aqui" | "google") => {
+  const campoPublico = (k: ChavePublico) => {
     const f = publico[k];
     const mudar = (parte: Partial<(typeof pub)[typeof k]>) => setPub((p) => ({ ...p, [k]: { ...p[k], ...parte } }));
     return (
@@ -224,7 +227,7 @@ export function PainelColeta({
         </ul>
         <p className="text-sm text-zinc-500">
           Os anúncios ativos do cliente e dos concorrentes do cadastro, até {meta.anunciosPorAnunciante} de cada, lidos da página do
-          Facebook que o Claude encontrou. Para mudar a lista, edite os concorrentes na pasta Cliente, aba Dados, e busque as fontes de
+          Facebook que o Claude encontrou. Os vídeos vêm com a fala transcrita, que é onde está o gancho. Para mudar a lista, edite os concorrentes na pasta Cliente, aba Dados, e busque as fontes de
           novo. Para escolher anunciantes pelo ranking do nicho, use a descoberta, mais abaixo.
         </p>
       </>
@@ -282,7 +285,7 @@ export function PainelColeta({
           <Pago rotulo={`até ${usd(preparo.tetoUsd)}`} />
           <span className="min-w-0 flex-1 basis-72 text-sm text-zinc-500">
             {preparo.ultimo
-              ? "O Claude busca de novo os termos do YouTube e os endereços do Reclame Aqui e do Google a partir dos dados do cliente."
+              ? "O Claude busca de novo, a partir dos dados do cliente, os termos do YouTube, as páginas do Reclame Aqui e do Facebook e os links do Google."
               : "O Claude lê os dados do cliente e busca onde coletar. Depois mostra aqui o que vai coletar e quanto custa, para você conferir e confirmar. Aí coleta tudo e analisa."}
           </span>
         </div>

@@ -58,17 +58,22 @@ export function textoDoHtml(html: string, base: string): { titulo: string; texto
 
   const links: LinkDaPagina[] = [];
   const vistos = new Set<string>();
-  for (const m of corpo.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+  for (const m of corpo.matchAll(/<a\b([^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi)) {
     let url: URL;
     try {
-      url = new URL(semEntidades(m[1].trim()), base);
+      url = new URL(semEntidades(m[2].trim()), base);
     } catch {
       continue;
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") continue;
     url.hash = "";
     const chave = url.toString();
-    const rotulo = semMarcacao(m[2]).slice(0, 80);
+    // Link só com ícone (o caso das redes sociais no rodapé) não tem texto: vale o rótulo do link ou o domínio.
+    const rotulo = (
+      semMarcacao(m[3]) ||
+      semEntidades(m[1].match(/(?:aria-label|title)\s*=\s*["']([^"']+)["']/i)?.[1] ?? "") ||
+      url.hostname.replace(/^www\./, "")
+    ).slice(0, 80);
     if (vistos.has(chave) || !rotulo) continue;
     vistos.add(chave);
     links.push({ url: chave, texto: rotulo });
@@ -108,11 +113,16 @@ function conferirEndereco(bruto: string): URL {
   return url;
 }
 
-// Links da própria página primeiro (são os que levam a preços, planos, sobre, depoimentos).
+// Redes sociais primeiro (são poucas e ficam no fim da página; não podem cair no corte), depois os links da
+// própria página (os que levam a preços, planos, sobre, depoimentos) e por último os de fora.
+const REDES = /(^|\.)(instagram|facebook|tiktok|youtube|linkedin)\.com$/i;
 function ordenarLinks(links: LinkDaPagina[], pagina: URL): LinkDaPagina[] {
   const dominio = pagina.hostname.replace(/^www\./, "");
-  const doSite = (l: LinkDaPagina) => new URL(l.url).hostname.replace(/^www\./, "").endsWith(dominio);
-  return [...links.filter(doSite), ...links.filter((l) => !doSite(l))].slice(0, LEITOR.maxLinks);
+  const hostDe = (l: LinkDaPagina) => new URL(l.url).hostname.replace(/^www\./, "");
+  const redes = links.filter((l) => REDES.test(hostDe(l))).slice(0, 12);
+  const resto = links.filter((l) => !REDES.test(hostDe(l)));
+  const doSite = (l: LinkDaPagina) => hostDe(l).endsWith(dominio);
+  return [...redes, ...resto.filter(doSite), ...resto.filter((l) => !doSite(l))].slice(0, LEITOR.maxLinks);
 }
 
 async function lerDireto(url: URL, sinal: AbortSignal): Promise<Omit<PaginaLida, "via" | "custoUsd">> {
@@ -181,7 +191,8 @@ async function lerPeloNavegador(url: URL, sinal: AbortSignal): Promise<Omit<Pagi
 }
 
 // Lê uma página. Lança erro com o motivo (e o que foi gasto, em `custoUsd`) quando nenhuma camada consegue.
-export async function lerPagina(endereco: string, sinal: AbortSignal): Promise<PaginaLida> {
+// Com `soDireta`, não usa o navegador pago: para leituras de apoio, em que não vale pagar pela página.
+export async function lerPagina(endereco: string, sinal: AbortSignal, opcoes: { soDireta?: boolean } = {}): Promise<PaginaLida> {
   const url = conferirEndereco(endereco);
   let motivo: string;
   try {
@@ -190,6 +201,7 @@ export async function lerPagina(endereco: string, sinal: AbortSignal): Promise<P
     if (sinal.aborted) throw erro;
     motivo = erro instanceof Error ? erro.message : String(erro);
   }
+  if (opcoes.soDireta) throw Object.assign(new Error(`Não foi possível ler ${url.hostname}: ${motivo}.`), { custoUsd: 0 });
   try {
     return { ...(await lerPeloNavegador(url, sinal)), via: "navegador", motivoNavegador: motivo };
   } catch (erro) {

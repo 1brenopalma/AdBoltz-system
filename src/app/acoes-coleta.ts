@@ -8,7 +8,7 @@ import { clientes, execucoes } from "@/db/schema";
 import { rodarFila, type PassoFila } from "@/lib/coleta-fila";
 import { coletarYoutube, FONTES_PUBLICO, validarPedidoPublico, type FontePublico } from "@/lib/coleta-publico";
 import { COLETA_META } from "@/lib/coleta-meta";
-import { anunciantesDoCadastro, CHAVES_FONTE, CHAVES_WEB, limparFontes, paginaDe, type AlvosFonte, type ChaveFonte } from "@/lib/fontes-coleta";
+import { anunciantesDoCadastro, CHAVES_FONTE, CHAVES_PUBLICO, CHAVES_WEB, limparFontes, paginaDe, type AlvosFonte, type ChaveFonte } from "@/lib/fontes-coleta";
 import { executarPreparoFontes, PREPARO_FONTES } from "@/lib/preparo-fontes";
 
 // Uso local, só o Breno. Quando houver equipe e login, toda ação aqui passa a conferir o usuário.
@@ -41,12 +41,12 @@ export async function coletarFontes(
 
   // Todas as fontes passam pelo Claude: sites e notícias na coleta, as falas do público na extração.
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
-  if ((tem("reclame_aqui") || tem("google") || tem("meta")) && !process.env.APIFY_TOKEN) throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
+  if ((CHAVES_PUBLICO.some((k) => tem(k)) || tem("meta")) && !process.env.APIFY_TOKEN) throw new Error("Falta a chave APIFY_TOKEN no arquivo .env.local.");
   if (tem("youtube") && !process.env.YOUTUBE_API_KEY) throw new Error("Falta a chave YOUTUBE_API_KEY no arquivo .env.local.");
 
   // Confere tudo antes de começar qualquer coisa: endereço errado numa fonte não deixa as outras pela metade.
   const publico: Extract<PassoFila, { tipo: "publico" }>[] = [];
-  for (const k of ["reclame_aqui", "google"] as FontePublico[]) {
+  for (const k of CHAVES_PUBLICO as readonly FontePublico[]) {
     if (!tem(k)) continue;
     try {
       publico.push({ tipo: "publico", fonte: k, ...validarPedidoPublico(k, alvosDe(fontes[k]), fontes[k]?.quantidade || FONTES_PUBLICO[k].padrao) });

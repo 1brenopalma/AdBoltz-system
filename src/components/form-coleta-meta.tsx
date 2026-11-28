@@ -84,7 +84,7 @@ export function FormColetaMeta({
       <p className="font-semibold text-amber-700">Esta execução gasta crédito da Apify.</p>
       <p className="text-zinc-600">
         Estimativa: <strong>cerca de {usd(lista.length * custoPorAnunciante + custoExtra)}</strong> ({lista.length} {unidade}, até
-        30 anúncios ativos no Brasil cada){notaCusto ? ` ${notaCusto}` : ""}. Teto: {usd(tetoUsd)}. Sem transcrição de vídeo nesta etapa.
+        30 anúncios ativos no Brasil cada){notaCusto ? ` ${notaCusto}` : ""}. Teto: {usd(tetoUsd)}. Na coleta por anunciante, os vídeos vêm com a fala transcrita.
       </p>
       {erro && <p className="text-red-700">{erro}</p>}
       <div className="flex gap-2">

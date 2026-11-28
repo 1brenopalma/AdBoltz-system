@@ -719,3 +719,63 @@ Junto com isso:
 
 **Complemento da D49 (2026-11-28): testes das correções 1, 3 e 4,** autorizados pelo Breno. Reclame Aqui: 36 reclamações das 4 empresas (antes, só a do cliente), 36 evidências conferidas, custo gravado US$ 0,60 (antes, US$ 0,00). Preparo das fontes (US$ 0,18): achou a página do Facebook do UOL Host e da Locaweb; não entregou as de Hostinger e HostGator, por parecerem globais, e essas seguem pela busca por nome. Meta: a leitura pela página trouxe 27 anúncios do UOL Host; a página `facebook.com/locaweb` devolveu 0 anúncios ativos, e não foi confirmado se a Locaweb não tem anúncio ativo nessa página ou se anuncia por outra. Gasto dos testes, com o do leitor de sites: US$ 1,46.
 
+## D51. Fontes novas da análise, uma por vez: 1. transcrição dos vídeos dos anúncios (2026-11-28)
+
+**Contexto:** das fontes levantadas na D48, três acrescentam um tipo de informação que a análise ainda não tem: a fala dos vídeos dos anúncios, os comentários nos anúncios e o desempenho dos anúncios do próprio cliente. O Breno pediu as três. Ordem combinada: da mais barata e simples para a que mais depende de fora.
+**Decisão (fonte 1):** a coleta de anúncios da Meta por anunciante passa a pedir a transcrição dos vídeos ao próprio coletor (`transcribeVideos`, que já existia no ator). A fala entra no trecho da evidência ("Fala do vídeo: ...", até 1.500 caracteres) e em `metadados.transcricao`; os 3 primeiros segundos falados vão para `metadados.ganchoFalado` e para a nota da evidência. Antes, a análise lia só a legenda: metade do anúncio ficava de fora, e era a metade onde está o gancho.
+- **Anúncio já guardado sem transcrição** ganha a fala na próxima coleta, sem virar evidência nova.
+- **Anúncio só com vídeo, sem legenda,** agora entra (antes era descartado por não ter texto).
+- **A análise foi avisada:** as instruções dizem que "Fala do vídeo" é o que o anúncio diz em voz alta e que a saturação deve olhar os ganchos e as promessas falados.
+- **A descoberta por tema não transcreve** (só serve para montar o ranking).
+**Custo:** o coletor cobra US$ 0,001 por "dado adicional"; assumindo um por anúncio transcrito, 30 anúncios custam US$ 0,03 a mais por anunciante. A estimativa por anunciante passou de US$ 0,02 para US$ 0,05; os tetos (US$ 0,10 por anunciante, US$ 1,00 por coleta) não mudaram. **O preço exato por transcrição ainda não foi conferido numa execução real.**
+**Descartado:** transcrever por um serviço à parte (mais uma chave, mais um passo, e o coletor já entrega).
+**Testado em 2026-11-28 (UOL Host, 4 anunciantes):** 37 dos 82 anúncios guardados ganharam a fala do vídeo. Custo US$ 0,05, igual ao de antes: a Apify registrou zero eventos de "dado adicional", ou seja, a transcrição não foi cobrada à parte nesta execução. O preço não mudou; o que mudou foi o tempo: a coleta levou 12 minutos (antes, 2), porque o coletor transcreve vídeo por vídeo.
+**Dois pontos de qualidade vistos no teste:** a busca pelo nome "Hostinger" traz anúncios em inglês da página global, que aparecem no Brasil; e a transcrição erra palavras em alguns vídeos (é automática). Nenhum dos dois foi tratado.
+**A fazer:** 2. comentários nos anúncios; 3. desempenho do próprio cliente dentro da análise.
+
+## D52. Fontes novas da análise: 2. comentários do Instagram, no lugar dos comentários de anúncio (2026-11-28)
+
+> **Parte superada pela D55 (2026-11-28):** a fonte "Comentários do Instagram" foi retirada do sistema depois do teste. A pesquisa sobre comentários de anúncio e o que ficou para quando houver conta real continuam valendo.
+
+**Contexto:** a segunda fonte pedida eram os comentários nos anúncios. O Breno pediu uma pesquisa de como consegui-los. Nenhum cliente compartilhou ainda a conta de anúncios com a AdBoltz.
+**O que a pesquisa mostrou:**
+- **Anúncios do próprio cliente:** a API oficial da Meta informa o post por trás de cada anúncio (`effective_object_story_id`, `effective_instagram_media_id`) e deixa ler os comentários. É grátis, mas exige que o cliente compartilhe a conta de anúncios e a página. Anúncios de Stories e de catálogo não têm post comentável. A combinação exata de permissões no lado do Facebook não foi confirmada; só com conta real.
+- **Anúncios dos concorrentes:** a Biblioteca de Anúncios não entrega o post por trás do anúncio, e a maioria são posts que nem aparecem na página. Não há caminho confiável.
+- **Alternativa para concorrentes:** os comentários dos posts e reels públicos dos perfis. Parte dos anúncios são posts impulsionados, que ficam no perfil.
+- **Descartados:** a Content Library da Meta (até onde se sabe, restrita a pesquisa acadêmica) e ferramentas de espionagem de anúncios (não foi confirmada nenhuma com busca em comentários e API; seria assinatura e mais uma dependência).
+- **O que já funciona sem construir nada:** copiar os comentários dos anúncios no Gerenciador e subir como "Falas do público".
+**Decisão:** construir agora a alternativa (comentários do Instagram do cliente e dos concorrentes) e deixar os comentários dos anúncios do próprio cliente para quando houver conta e página compartilhadas, junto com a terceira fonte (desempenho), que depende do mesmo acesso.
+- **Fonte nova "Comentários do Instagram"** no grupo "O que o público diz": os 8 posts e reels mais recentes de cada perfil, até 30 comentários por post (ajustável até 100), sem as respostas. Coletor `supreme_coder/instagram-comments-scraper`, US$ 0,001 por comentário no plano grátis, uma execução por perfil. Vira arquivo de falas do público e a extração roda em seguida, como nas outras fontes de fala.
+- **Filtro antes da extração:** sai comentário do próprio perfil, repetido, com menos de 12 letras ou só de emoji e marcação de amigo.
+- **O "Buscar as fontes" acha os perfis** do cliente e dos concorrentes (só vale o que apareceu na busca). Passou para até 14 buscas e teto de US$ 0,75.
+- **Facebook ficou de fora desta fatia:** exigiria dois coletores (listar posts, depois comentários) e o público brasileiro comenta mais no Instagram. Entra depois, se o Instagram render.
+**Limites conhecidos:** mistura comentário de anúncio com comentário de post comum; rende menos por comentário que o Reclame Aqui; o coletor não documenta os campos de saída, então a leitura aceita os nomes mais comuns e o passo a passo mostra os campos recebidos na primeira execução.
+**Para o Breno incluir no onboarding:** pedir ao cliente o compartilhamento da página, além da conta de anúncios.
+**Testado em 2026-11-28 (UOL Host):** a coleta leu 3 perfis (@uolhost, @locaweb, @hostgatorbrasil) em 53 segundos por US$ 0,10, e a extração tirou 18 evidências (18 conferidas) por US$ 0,07. A leitura dos campos do coletor funcionou de primeira. **O rendimento foi baixo:** os 8 posts mais recentes dos três perfis tinham poucos comentários, e parte era elogio de evento ou divulgação. O que serviu foi reclamação de atendimento, a mesma dor que o Reclame Aqui já mostra com mais volume. Ajuste depois do teste: de 8 para 15 posts por perfil e de 30 para 20 comentários por post (o preço é por comentário). **Avaliação honesta:** em nicho de serviço como hospedagem, o Instagram da marca acrescenta pouco; deve render mais em nicho de consumo, com muito comentário por post. Não foi testado em outro nicho.
+**A fazer:** 3. desempenho do próprio cliente na análise e comentários dos anúncios do próprio cliente, quando houver conta real.
+
+## D53. Preparo das fontes em duas etapas, uma empresa por vez (2026-11-28)
+
+**Contexto:** ao incluir o Instagram, o preparo das fontes (D46) falhou no teste: numa conversa só com todas as buscas, o modelo repetiu as do Reclame Aqui e estourou o limite antes de procurar Facebook e Instagram (US$ 0,27 gastos, nenhuma rede encontrada). Já tinha repetido buscas nas rodadas anteriores.
+**Decisão:** o preparo passa a ter duas etapas.
+1. **Plano:** uma chamada devolve os termos do YouTube, a lista de concorrentes (com busca só se o cadastro tiver menos de três) e se o negócio tem endereço físico.
+2. **Uma conversa curta por empresa** (o cliente e até 4 concorrentes): até 3 buscas e 2 leituras de página. O Claude abre o site oficial com o leitor do sistema (D50, só a leitura direta, grátis), que devolve os links de redes sociais da página; busca o Reclame Aqui; e só busca as redes se o site não as trouxer.
+- **A trava continua,** agora por empresa: endereço só vale se apareceu numa busca ou num link de página lida naquela conversa.
+- **Se o teto cortar no meio,** o que já foi achado é guardado e a tela diz quantas empresas ficaram sem busca.
+- **Páginas do Facebook antigas** de empresas que desta vez ficaram sem achado são mantidas.
+**Correção no leitor de sites, achada neste teste:** ele descartava link sem texto, e os links de redes sociais no rodapé são ícones. Agora o link sem texto vale pelo rótulo ou pelo domínio, e os de redes sociais vão para o começo da lista, para não caírem no corte de 60 links.
+**Testado em 2026-11-28 (UOL Host), antes da correção do leitor:** 76 segundos, US$ 0,45: 5 termos, 4 páginas do Reclame Aqui, 3 perfis do Instagram (@uolhost, @locaweb, @hostgatorbrasil) e 3 páginas do Facebook (inclusive a da Hostinger no Brasil, que a versão anterior não tinha entregado). O Instagram da Hostinger ficou de fora porque só apareceu o perfil global. Ficou mais caro que antes (US$ 0,13 a 0,18), porque busca mais coisas, mas entregou tudo.
+**Não testado:** o preparo depois da correção do leitor (deve gastar menos buscas, porque os sites do UOL Host, da Hostinger e da Locaweb trazem as redes no rodapé; conferido só por um teste grátis da extração dos links).
+
+
+
+
+## D55. Fonte "Comentários do Instagram" retirada (2026-11-28)
+
+**Contexto:** a fonte foi construída e testada no UOL Host (D52). Rendeu 18 evidências de 3 perfis, quase todas reclamação de atendimento, a mesma dor que o Reclame Aqui já entrega com mais volume. O Breno: "acho que não precisamos da coleta no Instagram, não tivemos muito resultado. Retire."
+**Decisão:** a fonte saiu do sistema: a linha do cartão "Coletar pesquisa", a entrada `instagram` de `FONTES_PUBLICO`, o campo `instagram` de `clientes.fontes_coleta` e a busca dos perfis no preparo das fontes. O grupo "O que o público diz" volta a ter YouTube, Reclame Aqui e Google.
+**O que ficou da D52 e da D53:** o preparo em duas etapas, uma empresa por vez (D53), continua, agora buscando só o Reclame Aqui, a página do Facebook e, em negócio físico, o Google Maps. A correção do leitor de sites (links só com ícone) continua. A pesquisa sobre comentários de anúncio continua valendo: os do próprio cliente ficam para quando houver conta e página compartilhadas.
+**O que não foi apagado:** o arquivo "Comentários do Instagram" do UOL Host e as 18 evidências tiradas dele, que são falas reais e seguem na base dele. Podem ser excluídos pela aba Arquivos.
+**Hipótese não testada:** a fonte poderia render em nicho de consumo, com muito comentário por post. Se um cliente assim entrar, vale reavaliar; a fonte nunca chegou a ser commitada, então não há código para recuperar; a descrição do que foi feito e do coletor usado está na D52.
+**Estado das três fontes novas:** 1. transcrição dos vídeos dos anúncios, pronta e testada (D51); 2. comentários, retirada; 3. desempenho do próprio cliente, parada à espera de conta real.
+
