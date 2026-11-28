@@ -39,7 +39,7 @@ export function PainelObsidian({ pasta, sugerida, ultima }: { pasta: string | nu
         <button
           disabled={pendente || !caminho.trim()}
           onClick={rodar}
-          className="rounded-lg bg-acao px-3 py-1.5 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+          className="rounded-full bg-acao px-3 py-1.5 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente ? "Lendo..." : "Sincronizar"}
         </button>

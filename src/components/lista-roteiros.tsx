@@ -200,16 +200,16 @@ function Documento({
     >
       <div role="dialog" aria-modal="true" aria-label={item.titulo ?? "Roteiro"} className="w-full max-w-6xl rounded-3xl border border-zinc-200 bg-white shadow-2xl">
         <header className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-5 py-3 sm:px-6">
-          <button type="button" onClick={() => ir(null)} className="rounded-lg px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
+          <button type="button" onClick={() => ir(null)} className="rounded-full px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
             ← Voltar à lista
           </button>
           <span className="ml-auto text-sm text-zinc-500 tabular-nums">
             {posicao} de {total}
           </span>
-          <button type="button" disabled={!anterior} onClick={() => ir(anterior)} className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
+          <button type="button" disabled={!anterior} onClick={() => ir(anterior)} className="rounded-full border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
             Anterior
           </button>
-          <button type="button" disabled={!proximo} onClick={() => ir(proximo)} className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
+          <button type="button" disabled={!proximo} onClick={() => ir(proximo)} className="rounded-full border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-40">
             Próximo
           </button>
         </header>
@@ -267,7 +267,7 @@ function Documento({
                       type="button"
                       disabled={pendente}
                       onClick={() => rodar(() => avaliarRoteiro(atual.id, "aprovado", ""), () => ir(proximo ?? anterior))}
-                      className="w-full rounded-lg bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                      className="w-full rounded-full bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                     >
                       {pendente ? "Salvando..." : proximo ? "Aprovar e ir ao próximo" : "Aprovar"}
                     </button>
@@ -320,7 +320,7 @@ function Documento({
                     type="button"
                     disabled={pendente}
                     onClick={() => rodar(() => (acao === "reprovar" ? avaliarRoteiro(atual.id, "reprovado", texto) : reescreverRoteiro(item.direcaoId, texto)))}
-                    className="w-full rounded-lg bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                    className="w-full rounded-full bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                   >
                     {pendente ? "Enviando..." : acao === "reprovar" ? "Reprovar" : "Confirmar e reescrever"}
                   </button>

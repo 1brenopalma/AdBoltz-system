@@ -1,5 +1,6 @@
 "use client";
 
+import { Lista } from "@/components/lista";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Pago } from "@/components/bloco";
 import type { PedidoLote as Pedido } from "@/lib/direcao";
@@ -69,7 +70,7 @@ export function FormDirecao({
   if (desabilitado) {
     return (
       <div className="space-y-1">
-        <button disabled className="rounded-lg bg-zinc-200 px-4 py-2 text-sm text-zinc-500">
+        <button disabled className="rounded-full bg-zinc-200 px-4 py-2 text-sm text-zinc-500">
           Criar pautas
         </button>
         {motivoDesabilitado && <p className="text-sm text-amber-700">{motivoDesabilitado}</p>}
@@ -106,21 +107,14 @@ export function FormDirecao({
 
         <label className="block space-y-2">
           <span className={ROTULO}>Oferta</span>
-          <select
+          <Lista
             value={campanhaId}
-            onChange={(e) => {
+            onChange={(v) => {
               setMaximo(null);
-              setCampanhaId(e.target.value);
+              setCampanhaId(v);
             }}
-            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-zinc-900"
-          >
-            <option value="">Oferta padrão</option>
-            {campanhas.map((c) => (
-              <option key={c.id} value={c.id}>
-                Campanha: {c.nome}
-              </option>
-            ))}
-          </select>
+            opcoes={[{ valor: "", nome: "Oferta padrão" }, ...campanhas.map((c) => ({ valor: c.id, nome: `Campanha: ${c.nome}` }))]}
+          />
           {campanhas.length === 0 && <span className="block text-xs text-zinc-400">Para outra oferta, crie uma campanha personalizada antes.</span>}
         </label>
       </div>
@@ -215,7 +209,7 @@ export function FormDirecao({
               }
             })
           }
-          className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+          className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente ? "Aguarde..." : `Criar ${quantidade} ${quantidade === 1 ? "pauta" : "pautas"}`}
         </button>
@@ -238,7 +232,7 @@ function Chip({ marcado, aoClicar, children }: { marcado: boolean; aoClicar: () 
       role="checkbox"
       aria-checked={marcado}
       onClick={aoClicar}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 transition-colors ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 transition-colors ${
         marcado ? "border-zinc-400 bg-zinc-100 font-medium text-zinc-900" : "border-zinc-200 text-zinc-500 hover:border-zinc-300 hover:text-zinc-900"
       }`}
     >

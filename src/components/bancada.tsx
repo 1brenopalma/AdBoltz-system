@@ -80,7 +80,7 @@ export function Bancada({ acoes, pastas, tituloPastas }: { acoes: AcaoBancada[];
                 <span className="block text-sm leading-5 text-zinc-500">{a.descricao}</span>
               </span>
               <span className="mt-auto flex w-full items-center justify-between gap-3 pt-1">
-                <span className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-900 transition-colors group-hover/acao:border-zinc-300">
+                <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-900 transition-colors group-hover/acao:border-zinc-300">
                   Abrir
                 </span>
                 <span className={`truncate text-xs ${a.alerta ? "text-amber-700" : "text-zinc-500"}`}>{a.rodape}</span>

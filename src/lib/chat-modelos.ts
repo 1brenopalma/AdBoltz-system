@@ -17,7 +17,9 @@ export function modeloValido(id: string | null | undefined): ModeloChat {
 export type ParteTela =
   | { tipo: "texto"; texto: string }
   | { tipo: "anexo"; nome: string }
-  | { tipo: "ferramenta"; id: string; rotulo: string; estado: "ok" | "erro" | "pendente"; detalhe?: string };
+  // `chegou` e `atraso` (ms) só existem na tela, na resposta em andamento: passos que chegam juntos entram um
+  // depois do outro, em vez de aparecerem de uma vez.
+  | { tipo: "ferramenta"; id: string; rotulo: string; estado: "ok" | "erro" | "pendente"; detalhe?: string; chegou?: number; atraso?: number };
 
 export type MensagemTela = { id: number; papel: "user" | "assistant"; partes: ParteTela[]; modelo: string | null; custoUsd: number };
 

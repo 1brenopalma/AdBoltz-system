@@ -5,6 +5,8 @@
   Tinta #141B2D (texto, menu ativo) · Papel #F2F4F7 (fundo) · Folha #FFFFFF (áreas de trabalho)
   Faísca #004FFD (azul da logo: etapa atual, ação principal, o que está rodando)
   Moeda (âmbar: só ações pagas) · Feito (verde: etapa concluída).
+  Formas (D55): botão, selo e seletor são arredondados por inteiro (rounded-full); campo de texto e caixa
+  de lista usam rounded-lg; cartão e painel, rounded-2xl. Lista de escolha é o componente Lista, não <select>.
   Os cinzas (zinc) e o azul (sky) do Tailwind foram trocados pela escala da marca: as classes de sempre
   já saem nas cores novas. Para uma cor nova, use as escalas abaixo, não um hex solto.
 */
@@ -47,6 +49,18 @@
   /* Papel: a folha que sai das pastas de etapa. Clara nos dois temas. */
   --color-papel: #ffffff;
 
+  /* Entrada suave do que chega no chat (passos e trechos da resposta): sobe um pouco e aparece (classe animate-entrar). Também no botão de ir para o fim e no cartão das listas (src/components/lista.tsx). */
+  --animate-entrar: entrar 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes entrar {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
   --animate-pulso: pulso 1.6s ease-in-out infinite;
   @keyframes pulso {
     0%,
@@ -252,4 +266,33 @@ html.dark .borda-vidro {
   ::selection {
     background: var(--color-sky-100);
   }
+}
+
+/* Chat (D54): o brilho azul que desce do topo do painel da conversa.
+   As cores saem de --color-acao, por isso acompanham o tema. */
+.brilho-chat {
+  background-image: radial-gradient(ellipse 75% 55% at 50% 0%, color-mix(in srgb, var(--color-acao) 26%, transparent), transparent 72%);
+}
+/* A "esfera" do chat é um vídeo com fundo preto (src/components/orbe.tsx): uma bolha de vidro com plasma
+   dentro. O Breno pediu só o plasma, então a máscara apaga o vídeo antes de chegar no aro da bolha (o aro fica
+   a 93% do meio até a beirada).
+   No escuro, o vídeo é somado ao fundo como luz (screen): o preto some sozinho.
+   No claro a soma apagaria tudo, então o vídeo é invertido (o preto vira branco, as cores mantêm o tom; antes disso o vídeo é escurecido, senão o miolo branco viraria um borrão preto) e
+   multiplicado no fundo: o plasma aparece como tinta colorida sobre o fundo claro. */
+.orbe {
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 62%, transparent 84%);
+  mask-image: radial-gradient(circle closest-side, #000 62%, transparent 84%);
+  filter: brightness(0.62) invert(1) hue-rotate(180deg) saturate(2.2);
+  mix-blend-mode: multiply;
+  transition: filter 0.5s ease;
+}
+html.dark .orbe {
+  filter: none;
+  mix-blend-mode: screen;
+}
+.orbe-ativa {
+  filter: brightness(0.72) invert(1) hue-rotate(180deg) saturate(2.4);
+}
+html.dark .orbe-ativa {
+  filter: brightness(1.18);
 }

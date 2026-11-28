@@ -39,7 +39,7 @@ export function PainelAprendizado({ resumo, deOutros, limpar }: { resumo: Resumo
               <p className="font-medium">Formatos que você mais escolhe</p>
               <ul className="mt-1 flex flex-wrap gap-2">
                 {resumo.formatos.map((f) => (
-                  <li key={f.nome} className="rounded bg-zinc-100 px-2 py-0.5">
+                  <li key={f.nome} className="rounded-full bg-zinc-100 px-2 py-0.5">
                     {f.nome} <span className="text-zinc-500">{f.vezes}x</span>
                   </li>
                 ))}

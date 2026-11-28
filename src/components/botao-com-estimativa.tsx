@@ -25,7 +25,7 @@ export function BotaoComEstimativa({
   if (desabilitado) {
     return (
       <div className="space-y-1">
-        <button disabled className="rounded-md bg-zinc-300 px-4 py-2 text-sm text-zinc-600">
+        <button disabled className="rounded-full bg-zinc-300 px-4 py-2 text-sm text-zinc-600">
           {rotulo}
         </button>
         {motivoDesabilitado && <p className="text-sm text-amber-700">{motivoDesabilitado}</p>}
@@ -37,7 +37,7 @@ export function BotaoComEstimativa({
     return (
       <button
         onClick={() => setAberto(true)}
-        className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110"
+        className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110"
       >
         {rotulo}
       </button>
@@ -66,14 +66,14 @@ export function BotaoComEstimativa({
               }
             })
           }
-          className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+          className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente ? "Iniciando..." : "Confirmar e rodar"}
         </button>
         <button
           disabled={pendente}
           onClick={() => setAberto(false)}
-          className="rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-white"
+          className="rounded-full border border-zinc-300 px-4 py-2 text-sm hover:bg-white"
         >
           Cancelar
         </button>

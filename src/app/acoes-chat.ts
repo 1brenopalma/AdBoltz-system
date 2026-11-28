@@ -9,12 +9,13 @@ import { excluirArquivosDaConversa } from "@/lib/chat";
 
 // Ações da tela do chat. Uso local, só o Breno; com equipe e login, passam a conferir o usuário.
 
-export async function excluirConversa(conversaId: string) {
+// `ficar`: a conversa excluída não é a que está aberta (X da lista), então a tela continua onde está.
+export async function excluirConversa(conversaId: string, ficar = false) {
   const db = await getDb();
   await db.delete(conversas).where(eq(conversas.id, conversaId));
   await excluirArquivosDaConversa(conversaId);
   revalidatePath("/chat", "layout");
-  redirect("/chat");
+  if (!ficar) redirect("/chat");
 }
 
 export async function renomearConversa(conversaId: string, titulo: string) {

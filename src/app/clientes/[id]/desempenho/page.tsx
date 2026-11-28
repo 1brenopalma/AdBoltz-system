@@ -123,7 +123,7 @@ async function Conteudo({
               className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
             />
           </label>
-          <button className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-50">Salvar</button>
+          <button className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-50">Salvar</button>
         </form>
         <p className="text-xs text-zinc-500">
           Está no Gerenciador de Anúncios, no seletor de contas, ou no link (act=...). Pode colar o link inteiro.
@@ -176,14 +176,14 @@ function marcasDe(maximo: number, formatar: (v: number) => string): Marca[] {
 function Filtros({ clienteId, dias, r }: { clienteId: string; dias: number; r: Resumo }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <nav aria-label="Período" className="inline-flex rounded-md border border-zinc-300 bg-white p-0.5">
+      <nav aria-label="Período" className="inline-flex rounded-full border border-zinc-300 bg-white p-0.5">
         {PERIODOS.map((p) => (
           <Link
             key={p}
             href={`/clientes/${clienteId}/desempenho?dias=${p}`}
             aria-current={p === dias ? "page" : undefined}
             scroll={false}
-            className={`rounded px-3 py-1.5 text-sm font-medium ${p === dias ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
+            className={`rounded-full px-3 py-1.5 text-sm font-medium ${p === dias ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
           >
             {p} dias
           </Link>

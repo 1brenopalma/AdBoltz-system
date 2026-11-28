@@ -42,7 +42,7 @@ export default function Inicio() {
             <span className="text-sm font-medium">Público que você imagina</span>
             <textarea name="publico" rows={2} className={campo} />
           </label>
-          <button className="w-full rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110">
+          <button className="w-full rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110">
             Cadastrar
           </button>
         </form>

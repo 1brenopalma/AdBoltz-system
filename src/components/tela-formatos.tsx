@@ -65,7 +65,7 @@ export function TelaFormatos({
           <button
             key={k}
             onClick={() => setFiltro(k)}
-            className={`rounded-md px-3 py-1 ${filtro === k ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
+            className={`rounded-full px-3 py-1 ${filtro === k ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
           >
             {FILTROS[k]}
           </button>
@@ -117,7 +117,7 @@ export function TelaFormatos({
       ) : (
         <button
           onClick={() => setNovo(true)}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+          className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
         >
           Novo formato
         </button>
@@ -154,8 +154,8 @@ function Linha({
       >
         <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
         <span className="font-medium">{nome}</span>
-        <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">{marca}</span>
-        {arquivado && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">arquivado</span>}
+        <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{marca}</span>
+        {arquivado && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
         <span className={`ml-auto text-xs ${quantidade ? "font-medium text-zinc-900" : "text-zinc-400"}`}>
           {quantidade === 0 ? "sem roteiros" : quantidade === 1 ? "1 roteiro" : `${quantidade} roteiros`}
         </span>
@@ -213,13 +213,13 @@ function Roteiros({ formatoId, itens, opcoes }: { formatoId: string | null; iten
         <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setModo("arquivo")}
-            className="rounded-lg bg-acao px-3 py-1.5 font-medium text-sobre-acao hover:brightness-110"
+            className="rounded-full bg-acao px-3 py-1.5 font-medium text-sobre-acao hover:brightness-110"
           >
             Subir roteiros
           </button>
           <button
             onClick={() => setModo("texto")}
-            className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+            className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
           >
             Colar um roteiro
           </button>
@@ -256,10 +256,10 @@ function Roteiros({ formatoId, itens, opcoes }: { formatoId: string | null; iten
             />
           </label>
           <div className="flex gap-2">
-            <button disabled={pendente} className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+            <button disabled={pendente} className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
               {pendente ? "Lendo..." : "Guardar"}
             </button>
-            <button type="button" disabled={pendente} onClick={() => setModo(null)} className="rounded-md border border-zinc-300 bg-white px-4 py-2 hover:bg-white">
+            <button type="button" disabled={pendente} onClick={() => setModo(null)} className="rounded-full border border-zinc-300 bg-white px-4 py-2 hover:bg-white">
               Cancelar
             </button>
           </div>

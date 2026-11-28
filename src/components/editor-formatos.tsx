@@ -1,5 +1,6 @@
 "use client";
 
+import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirFormatoAnuncioAtivo, salvarFormatoAnuncio } from "@/app/acoes-criativos";
 
@@ -42,7 +43,7 @@ export function EditorFormatos({ itens }: { itens: FormatoTela[] }) {
           <button
             key={k}
             onClick={() => setFiltro(k)}
-            className={`rounded-md px-3 py-1 ${filtro === k ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
+            className={`rounded-full px-3 py-1 ${filtro === k ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-600 hover:bg-zinc-100"}`}
           >
             {FILTROS[k]}
           </button>
@@ -71,7 +72,7 @@ export function EditorFormatos({ itens }: { itens: FormatoTela[] }) {
       ) : (
         <button
           onClick={() => setNovo(true)}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+          className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
         >
           Novo formato
         </button>
@@ -121,11 +122,11 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
         >
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.nome}</span>
-          <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">{MIDIAS[inicial.midia] ?? inicial.midia}</span>
+          <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{MIDIAS[inicial.midia] ?? inicial.midia}</span>
           {inicial.partes.length > 0 && (
             <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
           )}
-          {!inicial.ativa && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">arquivado</span>}
+          {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
           {!aberto && <span className="ml-auto max-w-[55%] truncate text-xs text-zinc-500">{inicial.comoExecutar}</span>}
         </button>
       )}
@@ -138,17 +139,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
             </label>
             <label className="block space-y-1">
               <span className="text-zinc-600">Serve para</span>
-              <select
-                value={midia}
-                onChange={(e) => setMidia(e.target.value)}
-                className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5"
-              >
-                {Object.entries(MIDIAS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
+              <Lista value={midia} onChange={setMidia} opcoes={Object.entries(MIDIAS).map(([k, v]) => ({ valor: k, nome: v }))} />
             </label>
           </div>
           <label className="block space-y-1">
@@ -211,7 +202,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
             <button
               disabled={pendente}
               onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes }), "Salvo.")}
-              className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+              className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Salvando..." : ehNovo ? "Criar formato" : "Salvar"}
             </button>

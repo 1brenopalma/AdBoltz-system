@@ -17,7 +17,7 @@ type Fontes = { codigos: Record<string, string>; evidencias: Record<string, Ev> 
 function Ref({ codigo, fontes }: { codigo: string; fontes: Fontes }) {
   const id = fontes.codigos[codigo.trim()];
   const ev = id ? fontes.evidencias[id] : undefined;
-  if (!ev) return <span className="rounded bg-zinc-100 px-1 text-xs text-zinc-400">{codigo}</span>;
+  if (!ev) return <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-400">{codigo}</span>;
   return (
     <a
       href={ev.url}
@@ -26,7 +26,7 @@ function Ref({ codigo, fontes }: { codigo: string; fontes: Fontes }) {
       title={`${ev.titulo ?? ev.url}
 
 ${ev.trecho.slice(0, 400)}`}
-      className="rounded bg-sky-50 px-1 text-xs text-sky-700 hover:bg-sky-100"
+      className="rounded-full bg-sky-50 px-2 text-xs text-sky-700 hover:bg-sky-100"
     >
       {codigo}
     </a>
@@ -79,7 +79,7 @@ function ListaItens({ itens, fontes }: { itens: AnaliseGuardada["dores"]; fontes
       {itens.map((d, i) => (
         <li key={i}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded px-1.5 text-xs ${FORCA[d.forca]?.cor ?? ""}`}>{FORCA[d.forca]?.nome ?? d.forca}</span>
+            <span className={`rounded-full px-2 text-xs ${FORCA[d.forca]?.cor ?? ""}`}>{FORCA[d.forca]?.nome ?? d.forca}</span>
             <span className="font-medium">{d.titulo}</span>
             <Refs codigos={d.evidencias} fontes={fontes} />
           </div>
@@ -149,7 +149,7 @@ export function VisaoAnalise({
                 {personas.map((p, i) => (
                   <li key={i}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded px-1.5 text-xs ${FORCA[p.forca]?.cor ?? ""}`}>{FORCA[p.forca]?.nome ?? p.forca}</span>
+                      <span className={`rounded-full px-2 text-xs ${FORCA[p.forca]?.cor ?? ""}`}>{FORCA[p.forca]?.nome ?? p.forca}</span>
                       <span className="font-medium">{p.nome}</span>
                       <span className="text-xs text-zinc-500">{p.consciencia}</span>
                       <Refs codigos={p.evidencias} fontes={fontes} />
@@ -189,7 +189,7 @@ export function VisaoAnalise({
                 {reclamacoes.map((r, i) => (
                   <li key={i}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded px-1.5 text-xs ${FORCA[r.forca]?.cor ?? ""}`}>{FORCA[r.forca]?.nome ?? r.forca}</span>
+                      <span className={`rounded-full px-2 text-xs ${FORCA[r.forca]?.cor ?? ""}`}>{FORCA[r.forca]?.nome ?? r.forca}</span>
                       <span className="font-medium">{r.titulo}</span>
                       <Refs codigos={r.evidencias} fontes={fontes} />
                     </div>
@@ -294,7 +294,7 @@ export function VisaoAnalise({
                   <p className="text-xs text-zinc-500">
                     {f.tema}
                     {f.contraCliente && (
-                      <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">contra o cliente</span>
+                      <span className="ml-1 rounded-full bg-amber-100 px-2 text-amber-800">contra o cliente</span>
                     )}{" "}
                     · <Ref codigo={f.evidencia} fontes={fontes} />
                   </p>

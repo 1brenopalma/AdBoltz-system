@@ -85,7 +85,7 @@ const ICONE = {
 
 export function Selo({ tom, icone, children }: { tom: Tom; icone?: keyof typeof ICONE; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
       {icone && (
         <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 shrink-0 ${icone === "rodando" ? "motion-safe:animate-spin motion-safe:[animation-duration:3s]" : ""}`} {...tracos} aria-hidden>
           {ICONE[icone]}

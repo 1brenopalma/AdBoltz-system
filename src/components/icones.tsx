@@ -125,3 +125,77 @@ export function IconeSeta({ className = "h-4 w-4" }: P) {
     </svg>
   );
 }
+
+export function IconeMais({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function IconeClipe({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="m20 11.5-8.2 8.2a5 5 0 0 1-7-7L13 4.300a3.3 3.3 0 0 1 4.700 4.700l-8.200 8.200a1.700 1.700 0 0 1-2.400-2.400l7.600-7.600" />
+    </svg>
+  );
+}
+
+export function IconeEnviar({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+export function IconeParar({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+// Faísca de quatro pontas: marca o campo de pedido do chat.
+export function IconeFaisca({ className = "h-5 w-5" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 3c.6 4.800 3.200 7.400 8 8-4.800.6-7.400 3.200-8 8-.6-4.800-3.200-7.400-8-8 4.800-.6 7.400-3.200 8-8Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconeLixeira({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 11v5M14 11v5" />
+    </svg>
+  );
+}
+
+export function IconeFeito({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+export function IconeX({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+    </svg>
+  );
+}
+
+export function IconeCopiar({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+    </svg>
+  );
+}

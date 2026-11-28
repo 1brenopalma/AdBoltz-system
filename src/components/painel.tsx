@@ -31,7 +31,7 @@ export function Abas({ abas, inicial = 0 }: { abas: { nome: string; chave?: stri
   const indice = Math.min(atual, abas.length - 1);
   return (
     <div className="space-y-4">
-      <div role="tablist" className="flex flex-wrap gap-1 rounded-xl border border-zinc-200 bg-zinc-50 p-1">
+      <div role="tablist" className="flex flex-wrap gap-1 rounded-full border border-zinc-200 bg-zinc-50 p-1">
         {abas.map((a, i) => (
           <button
             key={a.nome}
@@ -39,12 +39,12 @@ export function Abas({ abas, inicial = 0 }: { abas: { nome: string; chave?: stri
             role="tab"
             aria-selected={i === indice}
             onClick={() => setAtual(i)}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+            className={`flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
               i === indice ? "bg-white font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200" : "text-zinc-500 hover:text-zinc-900"
             }`}
           >
             {a.nome}
-            {a.contagem !== undefined && <span className="rounded-md bg-zinc-100 px-1.5 text-xs text-zinc-500">{a.contagem}</span>}
+            {a.contagem !== undefined && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-500">{a.contagem}</span>}
           </button>
         ))}
       </div>

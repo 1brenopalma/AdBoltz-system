@@ -29,7 +29,7 @@ export function BotaoTestarMeta({
             }
           })
         }
-        className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:bg-zinc-300 disabled:text-zinc-600"
+        className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:bg-zinc-300 disabled:text-zinc-600"
       >
         {pendente ? "Testando..." : "Testar conexão e buscar campanhas"}
       </button>

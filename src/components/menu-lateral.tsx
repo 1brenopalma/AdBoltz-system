@@ -125,7 +125,7 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
           <button
             type="button"
             onClick={() => gravar(CHAVE_RECOLHIDO, recolhido ? "0" : "1")}
-            className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 max-md:hidden"
+            className="rounded-full border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 max-md:hidden"
             aria-label={recolhido ? "Abrir menu" : "Recolher menu"}
             title={recolhido ? "Abrir menu" : "Recolher menu"}
           >

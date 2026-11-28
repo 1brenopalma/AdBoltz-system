@@ -41,7 +41,7 @@ export function FormCompliance({ texto, acao }: { texto: string; acao: (form: Fo
               }
             })
           }
-          className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-40"
+          className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-40"
         >
           {pendente ? "Salvando..." : "Salvar compliance"}
         </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirReferenciaAtiva, excluirReferencia, salvarReferencia } from "@/app/acoes-criativos";
 
@@ -41,7 +42,7 @@ export function EditorReferencias({ itens, formatos, porRoteiro }: { itens: Refe
       ) : (
         <button
           onClick={() => setNova(true)}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+          className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
         >
           Nova referência
         </button>
@@ -82,9 +83,9 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
         >
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.titulo}</span>
-          <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">{nomeFormato ?? "geral"}</span>
-          {inicial.arquivo && <span className="rounded bg-sky-50 px-1.5 text-xs text-sky-800">Obsidian</span>}
-          {!inicial.ativa && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">{inicial.arquivo ? "fora de uso" : "arquivada"}</span>}
+          <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{nomeFormato ?? "geral"}</span>
+          {inicial.arquivo && <span className="rounded-full bg-sky-50 px-2 text-xs text-sky-800">Obsidian</span>}
+          {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{inicial.arquivo ? "fora de uso" : "arquivada"}</span>}
           {!aberto && inicial.porque && <span className="ml-auto max-w-[50%] truncate text-xs text-zinc-500">{inicial.porque}</span>}
         </button>
       )}
@@ -118,18 +119,11 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
             </label>
             <label className="block space-y-1">
               <span className="text-zinc-600">Formato</span>
-              <select
+              <Lista
                 value={formatoId}
-                onChange={(e) => setFormatoId(e.target.value)}
-                className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5"
-              >
-                <option value="">Geral (serve a qualquer formato)</option>
-                {formatos.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.nome}
-                  </option>
-                ))}
-              </select>
+                onChange={setFormatoId}
+                opcoes={[{ valor: "", nome: "Geral (serve a qualquer formato)" }, ...formatos.map((f) => ({ valor: f.id, nome: f.nome }))]}
+              />
             </label>
           </div>
           <label className="block space-y-1">
@@ -156,7 +150,7 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
               onClick={() =>
                 rodar(() => salvarReferencia(inicial.id || null, { titulo, formatoAnuncioId: formatoId || null, texto, porque }), "Salvo.", ehNova)
               }
-              className="rounded-lg bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+              className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Salvando..." : ehNova ? "Guardar referência" : "Salvar"}
             </button>

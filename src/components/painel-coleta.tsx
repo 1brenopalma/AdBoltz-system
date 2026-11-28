@@ -276,7 +276,7 @@ export function PainelColeta({
             type="button"
             disabled={preparando || ocupado || Boolean(preparo.bloqueio)}
             onClick={preparar}
-            className={`rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50 ${
+            className={`rounded-full px-4 py-2 text-sm font-medium disabled:opacity-50 ${
               preparo.ultimo ? "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100" : "bg-acao text-sobre-acao hover:brightness-110"
             }`}
           >
@@ -379,7 +379,7 @@ export function PainelColeta({
           type="button"
           disabled={pendente || ocupado || prontas.length === 0}
           onClick={rodar}
-          className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+          className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
           {pendente
             ? "Iniciando..."

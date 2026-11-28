@@ -170,7 +170,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
         <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
         {rodando && <span className="h-3 w-3 animate-pulse rounded-full bg-sky-500" aria-hidden />}
         <span className="font-medium">{inicial.titulo}</span>
-        <span className={`rounded px-2 py-0.5 text-xs font-medium ${st.cor}`}>{st.nome}</span>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.cor}`}>{st.nome}</span>
         {/* A duração de uma execução rodando muda entre o servidor e o navegador: aviso de hidratação ignorado aqui. */}
         <span className="text-zinc-500" suppressHydrationWarning>
           {dataHora(inicial.iniciadoEm)} · {duracao(inicial.iniciadoEm, concluidoEm, agora)}
@@ -197,7 +197,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
                 setParando(true);
                 await pararExecucao(inicial.id);
               }}
-              className="ml-auto rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              className="ml-auto rounded-full border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               {parando ? "Parando..." : "Parar"}
             </button>
@@ -278,7 +278,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
               return (
                 <li key={e.id} className="flex gap-2">
                   <span className="shrink-0 font-mono text-xs leading-5 text-zinc-400">{hora(e.criadoEm)}</span>
-                  <span className={`h-5 shrink-0 rounded px-1.5 text-xs leading-5 ${r.cor}`}>{r.nome}</span>
+                  <span className={`h-5 shrink-0 rounded-full px-2 text-xs leading-5 ${r.cor}`}>{r.nome}</span>
                   <span className={`min-w-0 text-zinc-800 ${expandido ? "break-words" : "truncate"}`}>
                     {e.tipo === "leitura" && e.url ? (
                       <a href={e.url} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
@@ -325,7 +325,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
                 <button
                   disabled={excluindo}
                   onClick={() => excluir(false)}
-                  className="rounded-md border border-red-300 bg-white px-3 py-1.5 font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                  className="rounded-full border border-red-300 bg-white px-3 py-1.5 font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
                 >
                   {temDados ? "Excluir só o registro" : "Excluir"}
                 </button>
@@ -333,7 +333,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
                   <button
                     disabled={excluindo}
                     onClick={() => excluir(true)}
-                    className="rounded-md bg-red-700 px-3 py-1.5 font-medium text-white hover:bg-red-800 disabled:opacity-50"
+                    className="rounded-full bg-red-700 px-3 py-1.5 font-medium text-white hover:bg-red-800 disabled:opacity-50"
                   >
                     {vinculados.trechos > 0
                       ? `Excluir registro e os ${vinculados.trechos} trechos`
@@ -343,7 +343,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
                 <button
                   disabled={excluindo}
                   onClick={() => setConfirmandoExclusao(false)}
-                  className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 hover:bg-zinc-50"
+                  className="rounded-full border border-zinc-300 bg-white px-3 py-1.5 hover:bg-zinc-50"
                 >
                   Cancelar
                 </button>

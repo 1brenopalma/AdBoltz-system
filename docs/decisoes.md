@@ -770,6 +770,24 @@ Junto com isso:
 
 
 
+## D54. Visual novo da tela do chat, a partir de uma referência do Breno (2026-11-28)
+
+**Contexto:** o Breno mandou o print de um chat de outro produto (painel escuro com brilho no topo, esfera, pergunta grande no meio, campo de pedido central, atalhos em pílula e três cartões de exemplo) e pediu a tela do chat nesse caminho.
+**Decisão:** só o visual muda (`src/components/tela-chat.tsx`); rota, motor e dados do chat (D33) ficam iguais.
+- **Conversa vazia:** esfera, a pergunta "Pronto para criar algo novo?", três atalhos em pílula, o campo de pedido no meio e três cartões de exemplo. Atalho e cartão só preenchem o campo; nada é enviado sozinho.
+- **Conversa aberta:** mensagens no meio e o mesmo campo no rodapé.
+- **Campo de pedido:** caixa arredondada com Anexar e o cliente em foco embaixo, e o botão de enviar redondo (vira "parar" enquanto responde).
+- **Topo do painel:** o modelo saiu do campo e virou uma pílula à esquerda, que abre a lista com a nota de cada modelo; à direita, o custo da conversa e Excluir.
+- **Lista de conversas:** painel arredondado, "Nova conversa" como item no topo.
+**Descartado:** o roxo da referência. Ficou o azul da marca (D20, D39): o brilho e a esfera saem de `--color-acao` (classes `.brilho-chat` e `.orbe` em `globals.css`), então valem no claro e no escuro. Também ficaram de fora o cartão de "upgrade", "Exportar" e "Configurações" da referência, que não têm função no sistema.
+**Conferido:** por print no navegador sem janela, no escuro, no claro, em tela estreita, com a lista de modelos aberta e numa conversa guardada. Nenhuma mensagem foi enviada (seria chamada paga).
+**Segunda fatia, no mesmo dia (pedido do Breno: esfera "fluida, que se mexe conforme a fala", e os balões):**
+- **Esfera fluida:** componente `Orbe` em `tela-chat.tsx`, só com CSS (`.orbe` em `globals.css`): quatro manchas desfocadas giram dentro do círculo, cada uma no seu tempo, e o contorno respira. Enquanto o Claude responde ela acelera e brilha mais; a cada trecho de texto que chega dá um pulso. Na conversa vazia pulsa com o que o Breno digita. Respeita "reduzir movimento" do sistema.
+- **Limite honesto:** o chat é de texto, então a esfera reage ao texto chegando, não a som. Reagir a voz exigiria microfone ou áudio, que o sistema não tem.
+- **Mensagens:** a resposta do Claude leva a esfera pequena à esquerda; os passos de ferramenta viraram pílulas (rodando, feito, erro), juntas numa linha; anexos do Breno viram pílulas acima do balão. Mensagens seguidas do Claude (uma resposta com ferramentas fica guardada em várias) aparecem como uma só, com um único "Copiar".
+- **Descartado:** biblioteca de animação ou canvas/WebGL para a esfera. CSS dá o efeito sem dependência nova.
+- **Conferido:** por print (três instantes da esfera, conversas guardadas com passos e erros, claro e escuro). O estado "respondendo" continua sem ser visto ao vivo, porque exige uma chamada paga.
+
 ## D55. Fonte "Comentários do Instagram" retirada (2026-11-28)
 
 **Contexto:** a fonte foi construída e testada no UOL Host (D52). Rendeu 18 evidências de 3 perfis, quase todas reclamação de atendimento, a mesma dor que o Reclame Aqui já entrega com mais volume. O Breno: "acho que não precisamos da coleta no Instagram, não tivemos muito resultado. Retire."
@@ -778,4 +796,43 @@ Junto com isso:
 **O que não foi apagado:** o arquivo "Comentários do Instagram" do UOL Host e as 18 evidências tiradas dele, que são falas reais e seguem na base dele. Podem ser excluídos pela aba Arquivos.
 **Hipótese não testada:** a fonte poderia render em nicho de consumo, com muito comentário por post. Se um cliente assim entrar, vale reavaliar; a fonte nunca chegou a ser commitada, então não há código para recuperar; a descrição do que foi feito e do coletor usado está na D52.
 **Estado das três fontes novas:** 1. transcrição dos vídeos dos anúncios, pronta e testada (D51); 2. comentários, retirada; 3. desempenho do próprio cliente, parada à espera de conta real.
+**Terceira fatia, no mesmo dia (o Breno mandou o vídeo `ref-chat.mp4`: uma esfera de malha pontilhada que ondula devagar, escura, com a borda e os reflexos acesos):**
+- **A esfera passou de CSS para canvas** (`src/components/orbe.tsx`), porque manchas girando não deformam o contorno. Agora são pontos espalhados numa esfera; cinco ondas lentas somadas empurram a superfície, e cada ponto acende conforme a inclinação dela (borda e reflexos claros, centro escuro). Sem biblioteca.
+- **Reação:** respondendo, fica mais rápida e mais funda; cada trecho de texto (ou tecla, na conversa vazia) dá um empurrão que se desfaz. Para de desenhar fora da tela e fica parada com "reduzir movimento".
+- **Superado:** a esfera em CSS da segunda fatia (as classes de manchas e as animações saíram de `globals.css`; ficou só o halo `.orbe`).
+- **Diferença para o vídeo:** lá é uma malha de hexágonos em 3D; aqui são pontos, sem as linhas entre eles. O movimento e a luz seguem o vídeo; a textura é aproximada.
+**Quarta fatia, no mesmo dia (o Breno usou o chat de verdade e achou três defeitos; pediu a esfera sólida de volta, com o movimento novo, e um X para excluir conversa pela lista):**
+- **"Nova conversa" não voltava para a tela inicial.** Causa: a primeira mensagem troca o endereço de `/chat` para `/chat/<id>`, e o Next guarda a tela de `/chat` com o estado dela; ao voltar, reaparecia a conversa anterior. Correção: o rascunho da resposta é limpo na mesma transição da troca de endereço (`startTransition` em `enviar`).
+- **A tela corria atrás do texto e não dava para ler durante a resposta.** Agora ela nunca rola sozinha enquanto o texto chega. Ao enviar e ao abrir uma conversa, a última pergunta vai para o topo e a resposta cresce para baixo; quem rola é o Breno. A última pergunta e a resposta dela ocupam pelo menos a altura da tela (`grupo`), e a posição de leitura passa de `/chat` para `/chat/<id>` na primeira mensagem (`herdada`).
+- **Esfera sólida com o movimento das ondas:** o mesmo cálculo da malha de pontos, mas pintado com discos sobrepostos na cor que a luz dá em cada ponto, do fundo para a frente. **Superado:** a malha pontilhada da terceira fatia.
+- **X para excluir na lista:** com o mouse em cima da conversa, o ícone dela vira um X; pede confirmação. `excluirConversa` ganhou `ficar`, para a tela não sair de onde está quando a conversa excluída não é a aberta.
+- **Conferido sem custo:** num navegador sem janela, com a rota `/api/chat` trocada por uma resposta inventada (nada chega ao servidor): primeira mensagem, troca de endereço sem piscar, "Nova conversa", mensagem em conversa aberta com a rolagem parada enquanto a resposta cresce. O X foi visto, não clicado.
+**Quinta fatia, no mesmo dia (o Breno não gostou da esfera sólida e mandou outra referência, um vídeo do Pinterest):**
+- **A esfera virou uma bolha de vidro com plasma dentro**, o mais perto possível do vídeo: corpo escuro, borda azul acesa com halo, um miolo de luz que se dobra (azul, violeta, ciano, rosa, um toque de laranja e branco no centro) e fitas finas de luz girando em volta. Ainda em canvas 2D, sem biblioteca: manchas de contorno ondulado somadas como luz e desfocadas, e laços em 3D projetados.
+- **Exceção ao "só azul" da marca (D20, D39):** as cores são as da referência, a pedido do Breno, e valem só para a esfera. Elas não mudam com o tema; o fundo escuro da bolha vem junto, então ela se lê igual no claro e no escuro.
+- **Reação mantida:** respondendo, fica mais rápida, maior e mais clara; cada trecho de texto ou tecla dá um empurrão.
+- **Superado:** a esfera sólida da quarta fatia.
+- **Diferença para o vídeo:** lá é uma simulação 3D com véus de borda nítida; aqui as dobras são mais suaves e as fitas mais regulares. O desfoque usa `ctx.filter`, que o Safari não tem (lá o plasma sai sem desfoque); o Breno usa Chrome.
+**Sexta fatia, no mesmo dia (o Breno: "o visual não ficou igual, ache um jeito de ficar perfeito"):**
+- **A esfera passou a ser o próprio vídeo da referência**, recortado em círculo rente ao aro e tocando em laço (`public/orbe.mp4`, 17 s, com o último segundo fundido no primeiro para o laço não dar tranco; `public/orbe.jpg` é o quadro parado). É o único jeito de ficar igual: desenhar por código chegou perto três vezes e nunca igual.
+- **Reação:** respondendo, o vídeo acelera aos poucos (até 1,9 vez) e a esfera clareia; cada trecho de texto ou tecla dá um pequeno salto de tamanho. A esfera grande toca sempre; a pequena, ao lado das respostas, fica no quadro parado e só toca durante a resposta (várias tocando juntas pesariam à toa).
+- **Risco assumido, a resolver antes de publicar:** o vídeo é de terceiros (pin do Pinterest, título "Pulsing Glowing Plasma Sphere Ai Voice Assistant Interface", enviado por um usuário, sem autor nem licença na página; tem cara de vídeo de banco). Para o uso local do Breno o risco é baixo. Antes de abrir o sistema para a equipe ou mostrar a cliente, comprar a licença no banco de origem ou trocar o arquivo por um vídeo próprio (o componente só precisa de um vídeo quadrado com a bolha centrada).
+- **Limites:** a origem tem 736x414, então a bolha tem cerca de 275 px; acima de uns 200 px na tela ela perde nitidez. A reação é só velocidade, brilho e tamanho: o desenho do plasma não muda com a fala, porque é vídeo gravado.
+- **Superado:** a bolha desenhada em canvas da quinta fatia.
+**Fatias seguintes, no mesmo dia (ajustes pedidos pelo Breno usando o chat):**
+- **Esfera:** só o plasma do vídeo, sem a bolha (uma máscara apaga o vídeo antes do aro); menor (96 px na tela inicial); mais lenta (0,75 vez parada, 1,45 respondendo). Na conversa ela fica só na última resposta, na coluna da esquerda, na altura da última linha, e continua se mexendo depois da resposta.
+- **Passos de ferramenta:** linha do tempo com pontos ligados por um fio (verde feito, azul rodando, vermelho erro), sem caixa. Passos que chegam juntos entram um depois do outro (`atraso`), e parágrafos e itens novos da resposta entram com a animação `entrar`. Conversa guardada abre sem animação.
+- **Ações novas, todas sem custo e sem mexer no histórico:** copiar a resposta por ícone, com o modelo e o custo daquela resposta ao lado; na pergunta, com o mouse em cima, copiar e "editar e mandar de novo" (só devolve o texto ao campo; a mensagem antiga continua lá, porque o histórico não pode ser alterado); renomear a conversa clicando no título (`renomearConversa`, que já existia); botão de ir para o fim quando há conversa abaixo da tela.
+- **Descartado:** refazer a resposta, curtir e ouvir, que a referência do Breno mostrava. Refazer exigiria apagar mensagens do histórico; os outros não têm uso no sistema.
+
+## D55. Listas de escolha e formas padronizadas no sistema todo (2026-11-28)
+
+**Contexto:** o chat ganhou uma lista de escolha própria (cartão arredondado com nome e nota), e as outras telas continuavam com o `<select>` do navegador, que no escuro abre uma caixa quadrada e azul fora da identidade. O Breno pediu para padronizar as listas em todas as páginas e, em seguida, botões e selos em formato arredondado.
+**Decisão:**
+- **Componente único `Lista`** (`src/components/lista.tsx`) no lugar de todo `<select>`: botão que mostra o escolhido e abre um cartão com as opções (nome e, se houver, nota). Serve controlado (`value`, `onChange`) ou dentro de formulário (`name`, `defaultValue`, com campo escondido). Três estilos: `campo`, `pilula` e `solta`. `titulo` deixa um texto fixo no botão, para lista que dispara ação ("Outro formato..."). O cartão é desenhado no `<body>`, em posição fixa: não é cortado por painel com rolagem e abre para cima quando falta espaço. Setas, Enter e Esc funcionam.
+- **Trocados os 9 `<select>` do sistema:** chat (modelo, cliente em foco), Formatos (serve para; formato do roteiro), Copy (oferta em "Criar pautas"; outro formato, persona, formato e nível de consciência na pauta).
+- **Formas:** botão, selo e seletor (abas, filtros) são arredondados por inteiro (`rounded-full`); campo de texto e caixa continuam `rounded-lg`; cartão e painel, `rounded-2xl`. 85 trocas em 35 arquivos, feitas por script com regra por tipo de elemento; selos ganharam um pouco mais de folga dos lados.
+**Descartado:** estilizar o `<select>` do navegador (a lista aberta não aceita estilo no Chrome); biblioteca de componentes (dependência nova para uma lista).
+**Regra daqui para a frente:** lista nova usa `Lista`; botão e selo novos usam `rounded-full`.
+**Conferido:** typecheck e lint do projeto limpos. Por print: listas do chat abrindo para baixo e para cima e escolha pelo teclado; lista de "Novo formato"; botões, selos e abas arredondados nas telas Formatos, Copy e Estudo. **Não conferido na tela:** as listas dentro de uma pauta aberta (persona, formato, consciência) e a de oferta em "Criar pautas"; salvar um formulário com `Lista` (o valor vai por campo escondido, não testado para não alterar dados).
 

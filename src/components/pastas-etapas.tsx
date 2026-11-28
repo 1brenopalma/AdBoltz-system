@@ -100,7 +100,7 @@ export function PainelEtapas({ itens, numerado = true, largo = false }: { itens:
             onClick={fecharPainel}
             aria-label="Fechar"
             title="Fechar (Esc)"
-            className="rounded-lg border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+            className="rounded-full border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
           >
             <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
               <path d="m4 4 8 8M12 4l-8 8" />
@@ -114,7 +114,7 @@ export function PainelEtapas({ itens, numerado = true, largo = false }: { itens:
               type="button"
               disabled={indice === 0}
               onClick={() => abrirPainel(itens[indice - 1].ancora)}
-              className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:invisible"
+              className="rounded-full px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:invisible"
             >
               Anterior: {indice > 0 ? itens[indice - 1].nome : ""}
             </button>
@@ -122,7 +122,7 @@ export function PainelEtapas({ itens, numerado = true, largo = false }: { itens:
               type="button"
               disabled={indice === itens.length - 1}
               onClick={() => abrirPainel(itens[indice + 1].ancora)}
-              className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:invisible"
+              className="rounded-full px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:invisible"
             >
               Próxima: {indice < itens.length - 1 ? itens[indice + 1].nome : ""}
             </button>

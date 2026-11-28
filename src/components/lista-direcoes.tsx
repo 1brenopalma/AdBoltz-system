@@ -1,5 +1,6 @@
 "use client";
 
+import { Lista } from "@/components/lista";
 import { useState, useTransition, type ReactNode } from "react";
 import {
   aceitarSugestoesDeFormato,
@@ -52,7 +53,7 @@ const FORCA: Record<string, { nome: string; tom: Tom }> = {
   baixa: { nome: "dor fraca", tom: "cinza" },
 };
 
-const BOTAO = "rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
+const BOTAO = "rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
 const CAMPO = "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2";
 
 // As pautas de um lote, uma por linha, todas fechadas. Abrir uma mostra o gancho, a dor, a escolha do formato
@@ -115,7 +116,7 @@ export function ListaDirecoes({
           <button
             disabled={pendente}
             onClick={() => rodar(() => aprovarPropostas(loteId))}
-            className="rounded-lg bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+            className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
           >
             Aprovar as {propostas} a decidir
           </button>
@@ -216,7 +217,7 @@ export function ListaDirecoes({
                     <button
                       disabled={pendente}
                       onClick={() => rodar(() => definirStatusDirecao(d.id, "aprovada"))}
-                      className="rounded-lg bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                      className="rounded-full bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                     >
                       Aprovar
                     </button>
@@ -282,24 +283,16 @@ export function ListaDirecoes({
           {alternativas.map((id) => (
             <BotaoFormato key={id} nome={nomeFormato(id) ?? ""} marca="alternativa" desabilitado={pendente} aoClicar={() => rodar(() => escolherFormato(d.id, id))} />
           ))}
-          <select
-            value=""
+          <Lista
+            titulo="Outro formato..."
+            estilo="pilula"
             disabled={pendente}
-            onChange={(e) => {
-              const id = e.target.value;
+            value=""
+            onChange={(id) => {
               if (id) rodar(() => escolherFormato(d.id, id));
             }}
-            className="rounded-lg border border-zinc-300 bg-zinc-50 px-2 py-1.5 text-zinc-700"
-          >
-            <option value="">Outro formato...</option>
-            {disponiveis
-              .filter((f) => !jaMostrados.has(f.id))
-              .map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                </option>
-              ))}
-          </select>
+            opcoes={disponiveis.filter((f) => !jaMostrados.has(f.id)).map((f) => ({ valor: f.id, nome: f.nome }))}
+          />
         </div>
         <p className="mt-2 text-xs text-zinc-500">Sem formato escolhido a pauta não é aprovada.</p>
       </Parte>
@@ -324,41 +317,34 @@ export function ListaDirecoes({
         {(personas.length > 0 || d.persona) && (
           <label className="block space-y-1">
             <span className="text-zinc-500">Persona</span>
-            <select name="persona" defaultValue={d.persona ?? ""} className={CAMPO}>
-              <option value="">Sem persona</option>
-              {[...new Set([...(d.persona ? [d.persona] : []), ...personas])].map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+            <Lista
+              name="persona"
+              defaultValue={d.persona ?? ""}
+              opcoes={[{ valor: "", nome: "Sem persona" }, ...[...new Set([...(d.persona ? [d.persona] : []), ...personas])].map((p) => ({ valor: p, nome: p }))]}
+            />
           </label>
         )}
         <Campo nome="publico" rotulo="Público" valor={d.publico} />
         <label className="block space-y-1">
           <span className="text-zinc-500">Formato do anúncio</span>
-          <select name="formatoAnuncioId" defaultValue={d.formatoAnuncioId ?? ""} className={CAMPO}>
-            <option value="">Sem formato definido</option>
-            {formatosAnuncio
-              .filter((f) => f.id === d.formatoAnuncioId || (f.ativa && serve(f, d.formato)))
-              .map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                </option>
-              ))}
-          </select>
+          <Lista
+            name="formatoAnuncioId"
+            defaultValue={d.formatoAnuncioId ?? ""}
+            opcoes={[
+              { valor: "", nome: "Sem formato definido" },
+              ...formatosAnuncio.filter((f) => f.id === d.formatoAnuncioId || (f.ativa && serve(f, d.formato))).map((f) => ({ valor: f.id, nome: f.nome })),
+            ]}
+          />
         </label>
         <label className="block space-y-1">
           <span className="text-zinc-500">Nível de consciência</span>
-          <select name="consciencia" defaultValue={d.consciencia} className={CAMPO}>
-            {niveis.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
+          <Lista name="consciencia" defaultValue={d.consciencia} opcoes={niveis.map((n) => ({ valor: n, nome: n }))} />
         </label>
         <Campo nome="tipoGancho" rotulo="Tipo de gancho" valor={d.tipoGancho} />
         {d.duracao !== null && <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />}
         <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} largo />
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button disabled={pendente} className="rounded-lg bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+          <button disabled={pendente} className="rounded-full bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
             {pendente ? "Salvando..." : "Salvar edição"}
           </button>
           <button type="button" onClick={() => setEditando(null)} className={BOTAO}>
@@ -407,7 +393,7 @@ function BotaoFormato({
       type="button"
       disabled={desabilitado}
       onClick={aoClicar}
-      className={`rounded-lg px-3 py-1.5 disabled:opacity-50 ${principal ? "bg-acao font-medium text-sobre-acao hover:brightness-110" : "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"}`}
+      className={`rounded-full px-3 py-1.5 disabled:opacity-50 ${principal ? "bg-acao font-medium text-sobre-acao hover:brightness-110" : "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"}`}
     >
       {nome}
       {marca && <span className="ml-1.5 text-xs font-normal opacity-70">{marca}</span>}

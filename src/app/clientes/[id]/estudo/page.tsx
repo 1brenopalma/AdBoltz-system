@@ -556,7 +556,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                             <Campo nome="concorrentes" rotulo="Concorrentes (um por linha)" valor={cliente.concorrentes} multilinha />
                             <Campo nome="publico" rotulo="Público imaginado" valor={cliente.publico} multilinha />
                             <div className="sm:col-span-2">
-                              <button className="rounded-lg bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110">Salvar</button>
+                              <button className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110">Salvar</button>
                             </div>
                           </form>
                         </details>
