@@ -12,6 +12,7 @@ import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
+import { leitorDeItens } from "@/lib/json-parcial";
 import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
 import type { FormatoAnuncio } from "@/db/schema";
 
@@ -68,9 +69,7 @@ export function custoMaximoDirecao(tokensEntrada: number): number {
   return (p.entrada * tokensEntrada + p.saida * DIRECAO.maxTokensSaida) / 1_000_000;
 }
 
-const SaidaDirecao = z.object({
-  direcoes: z.array(
-    z.object({
+const PautaProposta = z.object({
       midia: z.enum(["video", "estatico", "carrossel"]),
       formatoSugerido: z
         .string()
@@ -96,9 +95,8 @@ const SaidaDirecao = z.object({
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
-    }),
-  ),
 });
+const SaidaDirecao = z.object({ direcoes: z.array(PautaProposta) });
 
 const SISTEMA = `Você é diretor de criação de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Sua tarefa agora é só a DIREÇÃO de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
@@ -236,6 +234,8 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const consumo: Consumo = { entrada: 0, saida: 0, cacheEscrita: 0, cacheLeitura: 0, buscas: 0 };
   let streamAtual: ReturnType<Anthropic["messages"]["stream"]> | null = null;
+  // Pautas já guardadas neste lote: o que foi salvo fica, mesmo se a execução parar ou falhar no meio.
+  let salvas = 0;
   const salvarConsumo = (extra: Partial<typeof execucoes.$inferInsert> = {}) =>
     db
       .update(execucoes)
@@ -304,35 +304,6 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       campanha: await blocoCampanha(lote.campanhaId),
     });
 
-    const anthropic = new Anthropic();
-    const stream = anthropic.messages.stream(
-      {
-        model: DIRECAO.modelo,
-        max_tokens: DIRECAO.maxTokensSaida,
-        system: SISTEMA,
-        output_config: { effort: "high", format: zodOutputFormat(SaidaDirecao) },
-        messages: [{ role: "user", content: entrada }],
-      },
-      { signal: controle.signal },
-    );
-    streamAtual = stream;
-    let ultimoAviso = Date.now();
-    stream.on("text", (_d, snapshot) => {
-      if (Date.now() - ultimoAviso < 5000) return;
-      ultimoAviso = Date.now();
-      const feitos = (snapshot.match(/"midia"/g) ?? []).length;
-      registrar("nota", `Escrevendo as direções (${feitos} de ${pedido.quantidade} até agora).`);
-    });
-    const resposta = await stream.finalMessage();
-    streamAtual = null;
-    somarUso(resposta.usage);
-    await salvarConsumo();
-
-    if (resposta.stop_reason === "max_tokens") throw new Error("A resposta veio cortada. Nada foi salvo.");
-    const texto = resposta.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
-    const saida = SaidaDirecao.safeParse(JSON.parse(texto));
-    if (!saida.success) throw new Error("As direções vieram num formato inesperado. Nada foi salvo.");
-
     // Quais códigos de evidência da análise são fala do público, para contar em cada pauta (D38).
     const codigosDaAnalise = (analise.conteudo as AnaliseGuardada).codigos ?? {};
     const idsDasEvidencias = Object.values(codigosDaAnalise);
@@ -345,44 +316,83 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
     );
     const codigosDePublico = new Set(Object.entries(codigosDaAnalise).filter(([, id]) => doPublico.has(id)).map(([codigo]) => codigo.toUpperCase()));
     const forcaLimpa = (t: string) => {
-      const f = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+      const f = t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
       return f.startsWith("alt") ? "alta" : f.startsWith("med") ? "media" : f.startsWith("baix") ? "baixa" : null;
     };
 
-    await db.insert(direcoes).values(
-      saida.data.direcoes.map((d, i) => ({
-        loteId: lote.id,
-        ordem: i + 1,
-        formato: d.midia,
-        // O formato fica em aberto até o Breno escolher; o Claude só sugere (D30).
-        formatoAnuncioId: null,
-        formatoSugeridoId: formatoDoCodigo(d.formatoSugerido, d.midia),
-        formatosAlternativos: [
-          ...new Set(
-            d.formatosAlternativos
-              .map((c) => formatoDoCodigo(c, d.midia))
-              .filter((id): id is string => Boolean(id) && id !== formatoDoCodigo(d.formatoSugerido, d.midia)),
-          ),
-        ].slice(0, 2),
-        // Só vale a persona que existe na análise (comparação sem diferença de maiúsculas e espaços).
-        persona: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.nome ?? null,
-        dor: d.dor.trim() || null,
-        forcaDor: forcaLimpa(d.forcaDaDor),
-        falasPublico: d.evidencias.filter((c) => codigosDePublico.has(c.trim().toUpperCase())).length,
-        duracao: d.duracao.trim() || null,
-        publico: d.publico,
-        consciencia: d.consciencia,
-        angulo: d.angulo,
-        tipoGancho: d.tipoGancho,
-        inicioGancho: d.inicioGancho,
-        promessa: d.promessa,
-        evidencias: d.evidencias,
-        porque: d.porque,
-        // Sem estrutura: as partes do vídeo vêm do formato que o Breno escolher (D32).
-        estruturaId: null,
-      })),
+    // Cada pauta é guardada assim que o Claude termina de escrevê-la (D57): a pasta Pautas enche aos poucos,
+    // em vez de receber o lote inteiro no fim. As gravações vão em fila, na ordem em que as pautas chegam.
+    let gravacoes: Promise<unknown> = Promise.resolve();
+    let ilegiveis = 0;
+    const guardar = (item: unknown) => {
+      const lida = PautaProposta.safeParse(item);
+      if (!lida.success) {
+        ilegiveis++;
+        return;
+      }
+      const d = lida.data;
+      const ordem = ++salvas;
+      const sugerido = formatoDoCodigo(d.formatoSugerido, d.midia);
+      gravacoes = gravacoes.then(async () => {
+        await db.insert(direcoes).values({
+          loteId: lote.id,
+          ordem,
+          formato: d.midia,
+          // O formato fica em aberto até o Breno escolher; o Claude só sugere (D30).
+          formatoAnuncioId: null,
+          formatoSugeridoId: sugerido,
+          formatosAlternativos: [
+            ...new Set(d.formatosAlternativos.map((c) => formatoDoCodigo(c, d.midia)).filter((id): id is string => Boolean(id) && id !== sugerido)),
+          ].slice(0, 2),
+          // Só vale a persona que existe na análise (comparação sem diferença de maiúsculas e espaços).
+          persona: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.nome ?? null,
+          dor: d.dor.trim() || null,
+          forcaDor: forcaLimpa(d.forcaDaDor),
+          falasPublico: d.evidencias.filter((c) => codigosDePublico.has(c.trim().toUpperCase())).length,
+          duracao: d.duracao.trim() || null,
+          publico: d.publico,
+          consciencia: d.consciencia,
+          angulo: d.angulo,
+          tipoGancho: d.tipoGancho,
+          inicioGancho: d.inicioGancho,
+          promessa: d.promessa,
+          evidencias: d.evidencias,
+          porque: d.porque,
+          // Sem estrutura: as partes do vídeo vêm do formato que o Breno escolher (D32).
+          estruturaId: null,
+        });
+        // O evento "pauta" faz a tela reler a pasta (painel-execucao.tsx e aviso-execucao.tsx).
+        registrar("pauta", `Pauta ${ordem} de ${pedido.quantidade} pronta: ${d.angulo}`);
+      });
+    };
+    const ler = leitorDeItens(guardar);
+
+    const anthropic = new Anthropic();
+    const stream = anthropic.messages.stream(
+      {
+        model: DIRECAO.modelo,
+        max_tokens: DIRECAO.maxTokensSaida,
+        system: SISTEMA,
+        output_config: { effort: "high", format: zodOutputFormat(SaidaDirecao) },
+        messages: [{ role: "user", content: entrada }],
+      },
+      { signal: controle.signal },
     );
-    const resumo = `${saida.data.direcoes.length} pautas propostas. Escolha o formato de cada uma e aprove.`;
+    streamAtual = stream;
+    stream.on("text", (pedaco) => ler(pedaco));
+    const resposta = await stream.finalMessage();
+    streamAtual = null;
+    somarUso(resposta.usage);
+    await gravacoes;
+    await salvarConsumo();
+
+    const cortada = resposta.stop_reason === "max_tokens";
+    if (salvas === 0) {
+      throw new Error(cortada ? "A resposta veio cortada antes da primeira pauta. Nada foi salvo." : "As direções vieram num formato inesperado. Nada foi salvo.");
+    }
+    if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} pautas.`);
+    if (ilegiveis) registrar("aviso", `${ilegiveis} pauta(s) vieram num formato inesperado e não foram guardadas.`);
+    const resumo = `${salvas} pautas propostas. Escolha o formato de cada uma e aprove.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(DIRECAO.modelo, consumo))}.`);
     await aguardar();
     await salvarConsumo({ status: "concluida", concluidoEm: new Date(), resumo });
@@ -390,7 +400,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
     if (controle.signal.aborted) {
       const parcial = streamAtual?.currentMessage?.usage;
       if (parcial) somarUso(parcial);
-      registrar("aviso", "Parada por você. Nenhuma direção foi salva.");
+      registrar("aviso", salvas ? `Parada por você. As ${salvas} pautas já prontas ficam guardadas.` : "Parada por você. Nenhuma pauta foi salva.");
       await aguardar();
       await salvarConsumo({ status: "interrompida", concluidoEm: new Date(), resumo: "Parada por você." });
     } else {
@@ -400,7 +410,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       const cortada = parcial?.stop_reason === "max_tokens";
       const mensagem = cortada
         ? "A resposta passou do limite de saída e veio cortada. Nada foi salvo, mas a chamada foi cobrada."
-        : mensagemDeErro(erro);
+        : mensagemDeErro(erro) + (salvas ? ` As ${salvas} pautas já prontas ficam guardadas.` : "");
       registrar("erro", mensagem);
       await aguardar();
       await salvarConsumo({ status: "erro", concluidoEm: new Date(), erro: mensagem });

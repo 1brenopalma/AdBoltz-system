@@ -836,3 +836,23 @@ Junto com isso:
 **Regra daqui para a frente:** lista nova usa `Lista`; botão e selo novos usam `rounded-full`.
 **Conferido:** typecheck e lint do projeto limpos. Por print: listas do chat abrindo para baixo e para cima e escolha pelo teclado; lista de "Novo formato"; botões, selos e abas arredondados nas telas Formatos, Copy e Estudo. **Não conferido na tela:** as listas dentro de uma pauta aberta (persona, formato, consciência) e a de oferta em "Criar pautas"; salvar um formulário com `Lista` (o valor vai por campo escondido, não testado para não alterar dados).
 
+## D56. O chat é a home do sistema (2026-11-28)
+
+**Contexto:** a home (`/`) era a lista de clientes com o cadastro de cliente novo, e o Chat era o primeiro item do grupo "Agência", abaixo das telas do cliente. O Breno pediu o chat como home, no topo da navegação, com ícone de estrela de IA.
+**Decisão:**
+- `/` redireciona para `/chat`. O logo do menu também leva ao chat.
+- A lista de clientes e o cadastro foram para `/clientes` (`src/app/clientes/page.tsx`, o mesmo conteúdo). O item "Clientes" do menu e o link "Todos os clientes e novo cliente" do seletor apontam para lá.
+- No menu, o Chat é o primeiro item, sozinho, acima das telas do cliente, com o ícone `IconeEstrelaIA` (duas estrelas de quatro pontas). As conversas da lista do chat continuam com o balão.
+**Descartado:** servir o chat direto em `/` sem redirecionar. Daria dois endereços para a mesma tela e obrigaria a trocar os endereços `/chat` espalhados (revalidação, exclusão, troca de endereço da primeira mensagem).
+**Conferido:** por print: `/` abre o chat, o item Chat aparece no topo marcado, `/clientes` mostra a lista e o cadastro.
+
+
+## D57. As pautas aparecem na pasta uma a uma, e o chat ocupa a tela inteira (2026-11-28)
+
+**Contexto:** a direção do lote é uma chamada só, e as pautas só eram gravadas no fim, todas de uma vez. O Breno pediu que cada pauta apareça na pasta assim que ficar pronta. No mesmo dia pediu o chat ocupando a largura toda da tela.
+**Decisão:**
+- A direção continua sendo uma chamada só (mesmo custo, e o Claude continua vendo o lote inteiro para variar persona, mensagem e formato). O código lê a resposta enquanto ela chega (`leitorDeItens`, `src/lib/json-parcial.ts`) e grava cada pauta em `direcoes` quando ela fecha, com um evento `pauta` na execução. As telas que acompanham a execução (`painel-execucao.tsx`, `aviso-execucao.tsx`) atualizam a página a cada evento `pauta`.
+- O que já foi gravado fica: parar no meio, erro no meio ou resposta cortada no limite de saída mantêm as pautas prontas (antes, nada era salvo). Resposta cortada com pelo menos uma pauta termina como concluída, com aviso.
+- Chat em tela inteira: a tela marca `data-tela-cheia` e o `layout.tsx` solta o limite de largura (`has-[[data-tela-cheia]]:max-w-none`). As outras telas continuam na coluna de leitura.
+**Descartado:** uma chamada por pauta. Cada pauta apareceria separada do mesmo jeito, mas o custo de entrada (método, análise, anúncios) se repetiria a cada pauta e o Claude perderia a visão do lote, que é o que garante a diversidade.
+**Conferido:** o leitor, por teste com a resposta chegando em pedaços de 1, 3, 7 e 50 caracteres, com chaves e aspas dentro do texto, e com a resposta cortada no meio. Chat em tela inteira, por print. **Não conferido:** uma direção de verdade (é paga); a pasta enchendo na tela durante a execução.

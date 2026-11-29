@@ -5,10 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AvatarCliente } from "@/components/avatar-cliente";
 import {
-  IconeChat,
   IconeClientes,
   IconeCopy,
   IconeDesempenho,
+  IconeEstrelaIA,
   IconeEstudo,
   IconeExecucoes,
   IconeFormatos,
@@ -64,8 +64,7 @@ const DO_CLIENTE = [
 
 // Telas da agência, que não dependem do cliente.
 const DA_AGENCIA = [
-  { href: "/chat", nome: "Chat", Icone: IconeChat },
-  { href: "/", nome: "Clientes", Icone: IconeClientes },
+  { href: "/clientes", nome: "Clientes", Icone: IconeClientes },
   { href: "/formatos", nome: "Formatos", Icone: IconeFormatos },
   { href: "/metodo", nome: "Método", Icone: IconeMetodo },
 ] as const;
@@ -73,8 +72,8 @@ const DA_AGENCIA = [
 // Altura de um item mais o espaço até o próximo: é o passo do marcador que desliza.
 const PASSO = 42;
 
-// Menu lateral da plataforma: logo, as telas do cliente (Estudo, Copy, Desempenho, Execuções), as da agência
-// (Chat, Clientes, Formatos, Método) e, embaixo, o tema e o seletor de cliente. Recolhido, mostra só os ícones.
+// Menu lateral da plataforma: logo, o Chat (a home, D56), as telas do cliente (Estudo, Copy, Desempenho,
+// Execuções), as da agência (Clientes, Formatos, Método) e, embaixo, o tema e o seletor de cliente. Recolhido, mostra só os ícones.
 // O item atual é marcado por uma faixa que desliza de um item para o outro.
 export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo: ReactNode }) {
   const caminho = usePathname();
@@ -112,7 +111,8 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
 
   const urlFoto = (c: ClienteMenu) => (c.foto ? `/api/clientes/${c.id}/foto?v=${encodeURIComponent(c.foto)}` : null);
   const ativoCliente = daUrl ? DO_CLIENTE.findIndex((s) => s.pedaco === secaoAtual) : -1;
-  const ativoAgencia = daUrl ? -1 : DA_AGENCIA.findIndex((s) => (s.href === "/" ? caminho === "/" : caminho.startsWith(s.href)));
+  const ativoAgencia = daUrl ? -1 : DA_AGENCIA.findIndex((s) => caminho.startsWith(s.href));
+  const noChat = caminho === "/" || caminho.startsWith("/chat");
   const visiveis = clientes.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
   const largura = recolhido ? "w-[4.5rem]" : "w-64 max-md:w-[4.5rem]";
   const soIcone = recolhido ? "justify-center" : "max-md:justify-center";
@@ -135,6 +135,12 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
       </div>
 
       <nav className="flex flex-1 flex-col overflow-y-auto px-3 pb-3">
+        {/* O chat é a home do sistema (D56): primeiro item, acima das telas do cliente. */}
+        <Grupo ativo={noChat ? 0 : -1}>
+          <Item href="/chat" ativo={noChat} nome="Chat" icone={<IconeEstrelaIA />} soIcone={soIcone} recolhido={recolhido} />
+        </Grupo>
+
+        <div className="mx-1 my-4 border-t border-zinc-200" />
         {!recolhido && <p className="truncate px-3 pb-1.5 text-xs text-zinc-400 max-md:hidden">{cliente ? cliente.nome : "Escolha um cliente"}</p>}
         <Grupo ativo={ativoCliente}>
           {DO_CLIENTE.map(({ pedaco, nome, Icone }, i) => (
@@ -203,7 +209,7 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
                 {visiveis.length === 0 && <p className="px-3 py-2 text-sm text-zinc-500">Nenhum cliente com esse nome.</p>}
               </div>
               <Link
-                href="/"
+                href="/clientes"
                 onClick={() => setListaAberta(false)}
                 className="block border-t border-zinc-200 px-3 py-2 text-sm text-sky-700 hover:bg-zinc-100"
               >

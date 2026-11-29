@@ -111,7 +111,9 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
       ultimoId.current = dados.eventos[dados.eventos.length - 1].id;
       setEventos((anteriores) => [...anteriores, ...dados.eventos]);
       // Trechos novos: atualiza a lista de evidências da página, no máximo a cada 8 segundos.
-      if (dados.eventos.some((e) => e.tipo === "evidencia") && Date.now() - ultimaAtualizacaoDaPagina.current > 8000) {
+      // Pauta nova (direção do lote, D57): atualiza na hora, para ela aparecer na pasta.
+      const pautaNova = dados.eventos.some((e) => e.tipo === "pauta");
+      if (pautaNova || (dados.eventos.some((e) => e.tipo === "evidencia") && Date.now() - ultimaAtualizacaoDaPagina.current > 8000)) {
         ultimaAtualizacaoDaPagina.current = Date.now();
         router.refresh();
       }
@@ -149,7 +151,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
   const contar = (tipo: string) => eventos.filter((e) => e.tipo === tipo).length;
   const trechos = contar("evidencia");
   const verificados = eventos.filter((e) => e.tipo === "evidencia" && e.texto.startsWith("Trecho salvo e verificado")).length;
-  const atual = [...eventos].reverse().find((e) => ["nota", "busca", "leitura", "pagina", "evidencia", "aviso"].includes(e.tipo));
+  const atual = [...eventos].reverse().find((e) => ["nota", "busca", "leitura", "pagina", "evidencia", "pauta", "aviso"].includes(e.tipo));
   const indiceEtapa = eventos.map((e) => e.tipo).lastIndexOf("etapa");
   const etapa = indiceEtapa >= 0 ? eventos[indiceEtapa] : null;
   const buscasNaEtapa = indiceEtapa >= 0 ? eventos.slice(indiceEtapa).filter((e) => e.tipo === "busca").length : 0;

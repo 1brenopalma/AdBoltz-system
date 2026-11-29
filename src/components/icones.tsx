@@ -199,3 +199,13 @@ export function IconeCopiar({ className = "h-4 w-4" }: P) {
     </svg>
   );
 }
+
+// Estrela de IA: uma estrela de quatro pontas grande e uma pequena. É o ícone do Chat no menu.
+export function IconeEstrelaIA({ className = "h-5 w-5" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M10 4c.6 4 2.500 5.900 6.500 6.500-4 .6-5.900 2.500-6.500 6.500-.6-4-2.500-5.900-6.500-6.500 4-.6 5.900-2.500 6.500-6.500Z" />
+      <path d="M18.500 14.500c.25 1.700 1.050 2.500 2.750 2.750-1.700.25-2.500 1.050-2.750 2.750-.25-1.700-1.050-2.500-2.750-2.750 1.700-.25 2.500-1.050 2.750-2.750Z" />
+    </svg>
+  );
+}

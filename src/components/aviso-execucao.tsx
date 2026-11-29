@@ -40,7 +40,9 @@ export function AvisoExecucao({
         ultimoId.current = dados.eventos[dados.eventos.length - 1].id;
         setPasso(dados.eventos[dados.eventos.length - 1].texto);
         // Trechos novos: atualiza a página no máximo a cada 8 segundos.
-        if (dados.eventos.some((e) => e.tipo === "evidencia") && Date.now() - ultimaAtualizacao.current > 8000) {
+        // Pauta nova (direção do lote, D57): atualiza na hora, para ela aparecer na pasta.
+        const pautaNova = dados.eventos.some((e) => e.tipo === "pauta");
+        if (pautaNova || (dados.eventos.some((e) => e.tipo === "evidencia") && Date.now() - ultimaAtualizacao.current > 8000)) {
           ultimaAtualizacao.current = Date.now();
           router.refresh();
         }

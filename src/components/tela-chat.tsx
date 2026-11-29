@@ -377,7 +377,7 @@ export function TelaChat({
   const semChave = !temChave && <p className="text-red-700">Falta a chave ANTHROPIC_API_KEY no arquivo .env.local (veja o README).</p>;
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] gap-3 text-sm">
+    <div data-tela-cheia className="flex h-[calc(100vh-4rem)] gap-3 text-sm">
       {/* Conversas */}
       <aside className="flex w-60 shrink-0 flex-col rounded-2xl border border-zinc-200 bg-white p-2.5 max-lg:hidden">
         <Link
