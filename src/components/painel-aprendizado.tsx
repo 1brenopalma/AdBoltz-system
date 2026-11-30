@@ -27,12 +27,12 @@ export function PainelAprendizado({ resumo, deOutros, limpar }: { resumo: Resumo
       </summary>
       <div className="space-y-3 border-t border-zinc-100 px-3 py-3">
         <p className="text-zinc-600">
-          Conta cada pauta aprovada com o formato que você escolheu. No lote seguinte, o Claude vê essas escolhas e
-          sugere parecido para pautas parecidas. É a sua preferência, não o resultado dos anúncios: quando os números
+          Conta cada conceito aprovado com o formato que você escolheu. No lote seguinte, o Claude vê essas escolhas e
+          sugere parecido para conceitos parecidos. É a sua preferência, não o resultado dos anúncios: quando os números
           da Meta estiverem ligados aos roteiros, o desempenho deve pesar mais.
         </p>
         {resumo.total === 0 ? (
-          <p className="text-zinc-500">Aprove pautas com formato escolhido para começar.</p>
+          <p className="text-zinc-500">Aprove conceitos com formato escolhido para começar.</p>
         ) : (
           <>
             <div>
@@ -60,7 +60,7 @@ export function PainelAprendizado({ resumo, deOutros, limpar }: { resumo: Resumo
             <button
               disabled={pendente}
               onClick={() => {
-                if (!window.confirm("Limpar o aprendizado de formatos deste cliente? As pautas e os roteiros ficam; só deixam de servir de exemplo.")) return;
+                if (!window.confirm("Limpar o aprendizado de formatos deste cliente? Os conceitos e os roteiros ficam; só deixam de servir de exemplo.")) return;
                 iniciar(async () => {
                   try {
                     setErro(null);

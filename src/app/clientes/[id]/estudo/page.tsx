@@ -458,7 +458,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ajuda: (
               <p>
                 Uma chamada ao Claude com todas as evidências. Cada item do resultado aponta para os trechos que o sustentam. O resultado fica na
-                pasta Análise e é a base das pautas. Só é preciso refazer quando entrarem evidências novas.
+                pasta Análise e é a base dos conceitos. Só é preciso refazer quando entrarem evidências novas.
               </p>
             ),
             conteudo: (
@@ -475,9 +475,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   titulo={!analise ? "Rodar a primeira análise" : analiseVelha ? "Há evidências novas desde a última análise" : "Refazer a análise"}
                   apoio={
                     !analise
-                      ? "Sem análise não há personas nem dores para as pautas."
+                      ? "Sem análise não há personas nem dores para os conceitos."
                       : analiseVelha
-                        ? "O que foi coletado depois dela ainda não entra nas pautas nem nos roteiros."
+                        ? "O que foi coletado depois dela ainda não entra nos conceitos nem nos roteiros."
                         : "Nada novo desde a última. Só é preciso refazer quando entrarem evidências novas."
                   }
                   lado={analiseVelha ? <Selo tom="ambar" icone="atencao">desatualizada</Selo> : undefined}
@@ -514,7 +514,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
               <>
                 <p>Dados: o que o cliente vende, o site, os concorrentes e o público. Alimentam as coletas.</p>
                 <p>
-                  Regras e compliance: entram em toda pauta e em todo roteiro deste cliente, e viram itens da checagem. Cada vez que você salva
+                  Regras e compliance: entram em todo conceito e em todo roteiro deste cliente, e viram itens da checagem. Cada vez que você salva
                   as regras, uma versão nova é guardada.
                 </p>
                 <p>

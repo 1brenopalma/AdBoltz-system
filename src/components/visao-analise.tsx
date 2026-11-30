@@ -137,7 +137,7 @@ export function VisaoAnalise({
       <div className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
         {personas === undefined ? (
           <p className="px-4 py-2.5 text-sm text-zinc-500">
-            Esta análise é anterior às personas. Refaça a análise para a direção dos criativos poder se espalhar entre
+            Esta análise é anterior às personas. Refaça a análise para a criação de conceitos poder se espalhar entre
             elas.
           </p>
         ) : (

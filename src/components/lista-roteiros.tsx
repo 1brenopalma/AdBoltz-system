@@ -21,12 +21,12 @@ export type RoteiroTela = {
 };
 
 export type ItemRoteiros = {
-  direcaoId: string;
+  conceitoId: string;
   ordem: number;
-  formato: string;
+  midia: string;
   duracao: string | null;
   inicioGancho: string;
-  // Título do documento (o ângulo da pauta). Sem ele, usa o início do gancho.
+  // Título do documento (o ângulo do conceito). Sem ele, usa o início do gancho.
   titulo?: string;
   // Propriedades mostradas no topo do documento: lote, formato, persona, dor...
   propriedades?: { rotulo: string; valor: string }[];
@@ -41,10 +41,10 @@ const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atenca
 const MODO: Record<string, string> = { lote: "escrita na fila", chat: "escrito no chat" };
 
 // Os roteiros de um lote, um por linha. Clicar abre o roteiro como documento, por cima da tela.
-export function ListaRoteiros({ itens, formatos }: { itens: ItemRoteiros[]; formatos: Record<string, string> }) {
+export function ListaRoteiros({ itens, midias }: { itens: ItemRoteiros[]; midias: Record<string, string> }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const comRoteiro = itens.filter((i) => i.versoes.length > 0);
-  const indice = comRoteiro.findIndex((i) => i.direcaoId === aberto);
+  const indice = comRoteiro.findIndex((i) => i.conceitoId === aberto);
   const atual = indice >= 0 ? comRoteiro[indice] : null;
 
   return (
@@ -52,10 +52,10 @@ export function ListaRoteiros({ itens, formatos }: { itens: ItemRoteiros[]; form
       <ol className="space-y-2">
         {itens.map((item) => {
           const v = item.versoes[0];
-          const midia = `${formatos[item.formato] ?? item.formato}${item.duracao ? ` · ${item.duracao}` : ""}`;
+          const midia = `${midias[item.midia] ?? item.midia}${item.duracao ? ` · ${item.duracao}` : ""}`;
           if (!v) {
             return (
-              <li key={item.direcaoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">
+              <li key={item.conceitoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">
                 <span className="font-mono text-xs text-zinc-400">#{item.ordem}</span>
                 <span className="min-w-0 flex-1 truncate">{item.titulo ?? `“${item.inicioGancho}...”`}</span>
                 <Selo tom="cinza">sem roteiro ainda</Selo>
@@ -65,10 +65,10 @@ export function ListaRoteiros({ itens, formatos }: { itens: ItemRoteiros[]; form
           const falhas = v.checagem.filter((c) => !c.ok).length;
           const st = STATUS[v.status] ?? { nome: v.status, tom: "cinza" as Tom };
           return (
-            <li key={item.direcaoId}>
+            <li key={item.conceitoId}>
               <button
                 type="button"
-                onClick={() => setAberto(item.direcaoId)}
+                onClick={() => setAberto(item.conceitoId)}
                 aria-haspopup="dialog"
                 className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left text-sm transition-colors hover:border-zinc-300 hover:bg-zinc-100/60"
               >
@@ -101,13 +101,13 @@ export function ListaRoteiros({ itens, formatos }: { itens: ItemRoteiros[]; form
 
       {atual && (
         <Documento
-          key={atual.direcaoId}
+          key={atual.conceitoId}
           item={atual}
-          midia={`${formatos[atual.formato] ?? atual.formato}${atual.duracao ? ` · ${atual.duracao}` : ""}`}
+          midia={`${midias[atual.midia] ?? atual.midia}${atual.duracao ? ` · ${atual.duracao}` : ""}`}
           posicao={indice + 1}
           total={comRoteiro.length}
-          anterior={comRoteiro[indice - 1]?.direcaoId ?? null}
-          proximo={comRoteiro[indice + 1]?.direcaoId ?? null}
+          anterior={comRoteiro[indice - 1]?.conceitoId ?? null}
+          proximo={comRoteiro[indice + 1]?.conceitoId ?? null}
           ir={setAberto}
         />
       )}
@@ -148,7 +148,7 @@ function Documento({
   total: number;
   anterior: string | null;
   proximo: string | null;
-  ir: (direcaoId: string | null) => void;
+  ir: (conceitoId: string | null) => void;
 }) {
   const atual = item.versoes[0];
   // Versão em leitura: a atual, ou uma anterior escolhida na lista de versões.
@@ -319,7 +319,7 @@ function Documento({
                   <button
                     type="button"
                     disabled={pendente}
-                    onClick={() => rodar(() => (acao === "reprovar" ? avaliarRoteiro(atual.id, "reprovado", texto) : reescreverRoteiro(item.direcaoId, texto)))}
+                    onClick={() => rodar(() => (acao === "reprovar" ? avaliarRoteiro(atual.id, "reprovado", texto) : reescreverRoteiro(item.conceitoId, texto)))}
                     className="w-full rounded-full bg-acao px-3 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                   >
                     {pendente ? "Enviando..." : acao === "reprovar" ? "Reprovar" : "Confirmar e reescrever"}
@@ -391,8 +391,8 @@ function Documento({
             <section className="border-t border-zinc-200 pt-4">
               <BotaoExcluir
                 rotulo="Excluir roteiro"
-                confirmacao={`Excluir o roteiro #${item.ordem}${item.versoes.length > 1 ? `, com as ${item.versoes.length} versões` : ""}? A pauta continua aprovada e volta a ficar sem roteiro.`}
-                acao={() => excluirRoteiro(item.direcaoId)}
+                confirmacao={`Excluir o roteiro #${item.ordem}${item.versoes.length > 1 ? `, com as ${item.versoes.length} versões` : ""}? O conceito continua aprovado e volta a ficar sem roteiro.`}
+                acao={() => excluirRoteiro(item.conceitoId)}
                 depois={() => ir(null)}
               />
             </section>

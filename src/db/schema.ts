@@ -25,7 +25,7 @@ export const clientes = pgTable("clientes", {
   // Público que o Breno imagina, se souber.
   publico: text("publico"),
   // Regras de compliance do cliente (ex.: política da Meta, conselho de classe). Vazio = sem regra (D24).
-  // Entra na direção, na escrita e na checagem dos roteiros.
+  // Entra na criação de conceitos, na escrita e na checagem dos roteiros.
   compliance: text("compliance"),
   // Nome do arquivo da foto em data/fotos (muda a cada troca, o que também renova o cache do navegador).
   foto: text("foto"),
@@ -167,7 +167,7 @@ export const metodos = pgTable("metodos", {
 });
 
 // Estrutura de anúncio de vídeo: as partes que vêm depois dos 3 ganchos, em ordem, cada uma com a instrução
-// de como escrevê-la. Editável na tela "Método". Arquivar em vez de apagar: direções antigas apontam para ela.
+// de como escrevê-la. Arquivar em vez de apagar: conceitos antigos apontam para ela.
 export const estruturas = pgTable("estruturas", {
   id: uuid("id").primaryKey().defaultRandom(),
   nome: text("nome").notNull(),
@@ -179,8 +179,8 @@ export const estruturas = pgTable("estruturas", {
 });
 
 // Formato de anúncio no vocabulário da AdBoltz (Falando para câmera, Depoimento, Tela Verde...): quem aparece
-// e como o criativo é executado. Diferente da mídia (vídeo falado, narrado, estático, carrossel) e da estrutura
-// (as partes do roteiro). Editável na tela "Método". Arquivar em vez de apagar: direções antigas apontam para ele.
+// e como o criativo é executado. Diferente da mídia (vídeo, estático, carrossel) e da estrutura
+// (as partes do roteiro). Editável na tela "Formatos". Arquivar em vez de apagar: conceitos antigos apontam para ele.
 export const formatosAnuncio = pgTable("formatos_anuncio", {
   id: uuid("id").primaryKey().defaultRandom(),
   numero: integer("numero"), // número na lista da AdBoltz, quando veio dela
@@ -221,7 +221,7 @@ export const referencias = pgTable("referencias", {
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Um lote de criativos: primeiro as direções (aprovadas pelo Breno), depois os roteiros.
+// Um lote de criativos: primeiro os conceitos (aprovados pelo Breno), depois os roteiros.
 export const lotes = pgTable("lotes", {
   id: uuid("id").primaryKey().defaultRandom(),
   clienteId: uuid("cliente_id")
@@ -234,22 +234,21 @@ export const lotes = pgTable("lotes", {
   // Versões do método usadas, para saber depois com que regras o lote foi feito.
   metodoGlobalId: uuid("metodo_global_id").references(() => metodos.id, { onDelete: "set null" }),
   metodoClienteId: uuid("metodo_cliente_id").references(() => metodos.id, { onDelete: "set null" }),
-  // quantidade, formatos (as mídias), formatosAnuncio, durações, estruturas, observação do Breno
+  // quantidade, midias, formatosAnuncio, durações, estruturas (só lotes antigos), observação do Breno
   pedido: jsonb("pedido").notNull(),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Direção de um criativo: o que será escrito, antes de escrever.
-export const direcoes = pgTable("direcoes", {
+// Conceito de um criativo: o que será escrito, antes de escrever (nome antigo na D60).
+export const conceitos = pgTable("conceitos", {
   id: uuid("id").primaryKey().defaultRandom(),
   loteId: uuid("lote_id")
     .notNull()
     .references(() => lotes.id, { onDelete: "cascade" }),
   ordem: integer("ordem").notNull(),
-  // A MÍDIA do criativo (na tela: "Mídia"): video_falado | video_narrado | estatico | carrossel.
-  // O nome da coluna é antigo; o formato no vocabulário da AdBoltz fica em formatoAnuncioId.
-  formato: text("formato").notNull(),
-  // Formato de anúncio ESCOLHIDO pelo Breno na revisão (D30). Nulo = ainda não escolheu (ou direção antiga,
+  // A mídia do criativo: video | estatico | carrossel (D43). O formato de anúncio fica em formatoAnuncioId.
+  midia: text("midia").notNull(),
+  // Formato de anúncio ESCOLHIDO pelo Breno na revisão (D30). Nulo = ainda não escolheu (ou conceito antigo,
   // ou nenhum formato serve à mídia). O roteiro é escrito para este.
   formatoAnuncioId: uuid("formato_anuncio_id").references(() => formatosAnuncio.id, { onDelete: "set null" }),
   // O que o Claude sugeriu: um formato e até duas alternativas (ids). A diferença entre o sugerido e o
@@ -258,13 +257,13 @@ export const direcoes = pgTable("direcoes", {
   formatosAlternativos: jsonb("formatos_alternativos"),
   // true = esta escolha não entra mais no aprendizado (o Breno limpou o histórico).
   foraDoAprendizado: boolean("fora_do_aprendizado").notNull().default(false),
-  // Nome da persona da análise a que o criativo fala (nulo em direções antigas ou análise sem personas).
+  // Nome da persona da análise a que o criativo fala (nulo em conceitos antigos ou análise sem personas).
   persona: text("persona"),
-  // A dor, o desejo ou a objeção da análise que a pauta ataca, e a força dela na análise: alta | media | baixa (D38).
-  // Nulos em pautas anteriores.
+  // A dor, o desejo ou a objeção da análise que o conceito ataca, e a força dela na análise: alta | media | baixa (D38).
+  // Nulos em conceitos anteriores à D38.
   dor: text("dor"),
   forcaDor: text("forca_dor"),
-  // Quantas das evidências da pauta são fala do público (fonte "publico"). Contado pelo código, não pelo Claude.
+  // Quantas das evidências do conceito são fala do público (fonte "publico"). Contado pelo código, não pelo Claude.
   falasPublico: integer("falas_publico"),
   duracao: text("duracao"), // ex.: "20 a 30 s"; nulo para estático e carrossel
   publico: text("publico").notNull(),
@@ -277,21 +276,21 @@ export const direcoes = pgTable("direcoes", {
   porque: text("porque").notNull(),
   // Estrutura do vídeo (nula em estático e carrossel; nula em vídeo antigo = estrutura clássica).
   estruturaId: uuid("estrutura_id").references(() => estruturas.id, { onDelete: "set null" }),
-  // proposta | aprovada | descartada
-  status: text("status").notNull().default("proposta"),
+  // proposto | aprovado | descartado
+  status: text("status").notNull().default("proposto"),
   editada: boolean("editada").notNull().default(false),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Roteiro escrito a partir de uma direção aprovada. Reescrever cria uma versão nova (a mais alta vale).
+// Roteiro escrito a partir de um conceito aprovado. Reescrever cria uma versão nova (a mais alta vale).
 export const roteiros = pgTable("roteiros", {
   id: uuid("id").primaryKey().defaultRandom(),
-  direcaoId: uuid("direcao_id")
+  conceitoId: uuid("conceito_id")
     .notNull()
-    .references(() => direcoes.id, { onDelete: "cascade" }),
+    .references(() => conceitos.id, { onDelete: "cascade" }),
   execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
   versao: integer("versao").notNull(),
-  // lote (Batch API) | imediato
+  // lote (Batch API) | imediato | chat
   modo: text("modo").notNull(),
   // Saída estruturada do Claude (ganchos, corpo, CTA, direção de cena, legenda, fatos usados, dúvidas).
   conteudo: jsonb("conteudo").notNull(),
@@ -405,7 +404,7 @@ export type Estrutura = typeof estruturas.$inferSelect;
 export type FormatoAnuncio = typeof formatosAnuncio.$inferSelect;
 export type Referencia = typeof referencias.$inferSelect;
 export type Lote = typeof lotes.$inferSelect;
-export type Direcao = typeof direcoes.$inferSelect;
+export type Conceito = typeof conceitos.$inferSelect;
 export type Execucao = typeof execucoes.$inferSelect;
 export type Evidencia = typeof evidencias.$inferSelect;
 export type Material = typeof materiais.$inferSelect;

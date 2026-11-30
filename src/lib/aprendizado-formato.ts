@@ -1,11 +1,11 @@
 import "server-only";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { direcoes, lotes } from "@/db/schema";
+import { conceitos, lotes } from "@/db/schema";
 import { listarFormatosAnuncio } from "@/lib/formato-anuncio";
 
 // Aprendizado de formatos (D30). O modelo não é treinado: o sistema guarda que formato o Breno escolheu para
-// cada pauta aprovada (e o que o Claude tinha sugerido) e mostra as escolhas recentes no pedido do lote
+// cada conceito aprovado (e o que o Claude tinha sugerido) e mostra as escolhas recentes no pedido do lote
 // seguinte, como exemplo. É preferência do Breno, não desempenho: quando os números da Meta estiverem
 // ligados aos roteiros, o resultado dos anúncios deve pesar mais do que isto.
 
@@ -26,7 +26,7 @@ export type EscolhaDeFormato = {
   sugerido: string | null; // nome do formato sugerido pelo Claude
 };
 
-// Escolhas que contam: direção aprovada, com formato escolhido pelo Breno, em lote da D30 em diante
+// Escolhas que contam: conceito aprovado, com formato escolhido pelo Breno, em lote da D30 em diante
 // (tem sugestão gravada) e que não foi tirada do aprendizado. Mais recentes primeiro.
 export async function escolhasDeFormato(clienteId: string): Promise<EscolhaDeFormato[]> {
   const db = await getDb();
@@ -34,25 +34,25 @@ export async function escolhasDeFormato(clienteId: string): Promise<EscolhaDeFor
   const linhas = await db
     .select({
       clienteId: lotes.clienteId,
-      persona: direcoes.persona,
-      consciencia: direcoes.consciencia,
-      angulo: direcoes.angulo,
-      tipoGancho: direcoes.tipoGancho,
-      midia: direcoes.formato,
-      escolhidoId: direcoes.formatoAnuncioId,
-      sugeridoId: direcoes.formatoSugeridoId,
+      persona: conceitos.persona,
+      consciencia: conceitos.consciencia,
+      angulo: conceitos.angulo,
+      tipoGancho: conceitos.tipoGancho,
+      midia: conceitos.midia,
+      escolhidoId: conceitos.formatoAnuncioId,
+      sugeridoId: conceitos.formatoSugeridoId,
     })
-    .from(direcoes)
-    .innerJoin(lotes, eq(direcoes.loteId, lotes.id))
+    .from(conceitos)
+    .innerJoin(lotes, eq(conceitos.loteId, lotes.id))
     .where(
       and(
-        eq(direcoes.status, "aprovada"),
-        eq(direcoes.foraDoAprendizado, false),
-        isNotNull(direcoes.formatoAnuncioId),
-        isNotNull(direcoes.formatoSugeridoId),
+        eq(conceitos.status, "aprovado"),
+        eq(conceitos.foraDoAprendizado, false),
+        isNotNull(conceitos.formatoAnuncioId),
+        isNotNull(conceitos.formatoSugeridoId),
       ),
     )
-    .orderBy(desc(direcoes.atualizadoEm))
+    .orderBy(desc(conceitos.atualizadoEm))
     .limit(400);
   const todas = linhas
     .map((l) => ({
@@ -77,13 +77,13 @@ function linha(e: EscolhaDeFormato): string {
   return `- ${e.persona ?? "sem persona"} | ${e.consciencia} | gancho: ${e.tipoGancho} | ângulo: ${e.angulo.slice(0, 160)} => ${e.escolhido}${troca}`;
 }
 
-// Bloco que entra no pedido da direção. Vazio enquanto não houver escolhas.
+// Bloco que entra no pedido da criação de conceitos. Vazio enquanto não houver escolhas.
 export function blocoAprendizado(escolhas: EscolhaDeFormato[]): string {
   if (escolhas.length === 0) return "";
   const doCliente = escolhas.filter((e) => e.doCliente);
   const deOutros = escolhas.filter((e) => !e.doCliente);
   return [
-    "# FORMATOS QUE O BRENO ESCOLHEU EM PAUTAS ANTERIORES (mais recentes primeiro)",
+    "# FORMATOS QUE O BRENO ESCOLHEU EM CONCEITOS ANTERIORES (mais recentes primeiro)",
     doCliente.length ? `Neste cliente:\n${doCliente.map(linha).join("\n")}` : "",
     deOutros.length ? `Em outros clientes (vale como tendência geral, com menos peso):\n${deOutros.map(linha).join("\n")}` : "",
     "",

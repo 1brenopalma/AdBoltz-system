@@ -7,7 +7,7 @@ import {
   analises,
   campanhas,
   clientes,
-  direcoes,
+  conceitos,
   eventosExecucao,
   evidencias,
   execucoes,
@@ -27,14 +27,14 @@ import {
 } from "@/app/actions";
 import {
   aceitarSugestoesDeFormato,
-  aprovarPropostas,
+  aprovarConceitos,
   avaliarRoteiro,
   definirFormatoAnuncioAtivo,
-  definirStatusDirecao,
+  definirStatusConceito,
   escolherFormato,
-  estimarDirecao,
+  estimarConceitos,
   estimarEscritaAcao,
-  iniciarDirecao,
+  iniciarConceitos,
   iniciarEscrita,
   reescreverRoteiro,
   salvarCampanha,
@@ -52,7 +52,7 @@ import {
   type FontePublico,
 } from "@/lib/coleta-publico";
 import { COLETA_WEB } from "@/lib/coleta-web";
-import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, type Midia } from "@/lib/direcao";
+import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, type Midia } from "@/lib/conceitos";
 import { usd } from "@/lib/execucao-util";
 import { listarFormatosAnuncio, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
 import { custoMaximoExtracao, limparTexto, MATERIAL } from "@/lib/material";
@@ -99,10 +99,10 @@ async function clienteDoLote(loteId: string) {
   return l;
 }
 
-async function direcaoComLote(direcaoId: string) {
+async function conceitoComLote(conceitoId: string) {
   const db = await getDb();
-  const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
-  if (!d) throw new Error("Pauta não encontrada.");
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
   return { d, lote: await clienteDoLote(d.loteId) };
 }
 
@@ -123,7 +123,7 @@ async function execucaoIniciada(clienteId: string, tipos: string[]) {
   };
 }
 
-const PautaEditavel = {
+const ConceitoEditavel = {
   publico: z.string().optional(),
   consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
   angulo: z.string().optional(),
@@ -167,11 +167,11 @@ export const FERRAMENTAS: Ferramenta[] = [
       const mats = await db.select().from(materiais).where(eq(materiais.clienteId, clienteId)).orderBy(desc(materiais.criadoEm));
       const camps = await db.select().from(campanhas).where(eq(campanhas.clienteId, clienteId));
       const lts = await db.select().from(lotes).where(eq(lotes.clienteId, clienteId)).orderBy(desc(lotes.criadoEm));
-      const pautas = lts.length
+      const todos = lts.length
         ? await db
-            .select({ loteId: direcoes.loteId, status: direcoes.status })
-            .from(direcoes)
-            .where(inArray(direcoes.loteId, lts.map((l) => l.id)))
+            .select({ loteId: conceitos.loteId, status: conceitos.status })
+            .from(conceitos)
+            .where(inArray(conceitos.loteId, lts.map((l) => l.id)))
         : [];
       const [ultimaAnalise] = await db
         .select({ id: analises.id, criadoEm: analises.criadoEm })
@@ -203,14 +203,14 @@ export const FERRAMENTAS: Ferramenta[] = [
         })),
         campanhas: camps.map((c) => ({ id: c.id, nome: c.nome, inicio: c.inicio, fim: c.fim, oferta: c.oferta, regras: c.regras })),
         lotes: lts.map((l) => {
-          const doLote = pautas.filter((p) => p.loteId === l.id);
+          const doLote = todos.filter((p) => p.loteId === l.id);
           return {
             id: l.id,
             criadoEm: l.criadoEm,
             campanhaId: l.campanhaId,
-            pautas: doLote.length,
-            aprovadas: doLote.filter((p) => p.status === "aprovada").length,
-            propostas: doLote.filter((p) => p.status === "proposta").length,
+            conceitos: doLote.length,
+            aprovados: doLote.filter((p) => p.status === "aprovado").length,
+            propostos: doLote.filter((p) => p.status === "proposto").length,
           };
         }),
         ultimasExecucoes: execs.map((e) => ({
@@ -228,7 +228,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_analise",
     descricao:
-      "A análise mais recente da pesquisa do cliente: personas, dores, desejos, objeções, concorrentes, saturação, frases literais do público e lacunas. Cada item cita códigos de evidência (E1, E2...). É a base para qualquer pauta ou roteiro.",
+      "A análise mais recente da pesquisa do cliente: personas, dores, desejos, objeções, concorrentes, saturação, frases literais do público e lacunas. Cada item cita códigos de evidência (E1, E2...). É a base para qualquer conceito ou roteiro.",
     entrada: z.object({ clienteId: id("do cliente") }),
     rotulo: () => "Lendo a análise da pesquisa",
     executar: async ({ clienteId }) => {
@@ -291,32 +291,32 @@ export const FERRAMENTAS: Ferramenta[] = [
   }),
   definir({
     nome: "ver_lote",
-    descricao: "As pautas (direções) de um lote de criativos, com mídia, formato escolhido e sugerido, persona, ângulo, gancho, status e se já têm roteiro.",
+    descricao: "Os conceitos de um lote de criativos, com mídia, formato escolhido e sugerido, persona, ângulo, gancho, status e se já têm roteiro.",
     entrada: z.object({ loteId: id("do lote") }),
     rotulo: () => "Abrindo o lote de criativos",
     executar: async ({ loteId }) => {
       const db = await getDb();
       const lote = await clienteDoLote(loteId);
-      const lista = await db.select().from(direcoes).where(eq(direcoes.loteId, loteId)).orderBy(asc(direcoes.ordem));
+      const lista = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId)).orderBy(asc(conceitos.ordem));
       const formatos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f.nome]));
       const rots = lista.length
         ? await db
-            .select({ id: roteiros.id, direcaoId: roteiros.direcaoId, versao: roteiros.versao, status: roteiros.status })
+            .select({ id: roteiros.id, conceitoId: roteiros.conceitoId, versao: roteiros.versao, status: roteiros.status })
             .from(roteiros)
-            .where(inArray(roteiros.direcaoId, lista.map((d) => d.id)))
+            .where(inArray(roteiros.conceitoId, lista.map((d) => d.id)))
             .orderBy(desc(roteiros.versao))
         : [];
       return {
         clienteId: lote.clienteId,
         campanhaId: lote.campanhaId,
         pedido: lote.pedido,
-        pautas: lista.map((d) => {
-          const r = rots.find((x) => x.direcaoId === d.id);
+        conceitos: lista.map((d) => {
+          const r = rots.find((x) => x.conceitoId === d.id);
           return {
             id: d.id,
             ordem: d.ordem,
             status: d.status,
-            midia: d.formato,
+            midia: d.midia,
             formatoEscolhido: d.formatoAnuncioId ? { id: d.formatoAnuncioId, nome: formatos.get(d.formatoAnuncioId) } : null,
             formatoSugerido: d.formatoSugeridoId ? { id: d.formatoSugeridoId, nome: formatos.get(d.formatoSugeridoId) } : null,
             persona: d.persona,
@@ -340,13 +340,13 @@ export const FERRAMENTAS: Ferramenta[] = [
   }),
   definir({
     nome: "ver_roteiro",
-    descricao: "O roteiro mais recente de uma pauta: texto completo, checagem de regras, status e motivo da avaliação.",
-    entrada: z.object({ direcaoId: id("da pauta") }),
+    descricao: "O roteiro mais recente de um conceito: texto completo, checagem de regras, status e motivo da avaliação.",
+    entrada: z.object({ conceitoId: id("do conceito") }),
     rotulo: () => "Lendo o roteiro",
-    executar: async ({ direcaoId }) => {
+    executar: async ({ conceitoId }) => {
       const db = await getDb();
-      const lista = await db.select().from(roteiros).where(eq(roteiros.direcaoId, direcaoId)).orderBy(desc(roteiros.versao));
-      if (lista.length === 0) return { roteiro: null, aviso: "Esta pauta ainda não tem roteiro." };
+      const lista = await db.select().from(roteiros).where(eq(roteiros.conceitoId, conceitoId)).orderBy(desc(roteiros.versao));
+      if (lista.length === 0) return { roteiro: null, aviso: "Este conceito ainda não tem roteiro." };
       const r = lista[0];
       return {
         roteiro: { id: r.id, versao: r.versao, modo: r.modo, status: r.status, motivo: r.motivo, instrucao: r.instrucao, texto: r.texto, checagem: r.checagem },
@@ -421,7 +421,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   }),
   definir({
     nome: "ver_execucao",
-    descricao: "Estado de uma execução (coleta, análise, direção, escrita): status, custo, resumo, erro e os últimos passos.",
+    descricao: "Estado de uma execução (coleta, análise, criação de conceitos, escrita): status, custo, resumo, erro e os últimos passos.",
     entrada: z.object({ execucaoId: id("da execução") }),
     rotulo: () => "Consultando a execução",
     executar: async ({ execucaoId }) => {
@@ -480,7 +480,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "atualizar_cliente",
     descricao:
-      "Altera dados do cliente. Só os campos enviados mudam; texto vazio apaga o campo. Compliance são as regras obrigatórias do cliente, que entram na direção, na escrita e na checagem.",
+      "Altera dados do cliente. Só os campos enviados mudam; texto vazio apaga o campo. Compliance são as regras obrigatórias do cliente, que entram na criação de conceitos, na escrita e na checagem.",
     entrada: z.object({
       clienteId: id("do cliente"),
       nome: z.string().min(1).optional(),
@@ -611,9 +611,9 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   }),
   definir({
-    nome: "criar_pauta",
+    nome: "criar_conceito",
     descricao:
-      "Cria uma pauta (direção de criativo) escrita aqui na conversa, já aprovada. Sem loteId, abre um lote novo no cliente. Exige que o cliente tenha análise. Use quando o Breno pedir um criativo direto no chat e quiser guardá-lo no sistema; depois use guardar_roteiro para o roteiro dela.",
+      "Cria um conceito de criativo escrito aqui na conversa, já aprovado. Sem loteId, abre um lote novo no cliente. Exige que o cliente tenha análise. Use quando o Breno pedir um criativo direto no chat e quiser guardá-lo no sistema; depois use guardar_roteiro para o roteiro dele.",
     entrada: z.object({
       clienteId: id("do cliente"),
       loteId: id("do lote").optional(),
@@ -627,10 +627,10 @@ export const FERRAMENTAS: Ferramenta[] = [
       tipoGancho: z.string(),
       inicioGancho: z.string().describe("Começo do gancho, com o produto ou a categoria nas primeiras palavras"),
       promessa: z.string(),
-      evidencias: z.array(z.string()).describe("Códigos da análise que sustentam a pauta (E1, E2...)"),
+      evidencias: z.array(z.string()).describe("Códigos da análise que sustentam o conceito (E1, E2...)"),
       porque: z.string().describe("Por que este criativo, em uma ou duas frases"),
     }),
-    rotulo: () => "Criando a pauta",
+    rotulo: () => "Criando o conceito",
     executar: async (e) => {
       const db = await getDb();
       await nomeDoCliente(e.clienteId);
@@ -640,7 +640,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         .where(eq(analises.clienteId, e.clienteId))
         .orderBy(desc(analises.criadoEm))
         .limit(1);
-      if (!analise) throw new Error("O cliente ainda não tem análise. Sem ela não há evidências para sustentar a pauta.");
+      if (!analise) throw new Error("O cliente ainda não tem análise. Sem ela não há evidências para sustentar o conceito.");
       if (e.formatoAnuncioId) {
         const f = (await listarFormatosAnuncio()).find((x) => x.id === e.formatoAnuncioId);
         if (!f) throw new Error("Formato não encontrado. Use listar_formatos.");
@@ -660,18 +660,18 @@ export const FERRAMENTAS: Ferramenta[] = [
             analiseId: analise.id,
             metodoGlobalId: global.id,
             metodoClienteId: doCliente?.id ?? null,
-            pedido: { quantidade: 1, formatos: [e.midia as Midia], duracoes: e.duracao ? [e.duracao] : [], observacao: "Lote aberto pelo chat." },
+            pedido: { quantidade: 1, midias: [e.midia as Midia], duracoes: e.duracao ? [e.duracao] : [], observacao: "Lote aberto pelo chat." },
           })
           .returning({ id: lotes.id });
         loteId = novo.id;
       }
-      const existentes = await db.select({ ordem: direcoes.ordem }).from(direcoes).where(eq(direcoes.loteId, loteId));
+      const existentes = await db.select({ ordem: conceitos.ordem }).from(conceitos).where(eq(conceitos.loteId, loteId));
       const [d] = await db
-        .insert(direcoes)
+        .insert(conceitos)
         .values({
           loteId,
           ordem: Math.max(0, ...existentes.map((x) => x.ordem)) + 1,
-          formato: e.midia,
+          midia: e.midia,
           formatoAnuncioId: e.formatoAnuncioId ?? null,
           persona: e.persona?.trim() || null,
           duracao: e.midia.startsWith("video") ? e.duracao ?? null : null,
@@ -683,64 +683,64 @@ export const FERRAMENTAS: Ferramenta[] = [
           promessa: e.promessa,
           evidencias: e.evidencias,
           porque: e.porque,
-          status: "aprovada",
+          status: "aprovado",
           editada: true,
           // Não foi sugestão do sistema seguida de escolha do Breno: fica fora do aprendizado de formatos.
           foraDoAprendizado: true,
         })
-        .returning({ id: direcoes.id, ordem: direcoes.ordem });
+        .returning({ id: conceitos.id, ordem: conceitos.ordem });
       revalidatePath("/clientes/[id]", "layout");
-      return { loteId, direcaoId: d.id, ordem: d.ordem, midia: MIDIAS[e.midia as Midia], status: "aprovada" };
+      return { loteId, conceitoId: d.id, ordem: d.ordem, midia: MIDIAS[e.midia as Midia], status: "aprovado" };
     },
   }),
   definir({
-    nome: "editar_pauta",
+    nome: "editar_conceito",
     descricao:
-      "Altera uma pauta: textos, persona, duração, o formato de anúncio escolhido (formatoAnuncioId; texto vazio tira a escolha) e o status (proposta, aprovada, descartada). Só os campos enviados mudam. Pauta de vídeo sem formato escolhido não pode ser aprovada.",
+      "Altera um conceito: textos, persona, duração, o formato de anúncio escolhido (formatoAnuncioId; texto vazio tira a escolha) e o status (proposto, aprovado, descartado). Só os campos enviados mudam. Conceito de vídeo sem formato escolhido não pode ser aprovado.",
     entrada: z.object({
-      direcaoId: id("da pauta"),
-      ...PautaEditavel,
+      conceitoId: id("do conceito"),
+      ...ConceitoEditavel,
       formatoAnuncioId: z.string().optional().describe("Id do formato escolhido; vazio tira a escolha"),
-      status: z.enum(["proposta", "aprovada", "descartada"]).optional(),
+      status: z.enum(["proposto", "aprovado", "descartado"]).optional(),
     }),
-    rotulo: () => "Alterando a pauta",
-    executar: async ({ direcaoId, formatoAnuncioId, status, ...campos }) => {
-      await direcaoComLote(direcaoId);
+    rotulo: () => "Alterando o conceito",
+    executar: async ({ conceitoId, formatoAnuncioId, status, ...campos }) => {
+      await conceitoComLote(conceitoId);
       const mudancas = Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined));
       if (Object.keys(mudancas).length) {
         const db = await getDb();
-        await db.update(direcoes).set({ ...mudancas, editada: true, atualizadoEm: new Date() }).where(eq(direcoes.id, direcaoId));
+        await db.update(conceitos).set({ ...mudancas, editada: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
       }
-      if (formatoAnuncioId !== undefined) await escolherFormato(direcaoId, formatoAnuncioId.trim() || null);
-      if (status) await definirStatusDirecao(direcaoId, status);
+      if (formatoAnuncioId !== undefined) await escolherFormato(conceitoId, formatoAnuncioId.trim() || null);
+      if (status) await definirStatusConceito(conceitoId, status);
       revalidatePath("/clientes/[id]", "layout");
       return { alterados: [...Object.keys(mudancas), ...(formatoAnuncioId !== undefined ? ["formato"] : []), ...(status ? ["status"] : [])] };
     },
   }),
   definir({
-    nome: "aprovar_pautas",
+    nome: "aprovar_conceitos",
     descricao:
-      "Aprova todas as pautas ainda propostas de um lote. Com aceitarSugestoes, antes preenche o formato das pautas sem escolha com o formato sugerido. A escolha de formato é do Breno: só aceite as sugestões quando ele disser.",
+      "Aprova todos os conceitos ainda propostos de um lote. Com aceitarSugestoes, antes preenche o formato dos conceitos sem escolha com o formato sugerido. A escolha de formato é do Breno: só aceite as sugestões quando ele disser.",
     entrada: z.object({ loteId: id("do lote"), aceitarSugestoes: z.boolean() }),
-    rotulo: () => "Aprovando as pautas do lote",
+    rotulo: () => "Aprovando os conceitos do lote",
     executar: async ({ loteId, aceitarSugestoes }) => {
       if (aceitarSugestoes) await aceitarSugestoesDeFormato(loteId);
-      await aprovarPropostas(loteId);
+      await aprovarConceitos(loteId);
       return { ok: true };
     },
   }),
   definir({
     nome: "guardar_roteiro",
     descricao:
-      "Guarda no sistema, como versão nova, o roteiro de uma pauta escrito aqui na conversa. As partes devem ter exatamente os rótulos e a ordem do esqueleto do formato da pauta (ver_formato). O código monta o texto de entrega e roda a checagem automática por código; o resultado da checagem volta para você corrigir se algo falhar. Use só depois que o Breno aprovar o texto na conversa ou pedir para guardar.",
+      "Guarda no sistema, como versão nova, o roteiro de um conceito escrito aqui na conversa. As partes devem ter exatamente os rótulos e a ordem do esqueleto do formato do conceito (ver_formato). O código monta o texto de entrega e roda a checagem automática por código; o resultado da checagem volta para você corrigir se algo falhar. Use só depois que o Breno aprovar o texto na conversa ou pedir para guardar.",
     entrada: z.object({
-      direcaoId: id("da pauta"),
+      conceitoId: id("do conceito"),
       roteiro: SaidaRoteiro,
       instrucao: z.string().optional().describe("O que o Breno pediu, em uma frase"),
     }),
-    rotulo: () => "Guardando o roteiro na pauta",
-    executar: async ({ direcaoId, roteiro, instrucao }) => {
-      const r = await guardarRoteiroDoChat(direcaoId, roteiro, instrucao?.trim().slice(0, 1500) || null);
+    rotulo: () => "Guardando o roteiro no conceito",
+    executar: async ({ conceitoId, roteiro, instrucao }) => {
+      const r = await guardarRoteiroDoChat(conceitoId, roteiro, instrucao?.trim().slice(0, 1500) || null);
       revalidatePath("/clientes/[id]", "layout");
       return { roteiroId: r.id, versao: r.versao, checagem: r.checagem };
     },
@@ -875,9 +875,9 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   }),
   definir({
-    nome: "iniciar_direcao",
+    nome: "iniciar_conceitos",
     descricao:
-      "PAGA. Pede ao sistema um lote de pautas (de 1 a 10) para o cliente, com persona, ângulo, gancho e formato sugerido, pelo fluxo normal (método, análise, aprendizado de formatos). As pautas ficam para o Breno revisar.",
+      "PAGA. Pede ao sistema um lote de conceitos (de 1 a 10) para o cliente, com persona, ângulo, gancho e formato sugerido, pelo fluxo normal (método, análise, aprendizado de formatos). Os conceitos ficam para o Breno revisar.",
     entrada: z.object({
       clienteId: id("do cliente"),
       quantidade: z.number().int().min(1).max(10),
@@ -887,40 +887,40 @@ export const FERRAMENTAS: Ferramenta[] = [
       campanhaId: z.string().optional(),
       observacao: z.string().optional().describe("Pedido do Breno para este lote"),
     }),
-    rotulo: (e) => `Direção de ${e.quantidade} criativo(s)`,
+    rotulo: (e) => `Criação de ${e.quantidade} conceito(s)`,
     estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
-      const maximo = await estimarDirecao(clienteId, {
+      const maximo = await estimarConceitos(clienteId, {
         quantidade,
-        formatos: midias,
+        midias,
         duracoes,
         formatosAnuncio,
         campanhaId: campanhaId || null,
         observacao: observacao ?? "",
       });
       if (maximo === null) throw new Error("O cliente ainda não tem análise. Rode a análise antes.");
-      return `Direção de ${quantidade} criativo(s) para ${await nomeDoCliente(clienteId)}: até ${usd(maximo)} (API do Claude).`;
+      return `Criação de ${quantidade} conceito(s) para ${await nomeDoCliente(clienteId)}: até ${usd(maximo)} (API do Claude).`;
     },
     executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
-      await iniciarDirecao(clienteId, {
+      await iniciarConceitos(clienteId, {
         quantidade,
-        formatos: midias,
+        midias,
         duracoes,
         formatosAnuncio,
         campanhaId: campanhaId || null,
         observacao: observacao ?? "",
       });
-      return execucaoIniciada(clienteId, ["direcao"]);
+      return execucaoIniciada(clienteId, ["conceitos"]);
     },
   }),
   definir({
     nome: "iniciar_escrita",
     descricao:
-      "PAGA. Escreve, pelo fluxo normal do sistema (com checagem automática completa), os roteiros das pautas aprovadas de um lote que ainda não têm roteiro. Modo `imediato` (na hora) ou `lote` (fila, mais barato, demora).",
+      "PAGA. Escreve, pelo fluxo normal do sistema (com checagem automática completa), os roteiros dos conceitos aprovados de um lote que ainda não têm roteiro. Modo `imediato` (na hora) ou `lote` (fila, mais barato, demora).",
     entrada: z.object({ loteId: id("do lote"), modo: z.enum(["imediato", "lote"]) }),
     rotulo: () => "Escrita dos roteiros do lote",
     estimar: async ({ loteId, modo }) => {
       const e = await estimarEscritaAcao(loteId);
-      if (e.quantidade === 0) throw new Error("Não há pauta aprovada sem roteiro neste lote.");
+      if (e.quantidade === 0) throw new Error("Não há conceito aprovado sem roteiro neste lote.");
       return `Escrever ${e.quantidade} roteiro(s), modo ${modo}: até ${usd(modo === "lote" ? e.loteMax : e.imediatoMax)} (API do Claude).`;
     },
     executar: async ({ loteId, modo }) => {
@@ -932,17 +932,17 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "reescrever_roteiro",
     descricao:
-      "PAGA. Reescreve o roteiro de uma pauta pelo fluxo normal do sistema (com checagem automática completa), seguindo a instrução. Cria uma versão nova.",
-    entrada: z.object({ direcaoId: id("da pauta"), instrucao: z.string().describe("O que mudar, nas palavras do Breno") }),
+      "PAGA. Reescreve o roteiro de um conceito pelo fluxo normal do sistema (com checagem automática completa), seguindo a instrução. Cria uma versão nova.",
+    entrada: z.object({ conceitoId: id("do conceito"), instrucao: z.string().describe("O que mudar, nas palavras do Breno") }),
     rotulo: () => "Reescrita do roteiro",
-    estimar: async ({ direcaoId }) => {
-      const { d } = await direcaoComLote(direcaoId);
+    estimar: async ({ conceitoId }) => {
+      const { d } = await conceitoComLote(conceitoId);
       const e = await estimarEscrita(d.loteId, 1);
-      return `Reescrever o roteiro da pauta #${d.ordem}: até ${usd(e.imediatoMax)} (API do Claude).`;
+      return `Reescrever o roteiro do conceito #${d.ordem}: até ${usd(e.imediatoMax)} (API do Claude).`;
     },
-    executar: async ({ direcaoId, instrucao }) => {
-      const { lote } = await direcaoComLote(direcaoId);
-      await reescreverRoteiro(direcaoId, instrucao);
+    executar: async ({ conceitoId, instrucao }) => {
+      const { lote } = await conceitoComLote(conceitoId);
+      await reescreverRoteiro(conceitoId, instrucao);
       return execucaoIniciada(lote.clienteId, ["escrita"]);
     },
   }),

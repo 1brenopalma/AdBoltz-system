@@ -4,7 +4,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { analises, clientes, direcoes, evidencias, execucoes, lotes, metodos } from "@/db/schema";
+import { analises, clientes, conceitos, evidencias, execucoes, lotes, metodos } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import type { MetadadosAnuncio } from "@/lib/coleta-meta";
 import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
@@ -16,18 +16,17 @@ import { leitorDeItens } from "@/lib/json-parcial";
 import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
 import type { FormatoAnuncio } from "@/db/schema";
 
-// Direção do lote: o Claude propõe N criativos (o que será escrito) a partir do método,
+// Criação de conceitos do lote: o Claude propõe N conceitos de criativo (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
 
-export const DIRECAO = {
+export const CONCEITOS = {
   modelo: "claude-opus-5-5",
   maxTokensSaida: 12000,
   anunciosDeReferencia: 15,
 };
 
-// Mídia do criativo. No banco e no pedido guardado o campo ainda se chama "formato"/"formatos" (nome antigo);
-// "formato", no vocabulário da AdBoltz, é o formato de anúncio (src/lib/formato-anuncio.ts).
-// As mídias que se pode pedir (D43): estático, carrossel e vídeo. Se o vídeo é falado ou narrado, quem diz é o
+// Mídia do criativo (conceitos.midia e pedido.midias). "Formato", no vocabulário da AdBoltz, é o formato de
+// anúncio (src/lib/formato-anuncio.ts). As mídias que se pode pedir (D43): estático, carrossel e vídeo. Se o vídeo é falado ou narrado, quem diz é o
 // formato de anúncio escolhido, não a mídia.
 export const MIDIAS = {
   estatico: "Estático",
@@ -36,8 +35,8 @@ export const MIDIAS = {
 } as const;
 export type Midia = keyof typeof MIDIAS;
 
-// Nome de qualquer mídia guardada, inclusive as duas antigas (D27), que continuam em pautas e pedidos já feitos.
-export const NOME_MIDIA: Record<string, string> = { ...MIDIAS, video_falado: "Vídeo falado", video_narrado: "Vídeo narrado" };
+// Nome de qualquer mídia guardada. As antigas (vídeo falado e narrado, D27) viraram "video" na migração da D60.
+export const NOME_MIDIA: Record<string, string> = { ...MIDIAS };
 
 export const DURACOES = ["20 a 30 s", "45 a 60 s"] as const;
 
@@ -52,7 +51,7 @@ export const NIVEIS_CONSCIENCIA = [
 export type PedidoLote = {
   quantidade: number;
   // As mídias permitidas (o nome do campo é antigo).
-  formatos: Midia[];
+  midias: Midia[];
   // Formatos de anúncio que valem neste lote (ids). Vazio = todos os ativos.
   formatosAnuncio?: string[];
   duracoes: string[];
@@ -64,19 +63,19 @@ export type PedidoLote = {
 };
 
 // Pior caso: entrada estimada mais a saída máxima.
-export function custoMaximoDirecao(tokensEntrada: number): number {
-  const p = PRECOS[DIRECAO.modelo];
-  return (p.entrada * tokensEntrada + p.saida * DIRECAO.maxTokensSaida) / 1_000_000;
+export function custoMaximoConceitos(tokensEntrada: number): number {
+  const p = PRECOS[CONCEITOS.modelo];
+  return (p.entrada * tokensEntrada + p.saida * CONCEITOS.maxTokensSaida) / 1_000_000;
 }
 
-const PautaProposta = z.object({
+const ConceitoProposto = z.object({
       midia: z.enum(["video", "estatico", "carrossel"]),
       formatoSugerido: z
         .string()
-        .describe("O código do formato de anúncio que você sugere para esta pauta, entre os permitidos para a mídia (F1, F2...). Texto vazio se nenhum servir à mídia."),
+        .describe("O código do formato de anúncio que você sugere para este conceito, entre os permitidos para a mídia (F1, F2...). Texto vazio se nenhum servir à mídia."),
       formatosAlternativos: z
         .array(z.string())
-        .describe("Até dois outros códigos de formato que também serviriam bem a esta pauta, diferentes do sugerido. Lista vazia se não houver."),
+        .describe("Até dois outros códigos de formato que também serviriam bem a este conceito, diferentes do sugerido. Lista vazia se não houver."),
       duracao: z.string().describe("Uma das durações pedidas para vídeo; texto vazio para estático e carrossel."),
       persona: z
         .string()
@@ -96,14 +95,14 @@ const PautaProposta = z.object({
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
 });
-const SaidaDirecao = z.object({ direcoes: z.array(PautaProposta) });
+const SaidaConceitos = z.object({ conceitos: z.array(ConceitoProposto) });
 
 const SISTEMA = `Você é diretor de criação de uma agência de criativos de anúncio para Meta Ads no Brasil.
-Sua tarefa agora é só a DIREÇÃO de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
+Sua tarefa agora é só a CRIAÇÃO DE CONCEITOS de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
 Siga o método da agência e as regras do cliente que vêm no pedido. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido) só da análise; cite os códigos das evidências. Quem fala no anúncio e a situação encenada são livres e não precisam de evidência.
 Entregue exatamente a quantidade pedida, distribuindo entre as mídias e durações pedidas.
-Você propõe a PAUTA de cada criativo (persona, ângulo, gancho, promessa) e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso a pauta e o começo do gancho têm que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
-A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeção da análise, e a força dela decide se a pauta existe:
+Você propõe o CONCEITO de cada criativo (persona, ângulo, gancho, promessa) e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso o conceito e o começo do gancho têm que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
+A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeção da análise, e a força dela decide se o conceito existe:
 - Comece pelas dores, desejos e objeções de força alta e pelas personas de força alta. Elas recebem a maior parte do lote.
 - Item de força média só entra depois que os de força alta já têm criativo, e no máximo em um quarto do lote (arredondado para baixo; num lote de até 3, nenhum).
 - Item de força baixa não vira criativo. Persona de força baixa também não.
@@ -114,7 +113,7 @@ Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e
 - Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima. Sem personas na análise, varie pelo público.
 - Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
 - Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. A mídia tem que combinar com o formato sugerido: formato sem ninguém falando para a câmera pede vídeo narrado; formato com alguém falando pede vídeo falado.
-- Se o pedido trouxer os formatos que o Breno escolheu em pautas anteriores, aprenda com eles: para pautas parecidas (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
+- Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
 Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
 Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.`;
@@ -142,7 +141,7 @@ function blocoAnuncios(lista: { titulo: string | null; trecho: string; metadados
     .join("\n");
 }
 
-export async function montarEntradaDirecao(clienteId: string) {
+export async function montarEntradaConceitos(clienteId: string) {
   const db = await getDb();
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   const [analise] = await db
@@ -162,7 +161,7 @@ export async function montarEntradaDirecao(clienteId: string) {
         ((b.metadados as MetadadosAnuncio | null)?.diasNoAr ?? -1) -
         ((a.metadados as MetadadosAnuncio | null)?.diasNoAr ?? -1),
     )
-    .slice(0, DIRECAO.anunciosDeReferencia);
+    .slice(0, CONCEITOS.anunciosDeReferencia);
   return { cliente, analise, maisAntigos };
 }
 
@@ -174,13 +173,13 @@ export function textoDoPedido(args: {
   anuncios: string;
   pedido: PedidoLote;
   formatosAnuncio: { codigo: string; formato: FormatoAnuncio }[];
-  // Bloco com as escolhas de formato do Breno em pautas anteriores (vazio se não houver).
+  // Bloco com as escolhas de formato do Breno em conceitos anteriores (vazio se não houver).
   aprendizado: string;
   campanha: string | null;
 }): string {
   const { codigos: _codigos, ...analiseSemCodigos } = args.analise;
   void _codigos;
-  const midias = args.pedido.formatos.map((f) => MIDIAS[f]).join(", ");
+  const midias = args.pedido.midias.map((f) => MIDIAS[f]).join(", ");
   return [
     "# MÉTODO DA AGÊNCIA",
     args.metodoGlobal,
@@ -222,7 +221,7 @@ export function tokensDoTexto(texto: string): number {
   return Math.ceil(texto.length / 4) + 500;
 }
 
-export async function executarDirecao(execucaoId: string): Promise<void> {
+export async function executarConceitos(execucaoId: string): Promise<void> {
   const db = await getDb();
   const [execucao] = await db.select().from(execucoes).where(eq(execucoes.id, execucaoId));
   if (!execucao) return;
@@ -234,13 +233,13 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const consumo: Consumo = { entrada: 0, saida: 0, cacheEscrita: 0, cacheLeitura: 0, buscas: 0 };
   let streamAtual: ReturnType<Anthropic["messages"]["stream"]> | null = null;
-  // Pautas já guardadas neste lote: o que foi salvo fica, mesmo se a execução parar ou falhar no meio.
+  // Conceitos já guardados neste lote: o que foi salvo fica, mesmo se a execução parar ou falhar no meio.
   let salvas = 0;
   const salvarConsumo = (extra: Partial<typeof execucoes.$inferInsert> = {}) =>
     db
       .update(execucoes)
       .set({
-        custoUsd: custoUsd(DIRECAO.modelo, consumo),
+        custoUsd: custoUsd(CONCEITOS.modelo, consumo),
         tokensEntrada: consumo.entrada,
         tokensSaida: consumo.saida,
         tokensCacheEscrita: consumo.cacheEscrita,
@@ -257,9 +256,9 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
 
   try {
     const pedido = lote.pedido as PedidoLote;
-    const { cliente, analise, maisAntigos } = await montarEntradaDirecao(lote.clienteId);
+    const { cliente, analise, maisAntigos } = await montarEntradaConceitos(lote.clienteId);
     if (!cliente) throw new Error("Cliente não encontrado.");
-    if (!analise) throw new Error("Rode a análise da pesquisa antes de propor direções.");
+    if (!analise) throw new Error("Rode a análise da pesquisa antes de criar conceitos.");
     const [mGlobal] = lote.metodoGlobalId
       ? await db.select().from(metodos).where(eq(metodos.id, lote.metodoGlobalId))
       : [];
@@ -270,7 +269,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
 
     registrar(
       "inicio",
-      `Direção de ${pedido.quantidade} criativos para ${cliente.nome}, com o método v${mGlobal.versao}${mCliente ? ` e as regras do cliente v${mCliente.versao}` : ""}.`,
+      `Criação de ${pedido.quantidade} conceitos para ${cliente.nome}, com o método v${mGlobal.versao}${mCliente ? ` e as regras do cliente v${mCliente.versao}` : ""}.`,
     );
     registrar("nota", `O Claude está lendo a análise e ${maisAntigos.length} anúncios de concorrentes. Leva de 1 a 3 minutos.`);
 
@@ -304,7 +303,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       campanha: await blocoCampanha(lote.campanhaId),
     });
 
-    // Quais códigos de evidência da análise são fala do público, para contar em cada pauta (D38).
+    // Quais códigos de evidência da análise são fala do público, para contar em cada conceito (D38).
     const codigosDaAnalise = (analise.conteudo as AnaliseGuardada).codigos ?? {};
     const idsDasEvidencias = Object.values(codigosDaAnalise);
     const doPublico = new Set(
@@ -320,12 +319,12 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       return f.startsWith("alt") ? "alta" : f.startsWith("med") ? "media" : f.startsWith("baix") ? "baixa" : null;
     };
 
-    // Cada pauta é guardada assim que o Claude termina de escrevê-la (D57): a pasta Pautas enche aos poucos,
-    // em vez de receber o lote inteiro no fim. As gravações vão em fila, na ordem em que as pautas chegam.
+    // Cada conceito é guardado assim que o Claude termina de escrevê-lo (D57): a pasta Conceitos enche aos poucos,
+    // em vez de receber o lote inteiro no fim. As gravações vão em fila, na ordem em que os conceitos chegam.
     let gravacoes: Promise<unknown> = Promise.resolve();
     let ilegiveis = 0;
     const guardar = (item: unknown) => {
-      const lida = PautaProposta.safeParse(item);
+      const lida = ConceitoProposto.safeParse(item);
       if (!lida.success) {
         ilegiveis++;
         return;
@@ -334,10 +333,10 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       const ordem = ++salvas;
       const sugerido = formatoDoCodigo(d.formatoSugerido, d.midia);
       gravacoes = gravacoes.then(async () => {
-        await db.insert(direcoes).values({
+        await db.insert(conceitos).values({
           loteId: lote.id,
           ordem,
-          formato: d.midia,
+          midia: d.midia,
           // O formato fica em aberto até o Breno escolher; o Claude só sugere (D30).
           formatoAnuncioId: null,
           formatoSugeridoId: sugerido,
@@ -361,8 +360,8 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
           // Sem estrutura: as partes do vídeo vêm do formato que o Breno escolher (D32).
           estruturaId: null,
         });
-        // O evento "pauta" faz a tela reler a pasta (painel-execucao.tsx e aviso-execucao.tsx).
-        registrar("pauta", `Pauta ${ordem} de ${pedido.quantidade} pronta: ${d.angulo}`);
+        // O evento "conceito" faz a tela reler a pasta (painel-execucao.tsx e aviso-execucao.tsx).
+        registrar("conceito", `Conceito ${ordem} de ${pedido.quantidade} pronto: ${d.angulo}`);
       });
     };
     const ler = leitorDeItens(guardar);
@@ -370,10 +369,10 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
     const anthropic = new Anthropic();
     const stream = anthropic.messages.stream(
       {
-        model: DIRECAO.modelo,
-        max_tokens: DIRECAO.maxTokensSaida,
+        model: CONCEITOS.modelo,
+        max_tokens: CONCEITOS.maxTokensSaida,
         system: SISTEMA,
-        output_config: { effort: "high", format: zodOutputFormat(SaidaDirecao) },
+        output_config: { effort: "high", format: zodOutputFormat(SaidaConceitos) },
         messages: [{ role: "user", content: entrada }],
       },
       { signal: controle.signal },
@@ -388,19 +387,19 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
 
     const cortada = resposta.stop_reason === "max_tokens";
     if (salvas === 0) {
-      throw new Error(cortada ? "A resposta veio cortada antes da primeira pauta. Nada foi salvo." : "As direções vieram num formato inesperado. Nada foi salvo.");
+      throw new Error(cortada ? "A resposta veio cortada antes do primeiro conceito. Nada foi salvo." : "Os conceitos vieram num formato inesperado. Nada foi salvo.");
     }
-    if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} pautas.`);
-    if (ilegiveis) registrar("aviso", `${ilegiveis} pauta(s) vieram num formato inesperado e não foram guardadas.`);
-    const resumo = `${salvas} pautas propostas. Escolha o formato de cada uma e aprove.`;
-    registrar("fim", `${resumo} Custo ${usd(custoUsd(DIRECAO.modelo, consumo))}.`);
+    if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} conceitos.`);
+    if (ilegiveis) registrar("aviso", `${ilegiveis} conceito(s) vieram num formato inesperado e não foram guardados.`);
+    const resumo = `${salvas} conceitos propostos. Escolha o formato de cada um e aprove.`;
+    registrar("fim", `${resumo} Custo ${usd(custoUsd(CONCEITOS.modelo, consumo))}.`);
     await aguardar();
     await salvarConsumo({ status: "concluida", concluidoEm: new Date(), resumo });
   } catch (erro) {
     if (controle.signal.aborted) {
       const parcial = streamAtual?.currentMessage?.usage;
       if (parcial) somarUso(parcial);
-      registrar("aviso", salvas ? `Parada por você. As ${salvas} pautas já prontas ficam guardadas.` : "Parada por você. Nenhuma pauta foi salva.");
+      registrar("aviso", salvas ? `Parada por você. Os ${salvas} conceitos já prontos ficam guardados.` : "Parada por você. Nenhum conceito foi salvo.");
       await aguardar();
       await salvarConsumo({ status: "interrompida", concluidoEm: new Date(), resumo: "Parada por você." });
     } else {
@@ -410,7 +409,7 @@ export async function executarDirecao(execucaoId: string): Promise<void> {
       const cortada = parcial?.stop_reason === "max_tokens";
       const mensagem = cortada
         ? "A resposta passou do limite de saída e veio cortada. Nada foi salvo, mas a chamada foi cobrada."
-        : mensagemDeErro(erro) + (salvas ? ` As ${salvas} pautas já prontas ficam guardadas.` : "");
+        : mensagemDeErro(erro) + (salvas ? ` Os ${salvas} conceitos já prontos ficam guardados.` : "");
       registrar("erro", mensagem);
       await aguardar();
       await salvarConsumo({ status: "erro", concluidoEm: new Date(), erro: mensagem });

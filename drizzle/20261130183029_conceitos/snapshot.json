@@ -1,0 +1,118 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "be5b6172-3503-4b58-8e77-3d6f32b6a6f0",
+  "prevIds": [
+    "0bbdc05c-5a45-4a2b-867f-d1da1508eacc"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "direcoes"
+      ],
+      "writes": [
+        "s|tbl|public.direcoes",
+        "n|tbl|public.direcoes",
+        "n|rel|public.direcoes",
+        "n|type|public.direcoes",
+        "s|tbl|public.conceitos",
+        "n|tbl|public.conceitos",
+        "n|rel|public.conceitos",
+        "n|type|public.conceitos"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "formato"
+      ],
+      "writes": [
+        "s|col|public.conceitos.formato",
+        "n|col|public.conceitos.formato",
+        "s|col|public.conceitos.midia",
+        "n|col|public.conceitos.midia"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "roteiros",
+        "direcao_id"
+      ],
+      "writes": [
+        "s|col|public.roteiros.direcao_id",
+        "n|col|public.roteiros.direcao_id",
+        "s|col|public.roteiros.conceito_id",
+        "n|col|public.roteiros.conceito_id"
+      ],
+      "reads": [
+        "n|tbl|public.roteiros",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "status"
+      ],
+      "writes": [
+        "s|colprop|public.conceitos.status.default"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public",
+        "n|col|public.conceitos.status"
+      ],
+      "sqlHash": "4c34d58892cbd962"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"direcoes\"]",
+      "set": {
+        "name": "conceitos"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"formato\"]",
+      "set": {
+        "name": "midia"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"roteiros\",\"direcao_id\"]",
+      "set": {
+        "name": "conceito_id"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"status\"]",
+      "set": {
+        "default": "'proposto'"
+      }
+    }
+  ]
+}

@@ -4,19 +4,19 @@ import { Lista } from "@/components/lista";
 import { useState, useTransition, type ReactNode } from "react";
 import {
   aceitarSugestoesDeFormato,
-  aprovarPropostas,
-  definirStatusDirecao,
-  editarDirecao,
+  aprovarConceitos,
+  definirStatusConceito,
+  editarConceito,
   escolherFormato,
-  excluirPauta,
+  excluirConceito,
 } from "@/app/acoes-criativos";
 import { Selo, type Tom } from "@/components/bloco";
 import { BotaoExcluir } from "@/components/botao-excluir";
 
-export type DirecaoTela = {
+export type ConceitoTela = {
   id: string;
   ordem: number;
-  formato: string;
+  midia: string;
   duracao: string | null;
   publico: string;
   consciencia: string;
@@ -30,7 +30,7 @@ export type DirecaoTela = {
   editada: boolean;
   estruturaId: string | null;
   persona: string | null;
-  // A dor que a pauta ataca, a força dela na análise e quantas falas do público a sustentam (nulos em pautas antigas).
+  // A dor que o conceito ataca, a força dela na análise e quantas falas do público a sustentam (nulos em conceitos antigos).
   dor: string | null;
   forcaDor: string | null;
   falasPublico: number | null;
@@ -42,9 +42,9 @@ export type DirecaoTela = {
 };
 
 const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atencao" }> = {
-  proposta: { nome: "a decidir", tom: "ambar", icone: "atencao" },
-  aprovada: { nome: "aprovada", tom: "verde", icone: "feito" },
-  descartada: { nome: "descartada", tom: "cinza" },
+  proposto: { nome: "a decidir", tom: "ambar", icone: "atencao" },
+  aprovado: { nome: "aprovado", tom: "verde", icone: "feito" },
+  descartado: { nome: "descartado", tom: "cinza" },
 };
 // Força da dor na análise (D38). A cor é a intensidade da dor, pedida pelo Breno: forte vermelha, média amarela, fraca cinza.
 const FORCA: Record<string, { nome: string; tom: Tom }> = {
@@ -56,9 +56,9 @@ const FORCA: Record<string, { nome: string; tom: Tom }> = {
 const BOTAO = "rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
 const CAMPO = "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2";
 
-// As pautas de um lote, uma por linha, todas fechadas. Abrir uma mostra o gancho, a dor, a escolha do formato
+// Os conceitos de um lote, um por linha, todos fechados. Abrir um mostra o gancho, a dor, a escolha do formato
 // e os botões de decisão.
-export function ListaDirecoes({
+export function ListaConceitos({
   loteId,
   itens,
   midias,
@@ -67,9 +67,9 @@ export function ListaDirecoes({
   personas,
 }: {
   loteId: string;
-  itens: DirecaoTela[];
+  itens: ConceitoTela[];
   midias: Record<string, string>;
-  // Todos os formatos de anúncio (os arquivados só aparecem se a direção já aponta para eles).
+  // Todos os formatos de anúncio (os arquivados só aparecem se o conceito já aponta para eles).
   // partes: os rótulos do esqueleto do formato (as partes do vídeo depois dos 3 ganchos).
   formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[] }[];
   // Nomes das personas da análise do lote (vazio em análise antiga).
@@ -83,13 +83,13 @@ export function ListaDirecoes({
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
-  // Pautas ainda sem formato, havendo formato ativo que sirva à mídia.
-  const precisaDeFormato = (d: DirecaoTela) =>
-    !d.formatoAnuncioId && d.status !== "descartada" && formatosAnuncio.some((f) => f.ativa && serve(f, d.formato));
+  // Conceitos ainda sem formato, havendo formato ativo que sirva à mídia.
+  const precisaDeFormato = (d: ConceitoTela) =>
+    !d.formatoAnuncioId && d.status !== "descartado" && formatosAnuncio.some((f) => f.ativa && serve(f, d.midia));
   const semFormato = itens.filter(precisaDeFormato).length;
   const comSugestao = itens.filter((d) => precisaDeFormato(d) && d.formatoSugeridoId).length;
-  const aprovadas = itens.filter((d) => d.status === "aprovada").length;
-  const propostas = itens.filter((d) => d.status === "proposta").length;
+  const aprovados = itens.filter((d) => d.status === "aprovado").length;
+  const propostos = itens.filter((d) => d.status === "proposto").length;
   const rodar = (f: () => Promise<void>) =>
     iniciar(async () => {
       try {
@@ -104,7 +104,7 @@ export function ListaDirecoes({
     <div className="space-y-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-zinc-500">
-          {aprovadas} aprovadas, {propostas} a decidir, {itens.length - aprovadas - propostas} descartadas
+          {aprovados} aprovados, {propostos} a decidir, {itens.length - aprovados - propostos} descartados
           {semFormato > 0 ? `, ${semFormato} sem formato escolhido` : ""}.
         </span>
         {comSugestao > 0 && (
@@ -112,13 +112,13 @@ export function ListaDirecoes({
             Aceitar as {comSugestao} sugestões de formato
           </button>
         )}
-        {propostas > 0 && (
+        {propostos > 0 && (
           <button
             disabled={pendente}
-            onClick={() => rodar(() => aprovarPropostas(loteId))}
+            onClick={() => rodar(() => aprovarConceitos(loteId))}
             className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
           >
-            Aprovar as {propostas} a decidir
+            Aprovar os {propostos} a decidir
           </button>
         )}
       </div>
@@ -128,15 +128,15 @@ export function ListaDirecoes({
     </div>
   );
 
-  function cartao(d: DirecaoTela) {
+  function cartao(d: ConceitoTela) {
     const estaAberta = aberta === d.id;
     const st = STATUS[d.status] ?? { nome: d.status, tom: "cinza" as Tom };
     const forca = d.forcaDor ? FORCA[d.forcaDor] : null;
     const formato = nomeFormato(d.formatoAnuncioId);
-    const midia = `${midias[d.formato] ?? d.formato}${d.duracao ? ` · ${d.duracao}` : ""}`;
+    const midia = `${midias[d.midia] ?? d.midia}${d.duracao ? ` · ${d.duracao}` : ""}`;
     return (
-      <li key={d.id} className={`rounded-xl border bg-white ${estaAberta ? "border-zinc-300" : "border-zinc-200"} ${d.status === "descartada" ? "opacity-60" : ""}`}>
-        {/* Linha fechada: uma linha só, com o ângulo resumido. Decidir é dentro da pauta aberta. */}
+      <li key={d.id} className={`rounded-xl border bg-white ${estaAberta ? "border-zinc-300" : "border-zinc-200"} ${d.status === "descartado" ? "opacity-60" : ""}`}>
+        {/* Linha fechada: uma linha só, com o ângulo resumido. Decidir é dentro do conceito aberto. */}
         <button
           type="button"
           aria-expanded={estaAberta}
@@ -152,10 +152,10 @@ export function ListaDirecoes({
           <span className="shrink-0 font-mono text-xs text-zinc-400">#{d.ordem}</span>
           <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{d.angulo}</span>
           <span className="flex shrink-0 items-center gap-2">
-            {/* A força da dor aparece sempre: pauta anterior à regra da dor (D38) não tem a dor registrada. */}
+            {/* A força da dor aparece sempre: conceito anterior à regra da dor (D38) não tem a dor registrada. */}
             {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">dor não registrada</Selo>}
-            {/* "A decidir" é o estado padrão: já aparece na linha do lote. Só aprovada e descartada ganham selo. */}
-            {d.status !== "proposta" && (
+            {/* "A decidir" é o estado padrão: já aparece na linha do lote. Só aprovado e descartado ganham selo. */}
+            {d.status !== "proposto" && (
               <Selo tom={st.tom} icone={st.icone}>
                 {st.nome}
               </Selo>
@@ -174,15 +174,15 @@ export function ListaDirecoes({
                 <blockquote className="border-l-2 border-acao pl-3 leading-7 text-zinc-900">“{d.inicioGancho}...”</blockquote>
 
                 {!d.dor && (
-                  <Parte rotulo="Dor que a pauta ataca">
+                  <Parte rotulo="Dor que o conceito ataca">
                     <p className="text-zinc-500">
-                      Não registrada: esta pauta foi criada antes de o sistema guardar a dor e a força dela. As pautas dos próximos lotes
+                      Não registrada: este conceito foi criado antes de o sistema guardar a dor e a força dela. Os conceitos dos próximos lotes
                       trazem os dois.
                     </p>
                   </Parte>
                 )}
                 {d.dor && (
-                  <Parte rotulo="Dor que a pauta ataca">
+                  <Parte rotulo="Dor que o conceito ataca">
                     <p className="text-zinc-900">{d.dor}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-zinc-500">
                       {forca && <Selo tom={forca.tom}>{forca.nome}</Selo>}
@@ -192,7 +192,7 @@ export function ListaDirecoes({
                   </Parte>
                 )}
 
-                {d.status !== "descartada" && seletorDeFormato(d)}
+                {d.status !== "descartado" && seletorDeFormato(d)}
 
                 <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                   {d.persona && <Dado rotulo="Persona">{d.persona}</Dado>}
@@ -201,22 +201,22 @@ export function ListaDirecoes({
                   </Dado>
                   <Dado rotulo="Tipo de gancho">{d.tipoGancho}</Dado>
                   <Dado rotulo="Promessa">{d.promessa}</Dado>
-                  {d.formato.startsWith("video") && (formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)?.partes.length ?? 0) > 0 && (
+                  {d.midia.startsWith("video") && (formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)?.partes.length ?? 0) > 0 && (
                     <Dado rotulo="Partes do vídeo" largo>
                       3 ganchos · {formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)!.partes.join(" · ")}
                     </Dado>
                   )}
-                  <Dado rotulo="Por que esta pauta" largo>
+                  <Dado rotulo="Por que este conceito" largo>
                     {d.porque} <span className="text-xs text-sky-700">{d.evidencias.join(" ")}</span>
                   </Dado>
                 </dl>
                 {d.editada && <p className="text-xs text-zinc-500">Editada por você.</p>}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
-                  {d.status !== "aprovada" && (
+                  {d.status !== "aprovado" && (
                     <button
                       disabled={pendente}
-                      onClick={() => rodar(() => definirStatusDirecao(d.id, "aprovada"))}
+                      onClick={() => rodar(() => definirStatusConceito(d.id, "aprovado"))}
                       className="rounded-full bg-acao px-4 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                     >
                       Aprovar
@@ -225,21 +225,21 @@ export function ListaDirecoes({
                   <button onClick={() => setEditando(d.id)} className={BOTAO}>
                     Editar
                   </button>
-                  {d.status !== "descartada" && (
-                    <button disabled={pendente} onClick={() => rodar(() => definirStatusDirecao(d.id, "descartada"))} className={BOTAO}>
+                  {d.status !== "descartado" && (
+                    <button disabled={pendente} onClick={() => rodar(() => definirStatusConceito(d.id, "descartado"))} className={BOTAO}>
                       Descartar
                     </button>
                   )}
-                  {d.status !== "proposta" && (
-                    <button disabled={pendente} onClick={() => rodar(() => definirStatusDirecao(d.id, "proposta"))} className={BOTAO}>
+                  {d.status !== "proposto" && (
+                    <button disabled={pendente} onClick={() => rodar(() => definirStatusConceito(d.id, "proposto"))} className={BOTAO}>
                       Voltar para decisão
                     </button>
                   )}
                   <span className="ml-auto">
                     <BotaoExcluir
-                      rotulo="Excluir pauta"
-                      confirmacao={`Excluir a pauta #${d.ordem}? Os roteiros dela também são apagados.`}
-                      acao={() => excluirPauta(d.id)}
+                      rotulo="Excluir conceito"
+                      confirmacao={`Excluir o conceito #${d.ordem}? Os roteiros dele também são apagados.`}
+                      acao={() => excluirConceito(d.id)}
                     />
                   </span>
                 </div>
@@ -252,8 +252,8 @@ export function ListaDirecoes({
   }
 
   // Escolha do formato: a sugestão do Claude, as alternativas e o resto da lista. Quem decide é você (D30).
-  function seletorDeFormato(d: DirecaoTela) {
-    const disponiveis = formatosAnuncio.filter((f) => f.ativa && serve(f, d.formato));
+  function seletorDeFormato(d: ConceitoTela) {
+    const disponiveis = formatosAnuncio.filter((f) => f.ativa && serve(f, d.midia));
     if (disponiveis.length === 0 && !d.formatoAnuncioId) return null;
     const escolhido = nomeFormato(d.formatoAnuncioId);
     const sugerido = nomeFormato(d.formatoSugeridoId);
@@ -263,7 +263,7 @@ export function ListaDirecoes({
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-zinc-900">{escolhido}</span>
             {sugerido && <span className="text-zinc-500">{sugerido === escolhido ? "sugestão aceita" : `você trocou (a sugestão era ${sugerido})`}</span>}
-            {d.status !== "aprovada" && (
+            {d.status !== "aprovado" && (
               <button type="button" disabled={pendente} onClick={() => rodar(() => escolherFormato(d.id, null))} className="ml-auto text-sky-700 hover:underline">
                 Trocar formato
               </button>
@@ -294,12 +294,12 @@ export function ListaDirecoes({
             opcoes={disponiveis.filter((f) => !jaMostrados.has(f.id)).map((f) => ({ valor: f.id, nome: f.nome }))}
           />
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Sem formato escolhido a pauta não é aprovada.</p>
+        <p className="mt-2 text-xs text-zinc-500">Sem formato escolhido o conceito não é aprovado.</p>
       </Parte>
     );
   }
 
-  function formularioDeEdicao(d: DirecaoTela) {
+  function formularioDeEdicao(d: ConceitoTela) {
     return (
       <form
         className="grid gap-3 sm:grid-cols-2"
@@ -307,7 +307,7 @@ export function ListaDirecoes({
           e.preventDefault();
           const form = new FormData(e.currentTarget);
           rodar(async () => {
-            await editarDirecao(d.id, form);
+            await editarConceito(d.id, form);
             setEditando(null);
           });
         }}
@@ -332,7 +332,7 @@ export function ListaDirecoes({
             defaultValue={d.formatoAnuncioId ?? ""}
             opcoes={[
               { valor: "", nome: "Sem formato definido" },
-              ...formatosAnuncio.filter((f) => f.id === d.formatoAnuncioId || (f.ativa && serve(f, d.formato))).map((f) => ({ valor: f.id, nome: f.nome })),
+              ...formatosAnuncio.filter((f) => f.id === d.formatoAnuncioId || (f.ativa && serve(f, d.midia))).map((f) => ({ valor: f.id, nome: f.nome })),
             ]}
           />
         </label>
@@ -356,7 +356,7 @@ export function ListaDirecoes({
   }
 }
 
-// Um bloco com rótulo dentro da pauta aberta. `destaque`: pede uma escolha sua (borda azul).
+// Um bloco com rótulo dentro do conceito aberto. `destaque`: pede uma escolha sua (borda azul).
 function Parte({ rotulo, destaque, children }: { rotulo: string; destaque?: boolean; children: ReactNode }) {
   return (
     <div className={`rounded-xl border px-3 py-2.5 ${destaque ? "border-sky-300 bg-sky-50" : "border-zinc-200 bg-zinc-50"}`}>

@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, campanhas, clientes, direcoes, execucoes, formatosAnuncio, lotes, materiais, referencias, roteiros } from "@/db/schema";
+import { analises, campanhas, clientes, conceitos, execucoes, formatosAnuncio, lotes, materiais, referencias, roteiros } from "@/db/schema";
 import { validarReferencia } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
@@ -12,19 +12,19 @@ import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaM
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
 import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import {
-  custoMaximoDirecao,
+  custoMaximoConceitos,
   DURACOES,
-  executarDirecao,
+  executarConceitos,
   MIDIAS,
-  montarEntradaDirecao,
+  montarEntradaConceitos,
   textoDoPedido,
   tokensDoTexto,
   type Midia,
   type PedidoLote,
-} from "@/lib/direcao";
+} from "@/lib/conceitos";
 import type { AnaliseGuardada } from "@/lib/analise";
 
-// Ações do método de escrita e da direção dos criativos.
+// Ações do método de escrita e da criação de conceitos.
 // Uso local, só o Breno. Com equipe e login, toda ação aqui passa a conferir o usuário.
 
 export async function salvarMetodoAcao(clienteId: string | null, form: FormData) {
@@ -49,16 +49,16 @@ export async function salvarCompliance(clienteId: string, form: FormData) {
 function validarPedido(p: PedidoLote): PedidoLote {
   const quantidade = Math.round(Number(p.quantidade));
   if (!(quantidade >= 1 && quantidade <= 10)) throw new Error("Escolha de 1 a 10 criativos.");
-  const formatos = p.formatos.filter((f): f is Midia => f in MIDIAS);
-  if (formatos.length === 0) throw new Error("Escolha pelo menos uma mídia.");
+  const midias = p.midias.filter((f): f is Midia => f in MIDIAS);
+  if (midias.length === 0) throw new Error("Escolha pelo menos uma mídia.");
   const duracoes = p.duracoes.filter((d) => (DURACOES as readonly string[]).includes(d));
-  const temVideo = formatos.some((f) => f.startsWith("video"));
+  const temVideo = midias.some((f) => f.startsWith("video"));
   if (temVideo && duracoes.length === 0) throw new Error("Escolha pelo menos uma duração para os vídeos.");
   const formatosPedidos = (p.formatosAnuncio ?? []).filter((id) => typeof id === "string").slice(0, 200);
   const campanhaId = typeof p.campanhaId === "string" && p.campanhaId ? p.campanhaId : null;
   return {
     quantidade,
-    formatos,
+    midias,
     formatosAnuncio: formatosPedidos,
     duracoes,
     campanhaId,
@@ -66,9 +66,9 @@ function validarPedido(p: PedidoLote): PedidoLote {
   };
 }
 
-// Estimativa do custo máximo da direção, sem chamar a API.
-export async function estimarDirecao(clienteId: string, pedido: PedidoLote): Promise<number | null> {
-  const { cliente, analise, maisAntigos } = await montarEntradaDirecao(clienteId);
+// Estimativa do custo máximo da criação de conceitos, sem chamar a API.
+export async function estimarConceitos(clienteId: string, pedido: PedidoLote): Promise<number | null> {
+  const { cliente, analise, maisAntigos } = await montarEntradaConceitos(clienteId);
   if (!cliente || !analise) return null;
   const global = await metodoGlobal();
   const doCliente = await metodoAtual(clienteId);
@@ -83,10 +83,10 @@ export async function estimarDirecao(clienteId: string, pedido: PedidoLote): Pro
     aprendizado: blocoAprendizado(await escolhasDeFormato(clienteId)),
     campanha: await blocoCampanha(pedido.campanhaId),
   });
-  return custoMaximoDirecao(tokensDoTexto(texto));
+  return custoMaximoConceitos(tokensDoTexto(texto));
 }
 
-export async function iniciarDirecao(clienteId: string, pedidoBruto: PedidoLote) {
+export async function iniciarConceitos(clienteId: string, pedidoBruto: PedidoLote) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
   const pedido = validarPedido(pedidoBruto);
   const db = await getDb();
@@ -109,17 +109,17 @@ export async function iniciarDirecao(clienteId: string, pedidoBruto: PedidoLote)
     .where(eq(analises.clienteId, clienteId))
     .orderBy(desc(analises.criadoEm))
     .limit(1);
-  if (!ultimaAnalise) throw new Error("Rode a análise da pesquisa antes de criar pautas.");
+  if (!ultimaAnalise) throw new Error("Rode a análise da pesquisa antes de criar conceitos.");
 
   const global = await metodoGlobal();
   const doCliente = await metodoAtual(clienteId);
-  const maximo = await estimarDirecao(clienteId, pedido);
+  const maximo = await estimarConceitos(clienteId, pedido);
 
   const [execucao] = await db
     .insert(execucoes)
     .values({
       clienteId,
-      tipo: "direcao",
+      tipo: "conceitos",
       status: "rodando",
       modelo: "claude-opus-5-5",
       parametros: { tetoUsd: maximo },
@@ -142,100 +142,100 @@ export async function iniciarDirecao(clienteId: string, pedidoBruto: PedidoLote)
     .set({ parametros: { tetoUsd: maximo, loteId: lote.id } })
     .where(eq(execucoes.id, execucao.id));
 
-  after(() => executarDirecao(execucao.id));
+  after(() => executarConceitos(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }
 
-async function clienteDaDirecao(direcaoId: string): Promise<string | null> {
+async function clienteDoConceito(conceitoId: string): Promise<string | null> {
   const db = await getDb();
   const [linha] = await db
     .select({ clienteId: lotes.clienteId })
-    .from(direcoes)
-    .innerJoin(lotes, eq(direcoes.loteId, lotes.id))
-    .where(eq(direcoes.id, direcaoId));
+    .from(conceitos)
+    .innerJoin(lotes, eq(conceitos.loteId, lotes.id))
+    .where(eq(conceitos.id, conceitoId));
   return linha?.clienteId ?? null;
 }
 
-// Direções que ainda precisam de formato: sem formato escolhido, havendo formato ativo que sirva à mídia (D30).
-async function semFormatoEscolhido(lista: { id: string; ordem: number; formato: string; formatoAnuncioId: string | null }[]) {
+// Conceitos que ainda precisam de formato: sem formato escolhido, havendo formato ativo que sirva à mídia (D30).
+async function semFormatoEscolhido(lista: { id: string; ordem: number; midia: string; formatoAnuncioId: string | null }[]) {
   const ativos = await listarFormatosAnuncio(true);
-  return lista.filter((d) => !d.formatoAnuncioId && ativos.some((f) => serveParaMidia(f, d.formato)));
+  return lista.filter((d) => !d.formatoAnuncioId && ativos.some((f) => serveParaMidia(f, d.midia)));
 }
 
-export async function definirStatusDirecao(direcaoId: string, status: "aprovada" | "descartada" | "proposta") {
+export async function definirStatusConceito(conceitoId: string, status: "aprovado" | "descartado" | "proposto") {
   const db = await getDb();
-  if (status === "aprovada") {
-    const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
-    if (d && (await semFormatoEscolhido([d])).length) throw new Error("Escolha o formato desta pauta antes de aprovar.");
+  if (status === "aprovado") {
+    const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+    if (d && (await semFormatoEscolhido([d])).length) throw new Error("Escolha o formato deste conceito antes de aprovar.");
   }
-  await db.update(direcoes).set({ status, atualizadoEm: new Date() }).where(eq(direcoes.id, direcaoId));
-  const clienteId = await clienteDaDirecao(direcaoId);
+  await db.update(conceitos).set({ status, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
+  const clienteId = await clienteDoConceito(conceitoId);
   if (clienteId) revalidatePath("/clientes/[id]", "layout");
 }
 
-export async function aprovarPropostas(loteId: string) {
+export async function aprovarConceitos(loteId: string) {
   const db = await getDb();
-  const propostas = await db
+  const propostos = await db
     .select()
-    .from(direcoes)
-    .where(and(eq(direcoes.loteId, loteId), eq(direcoes.status, "proposta")));
-  const faltando = await semFormatoEscolhido(propostas);
+    .from(conceitos)
+    .where(and(eq(conceitos.loteId, loteId), eq(conceitos.status, "proposto")));
+  const faltando = await semFormatoEscolhido(propostos);
   if (faltando.length) {
     throw new Error(
-      `Falta escolher o formato de ${faltando.length} ${faltando.length === 1 ? "pauta" : "pautas"} (${faltando.map((d) => `#${d.ordem}`).join(", ")}). Escolha em cada uma ou use "Aceitar as sugestões de formato".`,
+      `Falta escolher o formato de ${faltando.length} ${faltando.length === 1 ? "conceito" : "conceitos"} (${faltando.map((d) => `#${d.ordem}`).join(", ")}). Escolha em cada um ou use "Aceitar as sugestões de formato".`,
     );
   }
   await db
-    .update(direcoes)
-    .set({ status: "aprovada", atualizadoEm: new Date() })
-    .where(and(eq(direcoes.loteId, loteId), eq(direcoes.status, "proposta")));
+    .update(conceitos)
+    .set({ status: "aprovado", atualizadoEm: new Date() })
+    .where(and(eq(conceitos.loteId, loteId), eq(conceitos.status, "proposto")));
   const [lote] = await db.select({ clienteId: lotes.clienteId }).from(lotes).where(eq(lotes.id, loteId));
   if (lote) revalidatePath("/clientes/[id]", "layout");
 }
 
-// O Breno escolhe o formato de uma pauta (ou tira a escolha, com null).
-export async function escolherFormato(direcaoId: string, formatoId: string | null) {
+// O Breno escolhe o formato de um conceito (ou tira a escolha, com null).
+export async function escolherFormato(conceitoId: string, formatoId: string | null) {
   const db = await getDb();
-  const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
-  if (!d) throw new Error("Pauta não encontrada.");
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
   if (formatoId) {
     const formato = (await listarFormatosAnuncio()).find((f) => f.id === formatoId);
     if (!formato) throw new Error("Formato não encontrado.");
-    if (!serveParaMidia(formato, d.formato)) throw new Error(`${formato.nome} não serve para esta mídia.`);
+    if (!serveParaMidia(formato, d.midia)) throw new Error(`${formato.nome} não serve para esta mídia.`);
   }
-  await db.update(direcoes).set({ formatoAnuncioId: formatoId, atualizadoEm: new Date() }).where(eq(direcoes.id, direcaoId));
+  await db.update(conceitos).set({ formatoAnuncioId: formatoId, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
   revalidatePath("/clientes/[id]", "layout");
 }
 
-// Aceita a sugestão do Claude em todas as pautas do lote que ainda estão sem formato.
+// Aceita a sugestão do Claude em todos os conceitos do lote que ainda estão sem formato.
 export async function aceitarSugestoesDeFormato(loteId: string) {
   const db = await getDb();
-  const lista = await db.select().from(direcoes).where(eq(direcoes.loteId, loteId));
+  const lista = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId));
   for (const d of lista) {
-    if (!d.formatoAnuncioId && d.formatoSugeridoId && d.status !== "descartada") {
-      await db.update(direcoes).set({ formatoAnuncioId: d.formatoSugeridoId, atualizadoEm: new Date() }).where(eq(direcoes.id, d.id));
+    if (!d.formatoAnuncioId && d.formatoSugeridoId && d.status !== "descartado") {
+      await db.update(conceitos).set({ formatoAnuncioId: d.formatoSugeridoId, atualizadoEm: new Date() }).where(eq(conceitos.id, d.id));
     }
   }
   revalidatePath("/clientes/[id]", "layout");
 }
 
-// Tira do aprendizado todas as escolhas de formato feitas até agora neste cliente. As direções e os roteiros ficam.
+// Tira do aprendizado todas as escolhas de formato feitas até agora neste cliente. Os conceitos e os roteiros ficam.
 export async function limparAprendizadoDeFormato(clienteId: string) {
   const db = await getDb();
   const doCliente = await db.select({ id: lotes.id }).from(lotes).where(eq(lotes.clienteId, clienteId));
   if (doCliente.length) {
-    await db.update(direcoes).set({ foraDoAprendizado: true }).where(inArray(direcoes.loteId, doCliente.map((l) => l.id)));
+    await db.update(conceitos).set({ foraDoAprendizado: true }).where(inArray(conceitos.loteId, doCliente.map((l) => l.id)));
   }
   revalidatePath("/clientes/[id]", "layout");
 }
 
-export async function editarDirecao(direcaoId: string, form: FormData) {
+export async function editarConceito(conceitoId: string, form: FormData) {
   const campo = (n: string) => String(form.get(n) ?? "").trim();
   const obrigatorios = ["publico", "angulo", "tipoGancho", "inicioGancho", "promessa"];
-  for (const n of obrigatorios) if (!campo(n)) throw new Error("Preencha todos os campos da pauta.");
+  for (const n of obrigatorios) if (!campo(n)) throw new Error("Preencha todos os campos do conceito.");
   const db = await getDb();
   await db
-    .update(direcoes)
+    .update(conceitos)
     .set({
       publico: campo("publico"),
       angulo: campo("angulo"),
@@ -243,15 +243,15 @@ export async function editarDirecao(direcaoId: string, form: FormData) {
       inicioGancho: campo("inicioGancho"),
       promessa: campo("promessa"),
       consciencia: campo("consciencia") || undefined,
-      // Campos novos: só mudam quando o formulário os envia (direções antigas não têm).
+      // Campos novos: só mudam quando o formulário os envia (conceitos antigos não têm).
       ...(form.has("persona") ? { persona: campo("persona") || null } : {}),
       ...(form.has("formatoAnuncioId") ? { formatoAnuncioId: campo("formatoAnuncioId") || null } : {}),
       duracao: campo("duracao") || null,
       editada: true,
       atualizadoEm: new Date(),
     })
-    .where(eq(direcoes.id, direcaoId));
-  const clienteId = await clienteDaDirecao(direcaoId);
+    .where(eq(conceitos.id, conceitoId));
+  const clienteId = await clienteDoConceito(conceitoId);
   if (clienteId) revalidatePath("/clientes/[id]", "layout");
 }
 
@@ -320,23 +320,23 @@ async function metodosAtuais(clienteId: string) {
   return { metodoGlobalId: global.id, metodoClienteId: doCliente?.id ?? null };
 }
 
-async function direcoesSemRoteiro(loteId: string): Promise<string[]> {
+async function conceitosSemRoteiro(loteId: string): Promise<string[]> {
   const db = await getDb();
-  const aprovadas = await db
-    .select({ id: direcoes.id })
-    .from(direcoes)
-    .where(and(eq(direcoes.loteId, loteId), eq(direcoes.status, "aprovada")));
-  if (aprovadas.length === 0) return [];
+  const aprovados = await db
+    .select({ id: conceitos.id })
+    .from(conceitos)
+    .where(and(eq(conceitos.loteId, loteId), eq(conceitos.status, "aprovado")));
+  if (aprovados.length === 0) return [];
   const comRoteiro = await db
-    .select({ direcaoId: roteiros.direcaoId })
+    .select({ conceitoId: roteiros.conceitoId })
     .from(roteiros)
-    .where(inArray(roteiros.direcaoId, aprovadas.map((a) => a.id)));
-  const ja = new Set(comRoteiro.map((r) => r.direcaoId));
-  return aprovadas.map((a) => a.id).filter((id) => !ja.has(id));
+    .where(inArray(roteiros.conceitoId, aprovados.map((a) => a.id)));
+  const ja = new Set(comRoteiro.map((r) => r.conceitoId));
+  return aprovados.map((a) => a.id).filter((id) => !ja.has(id));
 }
 
 export async function estimarEscritaAcao(loteId: string) {
-  const pendentes = await direcoesSemRoteiro(loteId);
+  const pendentes = await conceitosSemRoteiro(loteId);
   if (pendentes.length === 0) return { quantidade: 0, imediatoMax: 0, loteMax: 0 };
   const db = await getDb();
   const [lote] = await db.select({ clienteId: lotes.clienteId }).from(lotes).where(eq(lotes.id, loteId));
@@ -359,12 +359,12 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
   const [lote] = await db.select().from(lotes).where(eq(lotes.id, loteId));
   if (!lote) throw new Error("Lote não encontrado.");
   await semExecucaoRodando(lote.clienteId);
-  const pendentes = await direcoesSemRoteiro(loteId);
-  if (pendentes.length === 0) throw new Error("Aprove pelo menos uma pauta que ainda não tenha roteiro.");
+  const pendentes = await conceitosSemRoteiro(loteId);
+  if (pendentes.length === 0) throw new Error("Aprove pelo menos um conceito que ainda não tenha roteiro.");
   const usados = await metodosAtuais(lote.clienteId);
   const estimativa = await estimarEscrita(loteId, pendentes.length, usados);
   if (modo === "lote" && estimativa.loteMax > ESCRITA.tetoUsd) {
-    throw new Error("O lote passaria do teto de US$ 1. Aprove menos pautas de uma vez.");
+    throw new Error("O lote passaria do teto de US$ 1. Aprove menos conceitos de uma vez.");
   }
   const [execucao] = await db
     .insert(execucoes)
@@ -375,7 +375,7 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
       modelo: ESCRITA.modelo,
       parametros: {
         loteId,
-        direcaoIds: pendentes,
+        conceitoIds: pendentes,
         modo,
         ...usados,
         tetoUsd: modo === "lote" ? estimativa.loteMax : Math.min(ESCRITA.tetoUsd, estimativa.imediatoMax),
@@ -386,11 +386,11 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
   revalidatePath("/clientes/[id]", "layout");
 }
 
-export async function reescreverRoteiro(direcaoId: string, instrucao: string) {
+export async function reescreverRoteiro(conceitoId: string, instrucao: string) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
   const db = await getDb();
-  const [d] = await db.select().from(direcoes).where(eq(direcoes.id, direcaoId));
-  if (!d) throw new Error("Pauta não encontrada.");
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
   const [lote] = await db.select().from(lotes).where(eq(lotes.id, d.loteId));
   await semExecucaoRodando(lote.clienteId);
   const usados = await metodosAtuais(lote.clienteId);
@@ -404,7 +404,7 @@ export async function reescreverRoteiro(direcaoId: string, instrucao: string) {
       modelo: ESCRITA.modelo,
       parametros: {
         loteId: d.loteId,
-        direcaoIds: [direcaoId],
+        conceitoIds: [conceitoId],
         modo: "imediato",
         ...usados,
         instrucao: instrucao.trim().slice(0, 1500) || null,
@@ -426,14 +426,14 @@ export async function avaliarRoteiro(roteiroId: string, status: "aprovado" | "re
   const [linha] = await db
     .select({ clienteId: lotes.clienteId })
     .from(roteiros)
-    .innerJoin(direcoes, eq(roteiros.direcaoId, direcoes.id))
-    .innerJoin(lotes, eq(direcoes.loteId, lotes.id))
+    .innerJoin(conceitos, eq(roteiros.conceitoId, conceitos.id))
+    .innerJoin(lotes, eq(conceitos.loteId, lotes.id))
     .where(eq(roteiros.id, roteiroId));
   if (linha) revalidatePath("/clientes/[id]", "layout");
 }
 
 // ---------- Exclusão (D44) ----------
-// Apaga de verdade, sem desfazer. O banco leva junto o que depende: lote apaga as pautas, pauta apaga os roteiros.
+// Apaga de verdade, sem desfazer. O banco leva junto o que depende: lote apaga os conceitos, conceito apaga os roteiros.
 // Nada é excluído com execução rodando no cliente: uma escrita em andamento gravaria em linhas que sumiram.
 
 export async function excluirLote(loteId: string) {
@@ -445,22 +445,22 @@ export async function excluirLote(loteId: string) {
   revalidatePath("/clientes/[id]", "layout");
 }
 
-export async function excluirPauta(direcaoId: string) {
-  const clienteId = await clienteDaDirecao(direcaoId);
-  if (!clienteId) throw new Error("Pauta não encontrada.");
+export async function excluirConceito(conceitoId: string) {
+  const clienteId = await clienteDoConceito(conceitoId);
+  if (!clienteId) throw new Error("Conceito não encontrado.");
   await semExecucaoRodando(clienteId);
   const db = await getDb();
-  await db.delete(direcoes).where(eq(direcoes.id, direcaoId));
+  await db.delete(conceitos).where(eq(conceitos.id, conceitoId));
   revalidatePath("/clientes/[id]", "layout");
 }
 
-// Apaga todas as versões do roteiro de uma pauta. A pauta continua aprovada e volta a ficar sem roteiro.
-export async function excluirRoteiro(direcaoId: string) {
-  const clienteId = await clienteDaDirecao(direcaoId);
-  if (!clienteId) throw new Error("Pauta não encontrada.");
+// Apaga todas as versões do roteiro de um conceito. O conceito continua aprovado e volta a ficar sem roteiro.
+export async function excluirRoteiro(conceitoId: string) {
+  const clienteId = await clienteDoConceito(conceitoId);
+  if (!clienteId) throw new Error("Conceito não encontrado.");
   await semExecucaoRodando(clienteId);
   const db = await getDb();
-  await db.delete(roteiros).where(eq(roteiros.direcaoId, direcaoId));
+  await db.delete(roteiros).where(eq(roteiros.conceitoId, conceitoId));
   revalidatePath("/clientes/[id]", "layout");
 }
 

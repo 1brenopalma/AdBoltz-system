@@ -3,13 +3,13 @@
 import { Lista } from "@/components/lista";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Pago } from "@/components/bloco";
-import type { PedidoLote as Pedido } from "@/lib/direcao";
+import type { PedidoLote as Pedido } from "@/lib/conceitos";
 
 const ROTULO = "text-sm font-medium text-zinc-900";
 
-// Pedido do lote de pautas: quantidade, oferta, mídias, formatos de anúncio, durações e observação.
+// Pedido do lote de conceitos: quantidade, oferta, mídias, formatos de anúncio, durações e observação.
 // O custo máximo aparece ao lado do botão, antes de rodar.
-export function FormDirecao({
+export function FormConceitos({
   midias,
   formatosAnuncio,
   duracoes,
@@ -30,7 +30,7 @@ export function FormDirecao({
   acao: (p: Pedido) => Promise<void>;
 }) {
   const [quantidade, setQuantidade] = useState(8);
-  const [fmts, setFmts] = useState<Pedido["formatos"]>(Object.keys(midias) as Pedido["formatos"]);
+  const [fmts, setFmts] = useState<Pedido["midias"]>(Object.keys(midias) as Pedido["midias"]);
   // Formatos de anúncio marcados; começa com todos.
   const [fas, setFas] = useState<string[]>(formatosAnuncio.map((f) => f.id));
   const [durs, setDurs] = useState<string[]>([...duracoes]);
@@ -42,7 +42,7 @@ export function FormDirecao({
   const usd = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
   const pedido = (): Pedido => ({
     quantidade,
-    formatos: fmts,
+    midias: fmts,
     formatosAnuncio: fas,
     duracoes: durs,
     campanhaId: campanhaId || null,
@@ -71,7 +71,7 @@ export function FormDirecao({
     return (
       <div className="space-y-1">
         <button disabled className="rounded-full bg-zinc-200 px-4 py-2 text-sm text-zinc-500">
-          Criar pautas
+          Criar conceitos
         </button>
         {motivoDesabilitado && <p className="text-sm text-amber-700">{motivoDesabilitado}</p>}
       </div>
@@ -83,13 +83,13 @@ export function FormDirecao({
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-3">
-            <label htmlFor="quantidade-pautas" className={ROTULO}>
-              Quantidade de pautas
+            <label htmlFor="quantidade-conceitos" className={ROTULO}>
+              Quantidade de conceitos
             </label>
             <span className="font-display text-2xl leading-none font-semibold text-zinc-900 tabular-nums">{quantidade}</span>
           </div>
           <input
-            id="quantidade-pautas"
+            id="quantidade-conceitos"
             type="range"
             min={1}
             max={10}
@@ -100,7 +100,7 @@ export function FormDirecao({
           />
           <div className="flex justify-between text-xs text-zinc-400">
             <span>1</span>
-            <span>Cada pauta aprovada vira um roteiro</span>
+            <span>Cada conceito aprovado vira um roteiro</span>
             <span>10</span>
           </div>
         </div>
@@ -123,7 +123,7 @@ export function FormDirecao({
         <legend className={ROTULO}>Mídias</legend>
         <div className="flex flex-wrap gap-2">
           {Object.entries(midias).map(([k, nome]) => (
-            <Chip key={k} marcado={fmts.includes(k as Pedido["formatos"][number])} aoClicar={() => setFmts((l) => alternar(l, k as Pedido["formatos"][number]))}>
+            <Chip key={k} marcado={fmts.includes(k as Pedido["midias"][number])} aoClicar={() => setFmts((l) => alternar(l, k as Pedido["midias"][number]))}>
               {nome}
             </Chip>
           ))}
@@ -156,7 +156,7 @@ export function FormDirecao({
           </span>
         </summary>
         <div className="space-y-3 border-t border-zinc-200 px-3 py-3">
-          <p className="text-zinc-500">O Claude sugere um formato por pauta, entre os marcados. Quem escolhe é você, na revisão.</p>
+          <p className="text-zinc-500">O Claude sugere um formato por conceito, entre os marcados. Quem escolhe é você, na revisão.</p>
           <div className="flex gap-3">
             <button type="button" onClick={() => setFas(formatosAnuncio.map((f) => f.id))} className="text-sky-700 hover:underline">
               Marcar todos
@@ -211,13 +211,13 @@ export function FormDirecao({
           }
           className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
         >
-          {pendente ? "Aguarde..." : `Criar ${quantidade} ${quantidade === 1 ? "pauta" : "pautas"}`}
+          {pendente ? "Aguarde..." : `Criar ${quantidade} ${quantidade === 1 ? "conceito" : "conceitos"}`}
         </button>
         <Pago rotulo={maximo === null ? "calculando o custo..." : `no máximo ${usd(maximo)}`} />
         <p className="min-w-0 flex-1 basis-64 text-xs leading-5 text-zinc-500">
           {fmts.length === 0
             ? "Marque pelo menos uma mídia."
-            : "Uma chamada ao Claude, com o método, a análise e os anúncios dos concorrentes. Nenhum roteiro é escrito antes de você aprovar as pautas."}
+            : "Uma chamada ao Claude, com o método, a análise e os anúncios dos concorrentes. Nenhum roteiro é escrito antes de você aprovar os conceitos."}
         </p>
       </div>
     </div>

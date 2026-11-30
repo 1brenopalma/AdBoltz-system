@@ -9,7 +9,7 @@ export type ParteDoFormato = { rotulo: string; instrucao: string };
 
 // Biblioteca de formatos de anúncio (Falando para câmera, Depoimento, Tela Verde...): quem aparece, como o
 // criativo é executado e o esqueleto do vídeo (as partes depois dos 3 ganchos). Não confundir com a mídia
-// (vídeo falado, narrado, estático, carrossel). O Breno edita na tela "Formatos"; a direção sugere um por pauta
+// (vídeo, estático, carrossel). O Breno edita na tela "Formatos"; a criação de conceitos sugere um por conceito
 // e ele escolhe. As antigas "estruturas" do método foram absorvidas pelo esqueleto do formato (D32).
 
 export const MIDIAS_DO_FORMATO: Record<MidiaDoFormato, string> = {
@@ -55,10 +55,10 @@ export function serveParaMidia(formato: Pick<FormatoAnuncio, "midia">, midia: st
 
 // Formatos que valem para o pedido: os marcados e ainda ativos (nenhum marcado = todos os ativos),
 // só os que servem a alguma das mídias pedidas.
-export async function formatosDoPedido(pedido: { formatos: string[]; formatosAnuncio?: string[] }): Promise<FormatoAnuncio[]> {
+export async function formatosDoPedido(pedido: { midias: string[]; formatosAnuncio?: string[] }): Promise<FormatoAnuncio[]> {
   const ativos = await listarFormatosAnuncio(true);
   const marcados = ativos.filter((f) => pedido.formatosAnuncio?.includes(f.id));
-  return (marcados.length ? marcados : ativos).filter((f) => pedido.formatos.some((m) => serveParaMidia(f, m)));
+  return (marcados.length ? marcados : ativos).filter((f) => pedido.midias.some((m) => serveParaMidia(f, m)));
 }
 
 // Códigos curtos para o Claude escolher (F1, F2...).

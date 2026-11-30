@@ -5,7 +5,7 @@ import { metodos, type Metodo } from "@/db/schema";
 
 // Método global usado quando ainda não há versão salva (versão 3; regra de fatos dividida pela D58). Vale para qualquer cliente: sem exemplos
 // de nicho (D24). Junta: regra global do Breno (produto no primeiro segundo do gancho), as escolhas feitas
-// nesta plataforma (formato de entrega, direção aprovada antes, fato só do cliente) e
+// nesta plataforma (formato de entrega, conceito aprovado antes, fato só do cliente) e
 // princípios de copy (clareza, especificidade, língua do público, uma ideia por bloco).
 // Compliance não fica aqui: cada cliente tem o seu campo (clientes.compliance).
 export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
@@ -45,7 +45,7 @@ export const METODO_GLOBAL_INICIAL = `# Método de escrita da AdBoltz
 - Varie a forma de um roteiro para o outro: convite direto, pergunta, desafio, continuação da história, a fala do porta-voz. Filtro de público e nome do botão entram só quando ajudam.
 
 ## Partes do vídeo
-- As partes de cada vídeo (depois dos 3 ganchos) vêm do formato de anúncio escolhido na pauta. Siga as partes e os rótulos dele, na ordem.
+- As partes de cada vídeo (depois dos 3 ganchos) vêm do formato de anúncio escolhido no conceito. Siga as partes e os rótulos dele, na ordem.
 
 ## Variedade entre os criativos de um lote
 - Varie a mensagem, não só o formato: público e nível de consciência, ângulo, mecanismo de gancho, promessa e tipo de conceito (história, demonstração, depoimento encenado, pergunta, comparação).

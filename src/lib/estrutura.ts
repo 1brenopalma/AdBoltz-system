@@ -4,12 +4,12 @@ import { getDb } from "@/db";
 import { estruturas, type Estrutura } from "@/db/schema";
 
 // LEGADO (D32). As estruturas de vídeo do método foram absorvidas pelo esqueleto de cada formato de anúncio
-// (formatos_anuncio.partes, tela "Formatos"). Este arquivo fica só para as direções antigas, que apontam para
+// (formatos_anuncio.partes, tela "Formatos"). Este arquivo fica só para os conceitos antigos, que apontam para
 // uma estrutura e não têm formato, e para as partes fixas de estático e carrossel. Nada novo usa estrutura.
 
 export type Parte = { rotulo: string; instrucao: string };
 
-// Estruturas iniciais. A "Clássica" é a que os primeiros roteiros usaram (e vale para direções sem estrutura).
+// Estruturas iniciais. A "Clássica" é a que os primeiros roteiros usaram (e vale para conceitos sem estrutura).
 export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Parte[] }[] = [
   {
     nome: "Clássica: desenvolvimento e CTA",
@@ -81,7 +81,7 @@ export async function estruturaPadrao(): Promise<Estrutura> {
 }
 
 // Partes que o roteiro deve ter. Estático e carrossel têm partes fixas. Em vídeo valem as partes do formato
-// de anúncio escolhido (D31, D32). A estrutura só entra em direção antiga, sem formato.
+// de anúncio escolhido (D31, D32). A estrutura só entra em conceito antigo, sem formato.
 export function partesDoRoteiro(midia: string, estrutura: Estrutura | null, partesDoFormato: Parte[] | null = null): Parte[] {
   if (midia === "estatico") return PARTES_ESTATICO;
   if (midia === "carrossel") return PARTES_CARROSSEL;

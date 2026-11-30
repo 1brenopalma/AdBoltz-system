@@ -888,3 +888,36 @@ Junto com isso:
 **Mantido de propósito:** a regra do produto na primeira palavra ou no primeiro segundo (regra do Breno; o relatório sugere testar em campo antes de afrouxar); 3 ganchos; formato de entrega.
 **Fora desta revisão (relatório, fatias 2 e 4):** fichas dos formatos com os moldes de contraste e da caixinha (são do Obsidian, revisão do Breno), ficha do produto e porta-vozes por cliente, campos novos na pauta, orçamento de palavras conferido pelo código.
 **Conferido:** typecheck e lint limpos; versão 5 lida de volta pela tela; métodos e compliance dos 6 clientes estão vazios, sem conflito. **Não conferido:** roteiro escrito com a versão 5 (pago).
+
+
+## D60. Pauta vira Conceito em todo o sistema (2026-11-30)
+
+**Contexto:** a mesma coisa tinha três nomes: "pauta" nas telas e nos textos, "direção" no banco e no código (`direcoes`, `Direcao`, `direcao.ts`) e "proposta" no esquema da saída (`PautaProposta`). O Breno quer que cada lote tenha conceitos realmente diferentes, porque a etapa de pré-seleção da Meta (Andromeda) trata conceitos distintos como anúncios distintos, e decidiu usar um nome só antes de mexer no conteúdo. É a primeira fatia de uma tarefa maior (estruturas narrativas, conceito completo, código no nome do anúncio).
+**Decisão:** "Conceito" em telas, código, banco, chat e documentação atual, sem mudar o comportamento. Tabela de nomes:
+
+| Antes | Agora |
+|---|---|
+| tabela `direcoes` | `conceitos` (chave primária, chaves estrangeiras e restrições renomeadas junto) |
+| `direcoes.formato` (guardava a mídia) | `conceitos.midia` |
+| `roteiros.direcao_id` | `roteiros.conceito_id` |
+| `lotes.pedido.formatos` | `pedido.midias` |
+| mídias `video_falado` e `video_narrado` | `video` (28 conceitos e 3 pedidos; nenhum foi ligado a formato) |
+| status `proposta`, `aprovada`, `descartada` | `proposto`, `aprovado`, `descartado` |
+| execução `direcao` | `conceitos` ("Criação de conceitos" na tela) |
+| evento `pauta` | `conceito` |
+| `execucoes.parametros.direcaoIds` | `conceitoIds` |
+| `roteiros.conteudo.direcao` (direção de cena) | `direcaoDeCena` |
+| `src/lib/direcao.ts`, `DIRECAO`, `executarDirecao`, `montarEntradaDirecao` | `src/lib/conceitos.ts`, `CONCEITOS`, `executarConceitos`, `montarEntradaConceitos` |
+| `Direcao`, `PautaProposta`, `SaidaDirecao` | `Conceito`, `ConceitoProposto`, `SaidaConceitos` |
+| `form-direcao.tsx`, `lista-direcoes.tsx` | `form-conceitos.tsx`, `lista-conceitos.tsx` |
+| `iniciarDirecao`, `estimarDirecao`, `editarDirecao`, `definirStatusDirecao`, `aprovarPropostas`, `excluirPauta` | `iniciarConceitos`, `estimarConceitos`, `editarConceito`, `definirStatusConceito`, `aprovarConceitos`, `excluirConceito` |
+| ferramentas do chat `criar_pauta`, `editar_pauta`, `aprovar_pautas`, `iniciar_direcao` | `criar_conceito`, `editar_conceito`, `aprovar_conceitos`, `iniciar_conceitos` |
+| âncoras `#criar-pautas` e `#pautas` | `#criar-conceitos` e `#conceitos` |
+
+- **Migração** `drizzle/20261130183029_conceitos`: os três renomes foram gerados pelo `drizzle-kit generate` com a escolha "renomear" feita pelo Breno no terminal, para o snapshot ficar certo. No mesmo arquivo entraram, à mão, os renomes de chaves e restrições (o drizzle já as considerava com o nome novo) e os UPDATE dos valores guardados. Nenhum DROP. Testada antes numa cópia, com o próprio migrador.
+- **Ficam como histórico:** as decisões antigas deste arquivo (citam "pauta" e "direção", como a D36 fez com os nomes de formato), as migrações antigas, os textos dos eventos já gravados ("8 direções propostas"), a chave antiga `pedido.estruturas` e as mensagens do chat (D33).
+- "Direção de cena" continua com esse nome: é outra coisa.
+**Descartado:** manter `proposta`/`aprovada`/`descartada` no banco e mudar só a tela (deixaria "proposta" no código, e "conceito" é masculino).
+**Chat:** as 4 ferramentas renomeadas nunca tinham sido chamadas nas 6 conversas guardadas; só um texto do Claude cita `criar_pauta`. Mudar ferramentas e o texto de sistema custa o cache das conversas abertas uma vez (`drop_block`, D33).
+**Conferido:** contagens iguais antes e depois em todas as tabelas (48 conceitos, 7 roteiros ligados, 5 lotes); `drizzle-kit generate` depois de aplicar: "No schema changes"; typecheck e lint limpos; Copy (pasta Conceitos, lote antigo, conceito antigo sem formato, conceito novo com formato), roteiro antigo, Execuções e uma conversa antiga do chat abertos no navegador, sem erro; busca por `pauta|direcao|direcoes|Direcao|PautaProposta` em `src`, `CLAUDE.md` e README sem resultado, fora `direcaoDeCena`. Cópia do banco antes da migração em `data/copias-banco/2026-11-30-1525-antes-conceitos`.
+**Custo:** zero.

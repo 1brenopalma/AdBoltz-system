@@ -516,7 +516,7 @@ export function TelaChat({
                 ))}
               </div>
               <p className="pt-1 text-center text-xs text-zinc-500">
-                Cada mensagem é uma chamada paga ao Claude. Coletas, análise, direção e escrita pelo fluxo do sistema pedem a sua confirmação antes de rodar.
+                Cada mensagem é uma chamada paga ao Claude. Coletas, análise, criação de conceitos e escrita pelo fluxo do sistema pedem a sua confirmação antes de rodar.
               </p>
             </div>
           </div>
@@ -630,8 +630,8 @@ const ATALHOS = [
     pedido: "Escreve um roteiro para o cliente em foco no formato ",
   },
   {
-    nome: "Ideias de pauta",
-    pedido: "Me dá ideias de pauta para o cliente em foco sobre ",
+    nome: "Ideias de conceito",
+    pedido: "Me dá ideias de conceito para o cliente em foco sobre ",
   },
   {
     nome: "Perguntar da pesquisa",

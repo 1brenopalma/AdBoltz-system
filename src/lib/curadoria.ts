@@ -4,7 +4,7 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { NIVEIS_CONSCIENCIA } from "@/lib/direcao";
+import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { chaveDeNome, formatoDaNota, lerConfiguracao, lerNota, NOTA_FICHA, notasDaPasta, SECAO_ANOTADO, sincronizarObsidian } from "@/lib/obsidian";
 import { custoUsd } from "@/lib/precos";

@@ -13,7 +13,7 @@ export function FormCompliance({ texto, acao }: { texto: string; acao: (form: Fo
     <div className="space-y-2 text-sm">
       <p className="text-zinc-600">
         Só se o cliente precisar: política da Meta para a categoria dele, conselho de classe (OAB, CFM...), termos
-        proibidos, avisos obrigatórios. Entra na direção e na escrita, e a checagem de cada roteiro confere. Vazio,
+        proibidos, avisos obrigatórios. Entra na criação de conceitos e na escrita, e a checagem de cada roteiro confere. Vazio,
         nada de compliance é cobrado.
       </p>
       <textarea

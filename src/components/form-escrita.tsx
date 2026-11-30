@@ -45,7 +45,7 @@ export function FormEscrita({
         }}
         className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110"
       >
-        Escrever roteiros das pautas aprovadas
+        Escrever roteiros dos conceitos aprovados
       </button>
     );
   }
@@ -56,7 +56,7 @@ export function FormEscrita({
       {!est ? (
         <p className="text-zinc-600">Calculando...</p>
       ) : est.quantidade === 0 ? (
-        <p className="text-zinc-600">Nenhuma pauta aprovada sem roteiro. Aprove pautas primeiro.</p>
+        <p className="text-zinc-600">Nenhum conceito aprovado sem roteiro. Aprove conceitos primeiro.</p>
       ) : (
         <>
           <p className="font-medium text-zinc-900">{est.quantidade} roteiro(s) a escrever. Escolha o modo:</p>
@@ -65,7 +65,7 @@ export function FormEscrita({
             <span>
               <strong>Na fila da API</strong>, no máximo {usd(est.loteMax)}. Metade do preço da escrita; normalmente fica
               pronto em minutos, pode levar até 1 hora. Você acompanha a fila aqui.
-              {!loteCabe && " Passa do teto de US$ 1: aprove menos pautas de uma vez."}
+              {!loteCabe && " Passa do teto de US$ 1: aprove menos conceitos de uma vez."}
             </span>
           </label>
           <label className="flex gap-2">

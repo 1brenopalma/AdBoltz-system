@@ -10,7 +10,7 @@ export const TITULO_TIPO: Record<string, string> = {
   extracao_material: "Evidências de material",
   coleta_publico: "Coleta de falas do público",
   preparo_fontes: "Preparo das fontes da coleta",
-  direcao: "Direção dos criativos",
+  conceitos: "Criação de conceitos",
   escrita: "Escrita de roteiros (imediata)",
   escrita_lote: "Escrita de roteiros (na fila)",
 };

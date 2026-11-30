@@ -9,7 +9,7 @@ import { validarReferencia } from "@/lib/referencia";
 
 // Base de roteiros no Obsidian (D34). Um cofre do Obsidian é só uma pasta com notas .md: o Breno escreve e
 // organiza os roteiros lá, e o sistema LÊ a pasta e atualiza as referências (tabela `referencias`, origem
-// "obsidian"). A direção é uma só: o sistema nunca altera nem apaga uma nota de roteiro. Ele só escreve os
+// "obsidian"). O sentido é um só: o sistema nunca altera nem apaga uma nota de roteiro. Ele só escreve os
 // arquivos de apoio que começam com "_" (modelo, instruções e a lista de formatos), que a leitura ignora.
 // Tudo local e sem custo.
 

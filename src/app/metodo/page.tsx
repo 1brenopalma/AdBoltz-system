@@ -12,7 +12,7 @@ export default function PaginaMetodo() {
       <div>
         <h1 className="text-2xl font-semibold">Método de escrita</h1>
         <p className="mt-1 text-sm text-zinc-600">
-          O guia que o Claude segue em todos os clientes ao propor direções e escrever roteiros. Cada vez que você salva
+          O guia que o Claude segue em todos os clientes ao criar conceitos e escrever roteiros. Cada vez que você salva
           com mudança, vira uma versão nova; cada lote registra qual versão usou. Regras de um cliente específico ficam
           na página dele.
         </p>

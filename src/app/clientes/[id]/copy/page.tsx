@@ -5,12 +5,12 @@ import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, campanhas, materiais } from "@/db/schema";
 import {
-  estimarDirecao,
+  estimarConceitos,
   estimarEscritaAcao,
   excluirCampanha,
   excluirLote,
   salvarCampanha,
-  iniciarDirecao,
+  iniciarConceitos,
   iniciarEscrita,
   limparAprendizadoDeFormato,
 } from "@/app/acoes-criativos";
@@ -21,21 +21,21 @@ import { Abas, Cartao, Numeros } from "@/components/painel";
 import { PainelAprendizado } from "@/components/painel-aprendizado";
 import { BotaoExcluirCampanha, FormCampanha } from "@/components/form-campanha";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
-import { FormDirecao } from "@/components/form-direcao";
+import { FormConceitos } from "@/components/form-conceitos";
 import { FormEscrita } from "@/components/form-escrita";
-import { ListaDirecoes } from "@/components/lista-direcoes";
+import { ListaConceitos } from "@/components/lista-conceitos";
 import { ListaRoteiros } from "@/components/lista-roteiros";
 import { escolhasDeFormato, resumirAprendizado } from "@/lib/aprendizado-formato";
 import { periodoCampanha, situacaoCampanha } from "@/lib/campanha";
 import { AGUARDE, carregarCliente, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
-import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/direcao";
+import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/conceitos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
 import { ESCRITA } from "@/lib/roteiro";
 
-// Copy do cliente (D42): em cima, um cartão por ação (criar campanha, criar pautas, criar roteiros); embaixo, as
-// pastas do que já foi produzido (pautas, roteiros, arquivados). Tudo abre num painel por cima da tela.
+// Copy do cliente (D42): em cima, um cartão por ação (criar campanha, criar conceitos, criar roteiros); embaixo, as
+// pastas do que já foi produzido (conceitos, roteiros, arquivados). Tudo abre num painel por cima da tela.
 export default function PaginaCopy({ params }: PageProps<"/clientes/[id]/copy">) {
   return (
     <Suspense fallback={<Carregando />}>
@@ -80,10 +80,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const lotes = await lotesDoCliente(id);
 
   const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
-  const propondo = tiposRodando.has("direcao");
+  const propondo = tiposRodando.has("conceitos");
   const escrevendo = tiposRodando.has("escrita") || tiposRodando.has("escrita_lote");
   const soma = (f: (l: LoteCompleto) => number) => lotes.reduce((n, l) => n + f(l), 0);
-  const totalPautas = soma((l) => l.pautas.length);
+  const totalConceitos = soma((l) => l.conceitos.length);
   const paraDecidir = soma((l) => l.paraDecidir);
   const semRoteiro = soma((l) => l.semRoteiro);
   const aRevisar = soma((l) => l.aRevisar);
@@ -98,14 +98,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     ativa: f.ativa,
     partes: (partesDoFormato(f) ?? []).map((x) => x.rotulo),
   }));
-  // Os roteiros de um lote para a lista: só as pautas aprovadas cujo roteiro está (ou não) aprovado.
+  // Os roteiros de um lote para a lista: só os conceitos aprovados cujo roteiro está (ou não) aprovado.
   const roteirosDoLote = (l: LoteCompleto, aprovado: boolean) =>
-    l.pautas
-      .filter((d) => d.status === "aprovada" && (l.roteiroDe.get(d.id) === "aprovado") === aprovado)
+    l.conceitos
+      .filter((d) => d.status === "aprovado" && (l.roteiroDe.get(d.id) === "aprovado") === aprovado)
       .map((d) => ({
-        direcaoId: d.id,
+        conceitoId: d.id,
         ordem: d.ordem,
-        formato: d.formato,
+        midia: d.midia,
         duracao: d.duracao,
         inicioGancho: d.inicioGancho,
         titulo: d.angulo,
@@ -118,7 +118,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           { rotulo: "Consciência", valor: d.consciencia },
         ].filter((p) => p.valor),
         versoes: l.versoes
-          .filter((r) => r.direcaoId === d.id)
+          .filter((r) => r.conceitoId === d.id)
           .map((r) => ({
             id: r.id,
             versao: r.versao,
@@ -132,12 +132,12 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             criadoEm: r.criadoEm.toISOString(),
           })),
       }));
-  const apoioDoLote = (l: LoteCompleto) => `${l.pautas.length} pautas${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}`;
+  const apoioDoLote = (l: LoteCompleto) => `${l.conceitos.length} conceitos${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}`;
 
   return (
     <>
       <CabecalhoTela titulo="Copy">
-        Crie as pautas, aprove, escreva os roteiros das aprovadas e revise. Tudo segue o{" "}
+        Crie os conceitos, aprove, escreva os roteiros dos aprovados e revise. Tudo segue o{" "}
         <Link href="/metodo" className="text-sky-700 hover:underline">
           método
         </Link>{" "}
@@ -175,7 +175,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     {
                       nome: "Nova campanha",
                       conteudo: (
-                        <Cartao titulo="Nova campanha" apoio="Depois de criar, escolha a campanha em “Criar pautas”. Os materiais dela (briefing, tabela de preços) entram na aba Cadastradas.">
+                        <Cartao titulo="Nova campanha" apoio="Depois de criar, escolha a campanha em “Criar conceitos”. Os materiais dela (briefing, tabela de preços) entram na aba Cadastradas.">
                           <FormCampanha rotulo="Criar campanha" acao={salvarCampanha.bind(null, id, null)} />
                         </Cartao>
                       ),
@@ -238,11 +238,11 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ),
           },
           {
-            ancora: "criar-pautas",
-            nome: "Criar pautas",
-            titulo: "Criar pautas",
-            descricao: "O Claude propõe de 6 a 10 pautas a partir das dores mais fortes do Estudo. Você escolhe o formato e aprova.",
-            icone: "pautas",
+            ancora: "criar-conceitos",
+            nome: "Criar conceitos",
+            titulo: "Criar conceitos",
+            descricao: "O Claude propõe de 6 a 10 conceitos a partir das dores mais fortes do Estudo. Você escolhe o formato e aprova.",
+            icone: "conceitos",
             pago: "pago",
             rodape: propondo ? "propondo agora" : !analise ? "falta a análise no Estudo" : paraDecidir ? `${paraDecidir} esperando decisão` : "pronto para pedir",
             alerta: !propondo && (!analise || paraDecidir > 0),
@@ -250,7 +250,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ajuda: (
               <>
                   <p>
-                    As pautas novas aparecem na pasta Pautas quando o Claude termina. Ele sugere o formato de cada uma; você escolhe, e só
+                    Os conceitos novos aparecem na pasta Conceitos um a um, enquanto o Claude escreve. Ele sugere o formato de cada um; você escolhe, e só
                     então aprova, edita ou descarta. Nenhum roteiro é escrito antes disso.
                   </p>
                 
@@ -258,8 +258,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ),
             conteudo: (
               <>
-                <Cartao titulo="Novo lote de pautas" apoio="Quantas, em que mídias e formatos, e de qual oferta: a padrão ou uma campanha.">
-                  <FormDirecao
+                <Cartao titulo="Novo lote de conceitos" apoio="Quantas, em que mídias e formatos, e de qual oferta: a padrão ou uma campanha.">
+                  <FormConceitos
                     midias={MIDIAS}
                     formatosAnuncio={todosFormatos.filter((f) => f.ativa).map((f) => ({ id: f.id, nome: f.nome, midia: f.midia }))}
                     duracoes={DURACOES}
@@ -268,8 +268,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                       .map((c) => ({ id: c.id, nome: `${c.nome} (${situacaoCampanha(c)})` }))}
                     desabilitado={rodando || !temChave || !analise}
                     motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined}
-                    estimar={estimarDirecao.bind(null, id)}
-                    acao={iniciarDirecao.bind(null, id)}
+                    estimar={estimarConceitos.bind(null, id)}
+                    acao={iniciarConceitos.bind(null, id)}
                   />
                 </Cartao>
                 <PainelAprendizado
@@ -284,12 +284,12 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ancora: "criar-roteiros",
             nome: "Criar roteiros",
             titulo: "Criar roteiros",
-            descricao: "Um roteiro para cada pauta aprovada que ainda não tem. Cada um passa pela checagem de regras.",
+            descricao: "Um roteiro para cada conceito aprovado que ainda não tem. Cada um passa pela checagem de regras.",
             icone: "roteiros",
             pago: "pago",
-            rodape: escrevendo ? "escrevendo agora" : semRoteiro ? `${semRoteiro} pautas esperando roteiro` : "nenhuma pauta esperando",
+            rodape: escrevendo ? "escrevendo agora" : semRoteiro ? `${semRoteiro} conceitos esperando roteiro` : "nenhum conceito esperando",
             alerta: !escrevendo && semRoteiro > 0,
-            estado: semRoteiro ? `${semRoteiro} pautas aprovadas sem roteiro` : "nenhuma pauta aprovada sem roteiro",
+            estado: semRoteiro ? `${semRoteiro} conceitos aprovados sem roteiro` : "nenhum conceito aprovado sem roteiro",
             ajuda: (
               <>
                   <p>
@@ -303,7 +303,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
               <>
                 {lotes.filter((l) => l.semRoteiro > 0).length === 0 && (
                   <p className="text-sm text-zinc-500">
-                    Nenhuma pauta aprovada está sem roteiro. Aprove pautas na pasta Pautas, ou peça um lote novo em “Criar pautas”.
+                    Nenhum conceito aprovado está sem roteiro. Aprove conceitos na pasta Conceitos, ou peça um lote novo em “Criar conceitos”.
                   </p>
                 )}
                 {lotes
@@ -312,7 +312,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     <Cartao
                       key={l.id}
                       titulo={l.titulo}
-                      apoio={`${l.semRoteiro} de ${l.aprovadas} pautas aprovadas ainda sem roteiro.`}
+                      apoio={`${l.semRoteiro} de ${l.aprovados} conceitos aprovados ainda sem roteiro.`}
                       lado={<Selo tom="ambar" icone="atencao">{l.semRoteiro} sem roteiro</Selo>}
                     >
                       <FormEscrita
@@ -330,24 +330,24 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         ]}
         pastas={[
           {
-            ancora: "pautas",
-            nome: "Pautas",
-            titulo: "Pautas",
-            quantidade: totalPautas,
+            ancora: "conceitos",
+            nome: "Conceitos",
+            titulo: "Conceitos",
+            quantidade: totalConceitos,
             alerta: paraDecidir > 0,
-            detalhe: propondo ? "propondo agora" : paraDecidir ? `${paraDecidir} para decidir` : totalPautas ? "todas decididas" : "nenhuma ainda",
-            estado: `${totalPautas} pautas em ${lotes.length} lotes`,
+            detalhe: propondo ? "propondo agora" : paraDecidir ? `${paraDecidir} para decidir` : totalConceitos ? "todos decididos" : "nenhum ainda",
+            estado: `${totalConceitos} conceitos em ${lotes.length} lotes`,
             conteudo: (
               <>
                 <Numeros
                   itens={[
-                    { rotulo: "pautas", valor: totalPautas },
+                    { rotulo: "conceitos", valor: totalConceitos },
                     { rotulo: "para decidir", valor: paraDecidir, alerta: paraDecidir > 0 },
-                    { rotulo: "aprovadas", valor: soma((l) => l.aprovadas) },
+                    { rotulo: "aprovados", valor: soma((l) => l.aprovados) },
                     { rotulo: "lotes", valor: lotes.length },
                   ]}
                 />
-                {lotes.length === 0 && <p className="text-sm text-zinc-500">Nenhuma pauta ainda. Peça o primeiro lote em “Criar pautas”.</p>}
+                {lotes.length === 0 && <p className="text-sm text-zinc-500">Nenhum conceito ainda. Peça o primeiro lote em “Criar conceitos”.</p>}
                 {lotes.map((l) => (
                   <Grupo
                     key={l.id}
@@ -356,29 +356,29 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     selos={
                       l.paraDecidir > 0 ? (
                         <Selo tom="ambar" icone="atencao">{l.paraDecidir} para decidir</Selo>
-                      ) : l.pautas.length ? (
-                        <Selo tom="verde" icone="feito">{l.aprovadas} aprovadas</Selo>
+                      ) : l.conceitos.length ? (
+                        <Selo tom="verde" icone="feito">{l.aprovados} aprovados</Selo>
                       ) : (
-                        <Selo tom="cinza">sem pautas</Selo>
+                        <Selo tom="cinza">sem conceitos</Selo>
                       )
                     }
                   >
                     {l.pedido.observacao && <p className="text-sm text-zinc-500">Observação do pedido: {l.pedido.observacao}</p>}
-                    {l.pautas.length === 0 ? (
+                    {l.conceitos.length === 0 ? (
                       <p className="text-sm text-zinc-500">
-                        {propondo ? "O Claude está propondo as pautas. Elas aparecem aqui quando ele terminar." : "Este lote não tem pautas: a execução parou antes de propor."}
+                        {propondo ? "O Claude está criando os conceitos. Eles aparecem aqui um a um." : "Este lote não tem conceitos: a execução parou antes de criar."}
                       </p>
                     ) : (
-                      <ListaDirecoes
+                      <ListaConceitos
                         loteId={l.id}
                         midias={NOME_MIDIA}
                         niveis={NIVEIS_CONSCIENCIA}
                         formatosAnuncio={formatosDaLista}
                         personas={l.personas}
-                        itens={l.pautas.map((d) => ({
+                        itens={l.conceitos.map((d) => ({
                           id: d.id,
                           ordem: d.ordem,
-                          formato: d.formato,
+                          midia: d.midia,
                           duracao: d.duracao,
                           publico: d.publico,
                           consciencia: d.consciencia,
@@ -404,7 +404,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     <div className="flex justify-end border-t border-zinc-200 pt-3">
                       <BotaoExcluir
                         rotulo="Excluir lote"
-                        confirmacao={`Excluir o lote "${l.titulo}"? Apaga ${l.pautas.length} pautas e ${l.roteiroDe.size - l.semRoteiro} roteiros.`}
+                        confirmacao={`Excluir o lote "${l.titulo}"? Apaga ${l.conceitos.length} conceitos e ${l.roteiroDe.size - l.semRoteiro} roteiros.`}
                         acao={excluirLote.bind(null, l.id)}
                       />
                     </div>
@@ -427,7 +427,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   itens={[
                     { rotulo: "a revisar", valor: aRevisar, alerta: aRevisar > 0 },
                     { rotulo: "reprovados", valor: reprovados },
-                    { rotulo: "pautas sem roteiro", valor: semRoteiro },
+                    { rotulo: "conceitos sem roteiro", valor: semRoteiro },
                     { rotulo: "já aprovados", valor: arquivados },
                   ]}
                 />
@@ -449,7 +449,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                         </>
                       }
                     >
-                      <ListaRoteiros formatos={NOME_MIDIA} itens={roteirosDoLote(l, false)} />
+                      <ListaRoteiros midias={NOME_MIDIA} itens={roteirosDoLote(l, false)} />
                     </Grupo>
                   ))}
               </>
@@ -474,7 +474,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                       apoio={apoioDoLote(l)}
                       selos={<Selo tom="verde" icone="feito">{l.roteirosAprovados} aprovados</Selo>}
                     >
-                      <ListaRoteiros formatos={NOME_MIDIA} itens={roteirosDoLote(l, true)} />
+                      <ListaRoteiros midias={NOME_MIDIA} itens={roteirosDoLote(l, true)} />
                     </Grupo>
                   ))}
               </>
