@@ -177,9 +177,9 @@ export const ESQUELETOS_INICIAIS: Record<number, Parte[]> = {
   ],
   // Depoimento
   54: [
-    { rotulo: "COMO ERA", instrucao: "O cliente conta com as próprias palavras como era antes. Use falas reais das evidências; não invente depoimento. Se não houver fala real, diga nas dúvidas." },
+    { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público das evidências dão o jeito de falar e as situações; a experiência pode ser encenada. Quem conta não ganha nome, empresa, tempo de uso nem resultado que não estejam nas evidências." },
     { rotulo: "O QUE FEZ DECIDIR", instrucao: "O momento ou o motivo da decisão, na fala do cliente." },
-    { rotulo: "O QUE MUDOU", instrucao: "O resultado na fala do cliente, com o detalhe concreto." },
+    { rotulo: "O QUE MUDOU", instrucao: "A mudança na fala de quem conta, com o detalhe concreto. Resultado com número, prazo ou valor só se estiver nas evidências; sem eles, descreva a mudança sem número." },
     CTA,
   ],
   // Passo a passo

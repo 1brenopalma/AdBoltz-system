@@ -22,7 +22,7 @@ import { CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, type Mecanismo } fro
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
-import { estruturaPadrao, listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
+import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
 import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
@@ -351,13 +351,17 @@ function pedidoDoRoteiro(
   nomeDoFormato: (id: string | null) => string | null = () => null,
 ): string {
   const esqueleto = partesDoFormato(formato);
-  const partes = partesDoRoteiro(d.midia, estrutura, esqueleto);
+  const partes = partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formato));
+  // Formato que é só um jeito de gravar, com conceito que tem estrutura: as partes vêm da estrutura (D63).
+  const daEstrutura = d.midia.startsWith("video") && Boolean(formato?.usaEstrutura && estrutura);
   const blocoEstrutura = [
-    d.midia.startsWith("video") && esqueleto
-      ? `\nEsqueleto do formato ${formato?.nome}: as partes abaixo são as deste formato.`
-      : d.midia.startsWith("video") && estrutura
-        ? `\nEstrutura: ${estrutura.nome}.`
-        : "",
+    daEstrutura
+      ? `\nEstrutura do conceito: ${estrutura!.nome} (${estrutura!.descricao}). As partes abaixo são as dela; o formato ${formato!.nome} diz só como gravar.`
+      : d.midia.startsWith("video") && esqueleto
+        ? `\nEsqueleto do formato ${formato?.nome}: as partes abaixo são as deste formato.`
+        : d.midia.startsWith("video") && estrutura
+          ? `\nEstrutura: ${estrutura.nome}.`
+          : "",
     "Depois dos 3 ganchos, escreva estas partes, nesta ordem e com estes rótulos exatos:",
     ...partes.map((p, i) => `${i + 1}. ${p.rotulo}: ${p.instrucao}`),
   ];
@@ -375,7 +379,7 @@ function pedidoDoRoteiro(
     `Por quê: ${d.porque}`,
     ...blocoEstrutura,
     formato?.ficha?.trim()
-      ? `\nPADRÕES DO FORMATO ${formato.nome} (tirados dos roteiros de referência do Breno; siga a forma, nunca o assunto):\n${formato.ficha.trim()}`
+      ? `\nPADRÕES DO FORMATO ${formato.nome} (tirados dos roteiros de referência do Breno; siga a forma, nunca o assunto):\n${daEstrutura ? semDesenvolvimento(formato.ficha) : formato.ficha.trim()}`
       : "",
     blocoReferencias(referencias, nomeDoFormato),
     instrucao ? `\nAjuste pedido pelo Breno nesta versão: ${instrucao}` : "",
@@ -429,12 +433,26 @@ function lerJson<T>(resposta: Anthropic.Message, schema: z.ZodType<T>): T {
   return r.data;
 }
 
-// LEGADO (D32): estrutura dos conceitos antigos, que não têm formato. Com formato escolhido, valem as partes dele.
+// Estrutura de cada conceito (D63; nos conceitos antigos, a estrutura da D32). Vale mesmo se foi arquivada depois.
 async function estruturasDosConceitos(lista: Conceito[]): Promise<(d: Conceito) => Estrutura | null> {
   void lista;
   const todas = new Map((await listarEstruturas()).map((e) => [e.id, e]));
-  const padrao = await estruturaPadrao();
-  return (d) => (d.midia.startsWith("video") ? (d.estruturaId ? todas.get(d.estruturaId) : undefined) ?? padrao : null);
+  return (d) => (d.midia.startsWith("video") && d.estruturaId ? (todas.get(d.estruturaId) ?? null) : null);
+}
+
+// O que partesDoRoteiro precisa do formato.
+function formatoParaPartes(f: FormatoAnuncio | null) {
+  return f ? { partes: partesDoFormato(f), usaEstrutura: f.usaEstrutura } : null;
+}
+
+// Nos formatos que usam a estrutura do conceito, quem manda no desenvolvimento é a estrutura: a seção
+// "Como se desenvolvem" da ficha sai do pedido (D63). As outras seções (como abrem, ritmo, como fecham) ficam.
+export function semDesenvolvimento(ficha: string): string {
+  const linhas = ficha.trim().split("\n");
+  const inicio = linhas.findIndex((l) => /^##\s*Como se desenvolvem/i.test(l));
+  if (inicio < 0) return ficha.trim();
+  const fim = linhas.findIndex((l, i) => i > inicio && /^##\s/.test(l));
+  return [...linhas.slice(0, inicio), ...(fim < 0 ? [] : linhas.slice(fim))].join("\n").trim();
 }
 
 // O que a escrita precisa além do conceito: os formatos e as referências do Breno.
@@ -511,7 +529,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, partesDoFormato(formatoDe(d)))),
+    ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
     {
       regra: "Escrito no chat",
       ok: false,
@@ -620,7 +638,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, partesDoFormato(formatoDe(d)))),
+        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = gasto() - antes;
@@ -749,7 +767,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estruturaDe(d), partesDoFormato(formatoDe(d)))),
+        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d)))),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {

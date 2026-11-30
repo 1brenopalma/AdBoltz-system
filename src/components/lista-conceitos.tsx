@@ -7,6 +7,7 @@ import {
   aprovarConceitos,
   definirStatusConceito,
   editarConceito,
+  escolherEstrutura,
   escolherFormato,
   excluirConceito,
 } from "@/app/acoes-criativos";
@@ -41,6 +42,9 @@ export type ConceitoTela = {
   formatosAlternativos: string[];
 };
 
+// Valor da opção "Sem estrutura" na lista (texto vazio faria a lista mostrar o título no lugar).
+const SEM_ESTRUTURA = "sem-estrutura";
+
 const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atencao" }> = {
   proposto: { nome: "a decidir", tom: "ambar", icone: "atencao" },
   aprovado: { nome: "aprovado", tom: "verde", icone: "feito" },
@@ -64,6 +68,7 @@ export function ListaConceitos({
   midias,
   niveis,
   formatosAnuncio,
+  estruturas,
   personas,
 }: {
   loteId: string;
@@ -71,7 +76,11 @@ export function ListaConceitos({
   midias: Record<string, string>;
   // Todos os formatos de anúncio (os arquivados só aparecem se o conceito já aponta para eles).
   // partes: os rótulos do esqueleto do formato (as partes do vídeo depois dos 3 ganchos).
-  formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[] }[];
+  // usaEstrutura: formato que é só um jeito de gravar, que segue a estrutura do conceito (D63).
+  formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[]; usaEstrutura: boolean }[];
+  // Estruturas narrativas (as arquivadas só aparecem se o conceito já aponta para elas). equivalentes: ids dos
+  // formatos de forma própria que combinam com a estrutura.
+  estruturas: { id: string; nome: string; ativa: boolean; partes: string[]; equivalentes: string[] }[];
   // Nomes das personas da análise do lote (vazio em análise antiga).
   personas: string[];
   niveis: readonly string[];
@@ -192,6 +201,7 @@ export function ListaConceitos({
                   </Parte>
                 )}
 
+                {d.midia.startsWith("video") && d.status !== "descartado" && seletorDeEstrutura(d)}
                 {d.status !== "descartado" && seletorDeFormato(d)}
 
                 <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -201,9 +211,9 @@ export function ListaConceitos({
                   </Dado>
                   <Dado rotulo="Tipo de gancho">{d.tipoGancho}</Dado>
                   <Dado rotulo="Promessa">{d.promessa}</Dado>
-                  {d.midia.startsWith("video") && (formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)?.partes.length ?? 0) > 0 && (
+                  {d.midia.startsWith("video") && partesDoVideo(d).length > 0 && (
                     <Dado rotulo="Partes do vídeo" largo>
-                      3 ganchos · {formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)!.partes.join(" · ")}
+                      3 ganchos · {partesDoVideo(d).join(" · ")}
                     </Dado>
                   )}
                   <Dado rotulo="Por que este conceito" largo>
@@ -252,6 +262,47 @@ export function ListaConceitos({
   }
 
   // Escolha do formato: a sugestão do Claude, as alternativas e o resto da lista. Quem decide é você (D30).
+  // As partes do vídeo, pela mesma regra da escrita (partesDoRoteiro em src/lib/estrutura.ts, D63).
+  function partesDoVideo(d: ConceitoTela): string[] {
+    const formato = formatosAnuncio.find((f) => f.id === d.formatoAnuncioId);
+    const estrutura = estruturas.find((e) => e.id === d.estruturaId);
+    if (formato?.usaEstrutura && estrutura) return estrutura.partes;
+    if (formato?.partes.length) return formato.partes;
+    return estrutura?.partes ?? [];
+  }
+
+  // Estrutura narrativa: o Claude escolhe, você pode trocar (não é obrigatório). Formato de forma própria que não é
+  // equivalente à estrutura ganha aviso: o roteiro segue o esqueleto do formato.
+  function seletorDeEstrutura(d: ConceitoTela) {
+    const estrutura = estruturas.find((e) => e.id === d.estruturaId);
+    const formato = formatosAnuncio.find((f) => f.id === d.formatoAnuncioId);
+    const diferente = Boolean(formato && estrutura && !formato.usaEstrutura && !estrutura.equivalentes.includes(formato.id));
+    const opcoes = [
+      ...estruturas.filter((e) => e.ativa || e.id === d.estruturaId).map((e) => ({ valor: e.id, nome: e.ativa ? e.nome : `${e.nome} (arquivada)` })),
+      { valor: SEM_ESTRUTURA, nome: "Sem estrutura" },
+    ];
+    return (
+      <Parte rotulo="Estrutura narrativa">
+        <div className="flex flex-wrap items-center gap-2">
+          <Lista
+            estilo="pilula"
+            disabled={pendente}
+            value={d.estruturaId ?? SEM_ESTRUTURA}
+            onChange={(id) => rodar(() => escolherEstrutura(d.id, id && id !== SEM_ESTRUTURA ? id : null))}
+            opcoes={opcoes}
+          />
+          {estrutura && <span className="text-zinc-500">{estrutura.partes.join(" · ")}</span>}
+        </div>
+        {diferente && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+            {formato!.nome} tem forma própria; a estrutura do conceito não vale aqui. O roteiro segue as partes do formato.
+          </p>
+        )}
+        {!estrutura && <p className="mt-2 text-xs text-zinc-500">Sem estrutura, o roteiro segue o esqueleto do formato.</p>}
+      </Parte>
+    );
+  }
+
   function seletorDeFormato(d: ConceitoTela) {
     const disponiveis = formatosAnuncio.filter((f) => f.ativa && serve(f, d.midia));
     if (disponiveis.length === 0 && !d.formatoAnuncioId) return null;

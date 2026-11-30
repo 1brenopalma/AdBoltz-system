@@ -172,13 +172,16 @@ export const metodos = pgTable("metodos", {
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// Estrutura de anúncio de vídeo: as partes que vêm depois dos 3 ganchos, em ordem, cada uma com a instrução
-// de como escrevê-la. Arquivar em vez de apagar: conceitos antigos apontam para ela.
+// Estrutura narrativa do conceito (D63): as partes que vêm depois dos 3 ganchos, em ordem, cada uma com a instrução
+// de como escrevê-la. Vale nos formatos que usam a estrutura do conceito. Arquivar em vez de apagar: conceitos
+// antigos apontam para ela (as da D32, "Clássica" e "Promessa e CTA antecipado", estão inativas).
 export const estruturas = pgTable("estruturas", {
   id: uuid("id").primaryKey().defaultRandom(),
   nome: text("nome").notNull(),
   descricao: text("descricao").notNull().default(""), // quando usar
   partes: jsonb("partes").notNull(), // [{ rotulo: "PROMESSA", instrucao: "..." }]
+  // Formatos com forma própria equivalentes a esta estrutura (ids): com eles não há aviso no cartão do conceito.
+  formatosEquivalentes: jsonb("formatos_equivalentes").$type<string[]>().notNull().default([]),
   ativa: boolean("ativa").notNull().default(true),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -197,6 +200,9 @@ export const formatosAnuncio = pgTable("formatos_anuncio", {
   // Esqueleto próprio do formato: as partes do vídeo depois dos 3 ganchos ([{ rotulo, instrucao }]).
   // Preenchido = o roteiro segue estas partes em vez das da estrutura do lote (D31). Nulo = usa a estrutura.
   partes: jsonb("partes"),
+  // true = formato que é só um jeito de gravar: o roteiro usa as partes da estrutura do conceito (D63); as partes
+  // acima ficam para conceitos sem estrutura. false = forma própria: vale o esqueleto acima.
+  usaEstrutura: boolean("usa_estrutura").notNull().default(false),
   // Ficha de padrões do formato (D37): o que os roteiros de referência dele têm em comum na forma.
   // Vem da nota "_Ficha do formato" da pasta do formato no Obsidian, pela sincronização. Entra em todo roteiro do formato.
   ficha: text("ficha"),

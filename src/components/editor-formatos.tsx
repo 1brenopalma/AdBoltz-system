@@ -15,6 +15,8 @@ export type FormatoTela = {
   comoExecutar: string;
   // Esqueleto: as partes do vídeo depois dos 3 ganchos (vazio só em formato de estático).
   partes: Parte[];
+  // true = só um jeito de gravar: o roteiro usa as partes da estrutura do conceito (D63).
+  usaEstrutura: boolean;
   ativa: boolean;
 };
 
@@ -50,7 +52,7 @@ export function EditorFormatos({ itens }: { itens: FormatoTela[] }) {
         ))}
         <span className="ml-2 text-zinc-500">
           {ativos.length} ativos: {conta("video")} servem a vídeo, {conta("estatico")} a estático.{" "}
-          {ativos.filter((f) => f.partes.length > 0).length} têm esqueleto próprio.
+          {ativos.filter((f) => f.usaEstrutura).length} usam a estrutura do conceito, {ativos.filter((f) => !f.usaEstrutura && f.partes.length > 0).length} têm forma própria.
         </span>
       </div>
       {conta("estatico") === 0 && (
@@ -66,7 +68,7 @@ export function EditorFormatos({ itens }: { itens: FormatoTela[] }) {
       </div>
       {novo ? (
         <CartaoFormato
-          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], ativa: true }}
+          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ativa: true }}
           aoTerminar={() => setNovo(false)}
         />
       ) : (
@@ -88,6 +90,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
   const [midia, setMidia] = useState(inicial.midia);
   const [comoExecutar, setComoExecutar] = useState(inicial.comoExecutar);
   const [partes, setPartes] = useState<Parte[]>(inicial.partes);
+  const [usaEstrutura, setUsaEstrutura] = useState(inicial.usaEstrutura);
   const mudarParte = (i: number, campo: keyof Parte, valor: string) =>
     setPartes((l) => l.map((x, j) => (j === i ? { ...x, [campo]: valor } : x)));
   const moverParte = (i: number, d: -1 | 1) =>
@@ -123,8 +126,10 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.nome}</span>
           <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{MIDIAS[inicial.midia] ?? inicial.midia}</span>
-          {inicial.partes.length > 0 && (
-            <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
+          {inicial.usaEstrutura ? (
+            <span className="text-xs text-zinc-500">usa a estrutura do conceito</span>
+          ) : (
+            inicial.partes.length > 0 && <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
           )}
           {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
           {!aberto && <span className="ml-auto max-w-[55%] truncate text-xs text-zinc-500">{inicial.comoExecutar}</span>}
@@ -151,10 +156,23 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
               className="w-full rounded-md border border-zinc-300 px-3 py-1.5"
             />
           </label>
+          {midia !== "estatico" && (
+            <label className="flex items-start gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2">
+              <input type="checkbox" checked={usaEstrutura} onChange={(e) => setUsaEstrutura(e.target.checked)} className="mt-1" />
+              <span>
+                <span className="font-medium text-zinc-900">Usa a estrutura do conceito</span>
+                <span className="block text-zinc-600">
+                  Marque nos formatos que são só um jeito de gravar (Falando para câmera, UGC...): o roteiro segue as partes da estrutura que o conceito
+                  escolheu. Desmarcado, o formato tem forma própria e vale o esqueleto abaixo.
+                </span>
+              </span>
+            </label>
+          )}
           <div className="space-y-2">
             <p className="text-zinc-600">
-              Esqueleto do vídeo neste formato: as partes depois dos 3 ganchos, em ordem. O rótulo aparece no
-              roteiro em negrito; a instrução diz ao Claude como escrever a parte.
+              {usaEstrutura
+                ? "Esqueleto de reserva: vale só para conceitos sem estrutura (os anteriores às estruturas). O rótulo aparece no roteiro em negrito; a instrução diz ao Claude como escrever a parte."
+                : "Esqueleto do vídeo neste formato: as partes depois dos 3 ganchos, em ordem. O rótulo aparece no roteiro em negrito; a instrução diz ao Claude como escrever a parte."}
             </p>
             {partes.map((x, i) => (
               <div key={i} className="grid gap-2 rounded-md border border-zinc-100 bg-zinc-50 p-2 sm:grid-cols-[11rem_1fr_auto]">
@@ -201,7 +219,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           <div className="flex flex-wrap items-center gap-3">
             <button
               disabled={pendente}
-              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes }), "Salvo.")}
+              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes, usaEstrutura: midia !== "estatico" && usaEstrutura }), "Salvo.")}
               className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Salvando..." : ehNovo ? "Criar formato" : "Salvar"}

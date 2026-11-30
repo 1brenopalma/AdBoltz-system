@@ -111,7 +111,7 @@ export function TelaFormatos({
 
       {novo ? (
         <CartaoFormato
-          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], ativa: true }}
+          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ativa: true }}
           aoTerminar={() => setNovo(false)}
         />
       ) : (

@@ -26,7 +26,10 @@ export async function listarFormatosAnuncio(apenasAtivos = false): Promise<Forma
   if (lista.length === 0) {
     await db
       .insert(formatosAnuncio)
-      .values(FORMATOS_INICIAIS.map((f) => ({ ...f, partes: ESQUELETOS_INICIAIS[f.numero] ?? ESQUELETO_PADRAO })));
+      .values(
+        // Sem esqueleto próprio = só um jeito de gravar: usa a estrutura do conceito (D63).
+        FORMATOS_INICIAIS.map((f) => ({ ...f, partes: ESQUELETOS_INICIAIS[f.numero] ?? ESQUELETO_PADRAO, usaEstrutura: !ESQUELETOS_INICIAIS[f.numero] })),
+      );
     lista = await db.select().from(formatosAnuncio).orderBy(...ordem);
   }
   // Esqueletos (D31): a lista já existia quando eles chegaram. Se nenhum formato tem esqueleto ainda,
@@ -73,7 +76,7 @@ export function partesDoFormato(formato: Pick<FormatoAnuncio, "partes"> | null):
 }
 
 // Limpa e valida o que vem da tela.
-export function validarFormatoAnuncio(dados: { nome: string; midia: string; comoExecutar: string; partes?: ParteDoFormato[] }) {
+export function validarFormatoAnuncio(dados: { nome: string; midia: string; comoExecutar: string; partes?: ParteDoFormato[]; usaEstrutura?: boolean }) {
   const nome = dados.nome.trim().slice(0, 80);
   if (!nome) throw new Error("Dê um nome para o formato.");
   if (!(dados.midia in MIDIAS_DO_FORMATO)) throw new Error("Escolha em que mídia o formato serve.");
@@ -88,5 +91,5 @@ export function validarFormatoAnuncio(dados: { nome: string; midia: string; como
   if (dados.midia !== "estatico" && partes.length === 0) {
     throw new Error("Formato que serve a vídeo precisa de pelo menos uma parte no esqueleto (por exemplo, DESENVOLVIMENTO e CTA).");
   }
-  return { nome, midia: dados.midia as MidiaDoFormato, comoExecutar, partes: partes.length ? partes : null };
+  return { nome, midia: dados.midia as MidiaDoFormato, comoExecutar, partes: partes.length ? partes : null, usaEstrutura: Boolean(dados.usaEstrutura) };
 }

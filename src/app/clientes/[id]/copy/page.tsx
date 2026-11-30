@@ -30,6 +30,7 @@ import { periodoCampanha, situacaoCampanha } from "@/lib/campanha";
 import { AGUARDE, carregarCliente, execucoesRodando, SEM_CHAVE, situacao } from "@/lib/cliente-dados";
 import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/conceitos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
+import { listarEstruturas, type Parte } from "@/lib/estrutura";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
 import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
@@ -99,6 +100,15 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     midia: f.midia,
     ativa: f.ativa,
     partes: (partesDoFormato(f) ?? []).map((x) => x.rotulo),
+    usaEstrutura: f.usaEstrutura,
+  }));
+  // Estruturas narrativas (D63) para o cartão do conceito.
+  const estruturasDaLista = (await listarEstruturas()).map((e) => ({
+    id: e.id,
+    nome: e.nome,
+    ativa: e.ativa,
+    partes: (e.partes as Parte[]).map((p) => p.rotulo),
+    equivalentes: e.formatosEquivalentes ?? [],
   }));
   // Os roteiros de um lote para a lista: só os conceitos aprovados cujo roteiro está (ou não) aprovado.
   const roteirosDoLote = (l: LoteCompleto, aprovado: boolean) =>
@@ -385,6 +395,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                         midias={NOME_MIDIA}
                         niveis={NIVEIS_CONSCIENCIA}
                         formatosAnuncio={formatosDaLista}
+                        estruturas={estruturasDaLista}
                         personas={l.personas}
                         itens={l.conceitos.map((d) => ({
                           id: d.id,

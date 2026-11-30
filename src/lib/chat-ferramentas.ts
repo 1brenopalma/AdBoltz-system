@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { proximoNumeroDeLote } from "@/lib/codigo-anuncio-banco";
+import { listarEstruturas } from "@/lib/estrutura";
 import {
   analises,
   campanhas,
@@ -300,6 +301,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       const lote = await clienteDoLote(loteId);
       const lista = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId)).orderBy(asc(conceitos.ordem));
       const formatos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f.nome]));
+      const estruturasPorId = new Map((await listarEstruturas()).map((e) => [e.id, e.nome]));
       const rots = lista.length
         ? await db
             .select({ id: roteiros.id, conceitoId: roteiros.conceitoId, versao: roteiros.versao, status: roteiros.status })
@@ -320,6 +322,7 @@ export const FERRAMENTAS: Ferramenta[] = [
             midia: d.midia,
             formatoEscolhido: d.formatoAnuncioId ? { id: d.formatoAnuncioId, nome: formatos.get(d.formatoAnuncioId) } : null,
             formatoSugerido: d.formatoSugeridoId ? { id: d.formatoSugeridoId, nome: formatos.get(d.formatoSugeridoId) } : null,
+            estrutura: d.estruturaId ? estruturasPorId.get(d.estruturaId) ?? null : null,
             persona: d.persona,
             dor: d.dor,
             forcaDaDor: d.forcaDor,

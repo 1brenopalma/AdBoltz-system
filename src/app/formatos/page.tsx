@@ -5,6 +5,8 @@ import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { listarReferencias, REFERENCIA } from "@/lib/referencia";
 import { lerConfiguracao, PASTA_SUGERIDA } from "@/lib/obsidian";
 import { PainelObsidian } from "@/components/painel-obsidian";
+import { EditorEstruturas } from "@/components/editor-estruturas";
+import { listarEstruturas, type Parte } from "@/lib/estrutura";
 
 // Formatos de anúncio da AdBoltz, cada um com os roteiros de referência dele (D31).
 export default function PaginaFormatos() {
@@ -31,8 +33,20 @@ async function Conteudo() {
   const formatos = await listarFormatosAnuncio();
   const refs = await listarReferencias();
   const config = await lerConfiguracao();
+  const estruturas = await listarEstruturas();
   return (
     <div className="space-y-4 text-sm">
+      <EditorEstruturas
+        itens={estruturas.map((e) => ({
+          id: e.id,
+          nome: e.nome,
+          descricao: e.descricao,
+          partes: e.partes as Parte[],
+          formatosEquivalentes: e.formatosEquivalentes ?? [],
+          ativa: e.ativa,
+        }))}
+        formatosProprios={formatos.filter((f) => f.ativa && !f.usaEstrutura && f.midia !== "estatico").map((f) => ({ id: f.id, nome: f.nome }))}
+      />
       <PainelObsidian pasta={config.pastaRoteiros ?? null} sugerida={PASTA_SUGERIDA} ultima={config.ultimaSincronia ?? null} />
       <TelaFormatos
       porRoteiro={REFERENCIA.porRoteiro}
@@ -43,6 +57,7 @@ async function Conteudo() {
         midia: f.midia,
         comoExecutar: f.comoExecutar,
         partes: partesDoFormato(f) ?? [],
+        usaEstrutura: f.usaEstrutura,
         ficha: f.ficha,
         ativa: f.ativa,
       }))}

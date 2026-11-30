@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "5a521b7a-c0ce-4bcd-a496-9d4b263bae5a",
+  "prevIds": [
+    "c2be8927-a935-4181-b7a4-562bbf0846b6"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "estruturas",
+        "formatos_equivalentes"
+      ],
+      "writes": [
+        "s|col|public.estruturas.formatos_equivalentes",
+        "n|col|public.estruturas.formatos_equivalentes",
+        "e|col|public.estruturas.formatos_equivalentes"
+      ],
+      "reads": [
+        "n|tbl|public.estruturas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "formatos_anuncio",
+        "usa_estrutura"
+      ],
+      "writes": [
+        "s|col|public.formatos_anuncio.usa_estrutura",
+        "n|col|public.formatos_anuncio.usa_estrutura",
+        "e|col|public.formatos_anuncio.usa_estrutura"
+      ],
+      "reads": [
+        "n|tbl|public.formatos_anuncio",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "estruturas",
+        "name": "formatos_equivalentes",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "formatos_anuncio",
+        "name": "usa_estrutura",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

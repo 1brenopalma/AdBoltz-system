@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { proximoNumeroDeLote } from "@/lib/codigo-anuncio-banco";
-import { analises, campanhas, clientes, conceitos, execucoes, formatosAnuncio, lotes, materiais, referencias, roteiros } from "@/db/schema";
+import { analises, campanhas, clientes, conceitos, estruturas, execucoes, formatosAnuncio, lotes, materiais, referencias, roteiros } from "@/db/schema";
+import { listarEstruturas, validarEstrutura } from "@/lib/estrutura";
 import { validarReferencia } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
@@ -13,6 +14,7 @@ import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaM
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
 import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import {
+  codigosDasEstruturas,
   custoMaximoConceitos,
   DURACOES,
   executarConceitos,
@@ -81,6 +83,7 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
     anuncios: maisAntigos.map((a) => a.trecho.slice(0, 300)).join("\n"),
     pedido,
     formatosAnuncio: codigosDosFormatos(await formatosDoPedido(pedido)),
+    estruturas: codigosDasEstruturas(await listarEstruturas(true)),
     aprendizado: blocoAprendizado(await escolhasDeFormato(clienteId)),
     campanha: await blocoCampanha(pedido.campanhaId),
   });
@@ -261,7 +264,7 @@ export async function editarConceito(conceitoId: string, form: FormData) {
 
 export async function salvarFormatoAnuncio(
   id: string | null,
-  dados: { nome: string; midia: string; comoExecutar: string; partes?: { rotulo: string; instrucao: string }[] },
+  dados: { nome: string; midia: string; comoExecutar: string; partes?: { rotulo: string; instrucao: string }[]; usaEstrutura?: boolean },
 ) {
   const limpo = validarFormatoAnuncio(dados);
   const db = await getDb();
@@ -276,6 +279,35 @@ export async function definirFormatoAnuncioAtivo(id: string, ativa: boolean) {
   await db.update(formatosAnuncio).set({ ativa, atualizadoEm: new Date() }).where(eq(formatosAnuncio.id, id));
   revalidatePath("/formatos");
   revalidatePath("/clientes/[id]", "layout");
+}
+
+// ---------- Estruturas narrativas (D63) ----------
+
+export async function salvarEstrutura(
+  id: string | null,
+  dados: { nome: string; descricao: string; partes: { rotulo: string; instrucao: string }[]; formatosEquivalentes: string[] },
+) {
+  const limpo = validarEstrutura(dados);
+  const db = await getDb();
+  if (id) await db.update(estruturas).set({ ...limpo, atualizadoEm: new Date() }).where(eq(estruturas.id, id));
+  else await db.insert(estruturas).values(limpo);
+  revalidatePath("/formatos");
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+export async function definirEstruturaAtiva(id: string, ativa: boolean) {
+  const db = await getDb();
+  await db.update(estruturas).set({ ativa, atualizadoEm: new Date() }).where(eq(estruturas.id, id));
+  revalidatePath("/formatos");
+  revalidatePath("/clientes/[id]", "layout");
+}
+
+// O Breno troca a estrutura de um conceito (ou tira, com null). Não é obrigatório: quem escolhe é o Claude (D63).
+export async function escolherEstrutura(conceitoId: string, estruturaId: string | null) {
+  const db = await getDb();
+  await db.update(conceitos).set({ estruturaId, editado: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
+  const clienteId = await clienteDoConceito(conceitoId);
+  if (clienteId) revalidatePath("/clientes/[id]", "layout");
 }
 
 // ---------- Roteiros de referência ----------

@@ -14,14 +14,16 @@ import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
 import { leitorDeItens } from "@/lib/json-parcial";
 import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
-import type { FormatoAnuncio } from "@/db/schema";
+import type { Estrutura, FormatoAnuncio } from "@/db/schema";
+import { listarEstruturas, type Parte } from "@/lib/estrutura";
 
 // Criação de conceitos do lote: o Claude propõe N conceitos de criativo (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
 
 export const CONCEITOS = {
   modelo: "claude-opus-5-5",
-  maxTokensSaida: 12000,
+  // 20 mil (D63): a saída cresceu com a estrutura e os campos novos; o raciocínio também conta neste limite.
+  maxTokensSaida: 20000,
   anunciosDeReferencia: 15,
 };
 
@@ -76,6 +78,9 @@ const ConceitoProposto = z.object({
       formatosAlternativos: z
         .array(z.string())
         .describe("Até dois outros códigos de formato que também serviriam bem a este conceito, diferentes do sugerido. Lista vazia se não houver."),
+      estrutura: z
+        .string()
+        .describe("O código da estrutura narrativa (S1, S2...) que este criativo segue, da lista ESTRUTURAS NARRATIVAS. Texto vazio para estático e carrossel."),
       duracao: z.string().describe("Uma das durações pedidas para vídeo; texto vazio para estático e carrossel."),
       persona: z
         .string()
@@ -112,19 +117,43 @@ A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeçã
 Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e formato de anúncio.
 - Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima. Sem personas na análise, varie pelo público.
 - Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
-- Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
+- Estrutura narrativa (só vídeo): escolha para cada criativo a estrutura da lista ESTRUTURAS NARRATIVAS que melhor entrega aquela mensagem (campo estrutura). A estrutura é a forma do conceito: o que acontece no vídeo depois do gancho. Escolha pelo "quando usar" de cada uma.
+- Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Em vídeo, sugira só formatos compatíveis com a estrutura escolhida: os que usam a estrutura do conceito, ou os de forma própria que combinam com ela (a lista de formatos diz). Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
 - Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
 Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
 Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.`;
 
-function blocoFormatos(lista: { codigo: string; formato: FormatoAnuncio }[]): string {
+// Estruturas narrativas com códigos curtos para o Claude (S1, S2...), na ordem da biblioteca (D63).
+export function codigosDasEstruturas(lista: Estrutura[]): { codigo: string; estrutura: Estrutura }[] {
+  return lista.map((estrutura, i) => ({ codigo: `S${i + 1}`, estrutura }));
+}
+
+// Em vídeo, o formato combina com a estrutura quando usa a estrutura do conceito ou é de forma própria equivalente.
+function combina(f: FormatoAnuncio, e: Estrutura): boolean {
+  return f.usaEstrutura || ((e.formatosEquivalentes as string[] | null) ?? []).includes(f.id);
+}
+
+function blocoEstruturas(lista: { codigo: string; estrutura: Estrutura }[]): string {
+  if (lista.length === 0) return "Nenhuma (deixe a estrutura vazia).";
+  return lista
+    .map(({ codigo, estrutura: e }) => `[${codigo}] ${e.nome}: ${e.descricao} Partes: ${(e.partes as Parte[]).map((p) => p.rotulo).join(", ")}.`)
+    .join("\n");
+}
+
+function blocoFormatos(lista: { codigo: string; formato: FormatoAnuncio }[], estruturas: { codigo: string; estrutura: Estrutura }[]): string {
   if (lista.length === 0) return "Nenhum (deixe o formato de anúncio vazio).";
   return lista
-    .map(
-      ({ codigo, formato: f }) =>
-        `[${codigo}] ${f.nome} (${MIDIAS_DO_FORMATO[f.midia as keyof typeof MIDIAS_DO_FORMATO] ?? f.midia}): ${f.comoExecutar}${partesDoFormato(f) ? ` Partes do vídeo: ${partesDoFormato(f)!.map((x) => x.rotulo).join(", ")}.` : ""}`,
-    )
+    .map(({ codigo, formato: f }) => {
+      const midia = MIDIAS_DO_FORMATO[f.midia as keyof typeof MIDIAS_DO_FORMATO] ?? f.midia;
+      const forma =
+        f.midia === "estatico"
+          ? ""
+          : f.usaEstrutura
+            ? " Usa a estrutura do conceito (combina com qualquer estrutura)."
+            : ` Forma própria (partes: ${(partesDoFormato(f) ?? []).map((x) => x.rotulo).join(", ")}); combina com: ${estruturas.filter((s) => combina(f, s.estrutura)).map((s) => s.codigo).join(", ") || "nenhuma estrutura"}.`;
+      return `[${codigo}] ${f.nome} (${midia}): ${f.comoExecutar}${forma}`;
+    })
     .join("\n");
 }
 
@@ -173,6 +202,8 @@ export function textoDoPedido(args: {
   anuncios: string;
   pedido: PedidoLote;
   formatosAnuncio: { codigo: string; formato: FormatoAnuncio }[];
+  // Estruturas narrativas ativas, com os códigos S1, S2... (D63).
+  estruturas: { codigo: string; estrutura: Estrutura }[];
   // Bloco com as escolhas de formato do Breno em conceitos anteriores (vazio se não houver).
   aprendizado: string;
   campanha: string | null;
@@ -202,8 +233,11 @@ export function textoDoPedido(args: {
     "# ANÚNCIOS ATIVOS DOS CONCORRENTES (mais tempo no ar primeiro)",
     args.anuncios,
     "",
+    "# ESTRUTURAS NARRATIVAS (uma por criativo de vídeo; toda estrutura termina em CTA)",
+    blocoEstruturas(args.estruturas),
+    "",
     "# FORMATOS DE ANÚNCIO PERMITIDOS (entre parênteses, a mídia em que cada um serve)",
-    blocoFormatos(args.formatosAnuncio),
+    blocoFormatos(args.formatosAnuncio, args.estruturas),
     "",
     args.aprendizado,
     args.campanha ?? "",
@@ -281,9 +315,21 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
         `As sugestões de formato levam em conta ${escolhas.filter((e) => e.doCliente).length} escolhas suas neste cliente e ${escolhas.filter((e) => !e.doCliente).length} em outros.`,
       );
     }
-    // Só vale o formato que existe na lista permitida e serve à mídia escolhida.
-    const formatoDoCodigo = (codigo: string, midia: string) =>
-      formatosPermitidos.find((f) => f.codigo === codigo.trim().toUpperCase() && serveParaMidia(f.formato, midia))?.formato.id ?? null;
+    // Estruturas narrativas ativas (D63). Só vale a estrutura que existe na lista, e só em vídeo.
+    const estruturasAtivas = codigosDasEstruturas(await listarEstruturas(true));
+    const estruturaDoCodigo = (codigo: string, midia: string) =>
+      midia === "video" ? (estruturasAtivas.find((s) => s.codigo === codigo.trim().toUpperCase())?.estrutura ?? null) : null;
+    // Só vale o formato que existe na lista permitida, serve à mídia escolhida e, em vídeo com estrutura, combina com ela.
+    let descombinados = 0;
+    const formatoDoCodigo = (codigo: string, midia: string, estrutura: Estrutura | null) => {
+      const f = formatosPermitidos.find((x) => x.codigo === codigo.trim().toUpperCase() && serveParaMidia(x.formato, midia))?.formato;
+      if (!f) return null;
+      if (estrutura && f.midia !== "estatico" && !combina(f, estrutura)) {
+        descombinados++;
+        return null;
+      }
+      return f.id;
+    };
     const personas = (analise.conteudo as AnaliseGuardada).personas ?? [];
     if (personas.length === 0) {
       registrar(
@@ -299,6 +345,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       anuncios: blocoAnuncios(maisAntigos),
       pedido,
       formatosAnuncio: formatosPermitidos,
+      estruturas: estruturasAtivas,
       aprendizado: blocoAprendizado(escolhas),
       campanha: await blocoCampanha(lote.campanhaId),
     });
@@ -331,7 +378,11 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       }
       const d = lida.data;
       const ordem = ++salvas;
-      const sugerido = formatoDoCodigo(d.formatoSugerido, d.midia);
+      const estrutura = estruturaDoCodigo(d.estrutura, d.midia);
+      // Sugestão que não combina com a estrutura sai; a primeira alternativa que combina sobe para sugerida.
+      const candidatos = [d.formatoSugerido, ...d.formatosAlternativos].map((c) => formatoDoCodigo(c, d.midia, estrutura));
+      const validos = [...new Set(candidatos.filter((id): id is string => Boolean(id)))];
+      const sugerido = validos[0] ?? null;
       gravacoes = gravacoes.then(async () => {
         await db.insert(conceitos).values({
           loteId: lote.id,
@@ -340,9 +391,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           // O formato fica em aberto até o Breno escolher; o Claude só sugere (D30).
           formatoAnuncioId: null,
           formatoSugeridoId: sugerido,
-          formatosAlternativos: [
-            ...new Set(d.formatosAlternativos.map((c) => formatoDoCodigo(c, d.midia)).filter((id): id is string => Boolean(id) && id !== sugerido)),
-          ].slice(0, 2),
+          formatosAlternativos: validos.slice(1, 3),
           // Só vale a persona que existe na análise (comparação sem diferença de maiúsculas e espaços).
           persona: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.nome ?? null,
           dor: d.dor.trim() || null,
@@ -357,8 +406,8 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           promessa: d.promessa,
           evidencias: d.evidencias,
           porque: d.porque,
-          // Sem estrutura: as partes do vídeo vêm do formato que o Breno escolher (D32).
-          estruturaId: null,
+          // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
+          estruturaId: estrutura?.id ?? null,
         });
         // O evento "conceito" faz a tela reler a pasta (painel-execucao.tsx e aviso-execucao.tsx).
         registrar("conceito", `Conceito ${ordem} de ${pedido.quantidade} pronto: ${d.angulo}`);
@@ -391,6 +440,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     }
     if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} conceitos.`);
     if (ilegiveis) registrar("aviso", `${ilegiveis} conceito(s) vieram num formato inesperado e não foram guardados.`);
+    if (descombinados) registrar("aviso", `${descombinados} sugestão(ões) de formato não combinavam com a estrutura do conceito e foram tiradas.`);
     const resumo = `${salvas} conceitos propostos. Escolha o formato de cada um e aprove.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(CONCEITOS.modelo, consumo))}.`);
     await aguardar();
