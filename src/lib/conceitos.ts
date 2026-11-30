@@ -25,8 +25,9 @@ import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-c
 
 export const CONCEITOS = {
   modelo: "claude-opus-5-5",
-  // 20 mil (D63): a saída cresceu com a estrutura e os campos novos; o raciocínio também conta neste limite.
-  maxTokensSaida: 20000,
+  // 28 mil (D65): o lote de validação usou 18,5 mil dos 20 mil da D63 (93%); o raciocínio também conta neste limite.
+  // Paga-se só o que for usado; sobe o custo máximo mostrado na tela.
+  maxTokensSaida: 28000,
   anunciosDeReferencia: 15,
 };
 

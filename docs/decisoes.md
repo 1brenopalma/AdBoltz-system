@@ -1010,6 +1010,7 @@ Junto com isso:
 - **Variedade, contada pelo código:** L2 com 8 estruturas (nenhuma em mais de 2), 8 mecanismos de gancho (nenhum em mais de 2), 5 formas de CTA (no máximo 3), 4 porta-vozes, 10 situações diferentes e 10 falas que abrem, todas encontradas no trecho da evidência citada. Nenhum aviso de lote concentrado. O L1 não tinha estrutura, forma de CTA, porta-voz, situação nem fala; os tipos de gancho eram texto livre, com 2 repetições.
 - **O que não mudou:** as mesmas 2 personas (5 e 5; no L1, 6 e 4), 9 dores fortes e 1 média, a mesma divisão de consciência (5 e 5), 10 dores diferentes.
 - **Efeito colateral:** a sugestão de formato concentrou em Falando para câmera (8 de 10; no L1, 5 e 5), porque, com o pedido limitado a dois formatos, a Caixinha só combina com a estrutura Pergunta do público.
+**Limite de saída (decisão do Breno depois da validação):** a criação de conceitos passa de 20 mil para 28 mil tokens de saída (`CONCEITOS.maxTokensSaida`), para o lote de 10 não chegar perto do corte. Paga-se só o que for usado; o custo máximo mostrado na tela de um lote de 10 sobe para cerca de US$ 0,65. Descartado: baixar o esforço de alto para médio (mais barato, mas pode tirar variedade dos conceitos).
 **Custo:** US$ 0,458 (lote de validação).
 
 
