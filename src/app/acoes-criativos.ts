@@ -27,6 +27,7 @@ import {
   type PedidoLote,
 } from "@/lib/conceitos";
 import type { AnaliseGuardada } from "@/lib/analise";
+import { analiseComPersonasDoCliente, idDaPersona } from "@/lib/personas";
 
 // Ações do método de escrita e da criação de conceitos.
 // Uso local, só o Breno. Com equipe e login, toda ação aqui passa a conferir o usuário.
@@ -95,7 +96,7 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
     metodoGlobal: metodoParaConceitos(global),
     metodoCliente: doCliente?.texto ?? null,
     cliente,
-    analise: analise.conteudo as AnaliseGuardada,
+    analise: await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada),
     anuncios: maisAntigos.map((a) => a.trecho.slice(0, 300)).join("\n"),
     pedido,
     formatosAnuncio: codigosDosFormatos(await formatosDoPedido(pedido)),
@@ -176,6 +177,12 @@ async function clienteDoConceito(conceitoId: string): Promise<string | null> {
     .innerJoin(lotes, eq(conceitos.loteId, lotes.id))
     .where(eq(conceitos.id, conceitoId));
   return linha?.clienteId ?? null;
+}
+
+// O id da persona atual do cliente do conceito com esse nome (D68).
+async function idDaPersonaDoConceito(conceitoId: string, nome: string): Promise<string | null> {
+  const clienteId = await clienteDoConceito(conceitoId);
+  return clienteId ? idDaPersona(clienteId, nome) : null;
 }
 
 // Conceitos que ainda precisam de formato: sem formato escolhido, havendo formato ativo que sirva à mídia (D30).
@@ -270,7 +277,7 @@ export async function editarConceito(conceitoId: string, form: FormData) {
       promessa: campo("promessa"),
       consciencia: campo("consciencia") || undefined,
       // Campos novos: só mudam quando o formulário os envia (conceitos antigos não têm).
-      ...(form.has("persona") ? { persona: campo("persona") || null } : {}),
+      ...(form.has("persona") ? { persona: campo("persona") || null, personaId: await idDaPersonaDoConceito(conceitoId, campo("persona")) } : {}),
       ...(form.has("formatoAnuncioId") ? { formatoAnuncioId: campo("formatoAnuncioId") || null } : {}),
       ...opcional("situacao"),
       ...opcional("provaAMostrar"),

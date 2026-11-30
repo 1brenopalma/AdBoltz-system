@@ -8,6 +8,7 @@ import { analises, clientes, evidencias, execucoes, type Cliente, type Evidencia
 import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
+import { aoGuardarAnalise } from "@/lib/personas";
 
 // Análise da pesquisa: uma chamada ao Claude lê as evidências guardadas (com códigos E1, E2...)
 // e devolve a análise estruturada. O código confere as frases do público contra os trechos citados.
@@ -318,7 +319,15 @@ export async function executarAnalise(execucaoId: string): Promise<void> {
       codigos: Object.fromEntries([...porCodigo].map(([codigo, ev]) => [codigo, ev.id])),
       totalEvidencias: lista.length,
     };
-    await db.insert(analises).values({ clienteId: cliente.id, execucaoId, conteudo });
+    const [guardada] = await db.insert(analises).values({ clienteId: cliente.id, execucaoId, conteudo }).returning({ id: analises.id });
+    // Personas da análise vão para a tabela personas (D68), a não ser que o Breno tenha editado alguma das atuais.
+    const troca = await aoGuardarAnalise(cliente.id, guardada.id);
+    if (!troca.trocou) {
+      registrar(
+        "aviso",
+        `As personas não foram trocadas: você editou ${troca.editadas} das atuais. As ${personas.length} personas novas esperam na seção Personas da Análise, com o botão "Substituir".`,
+      );
+    }
 
     const literais = frases.filter((f) => f.literal).length;
     const resumoFinal = `${saida.data.personas.length} personas, ${saida.data.dores.length} dores, ${saida.data.desejos.length} desejos, ${saida.data.objecoes.length} objeções, ${saida.data.reclamacoesContraCliente.length} reclamações contra o cliente, ${saida.data.concorrentes.length} concorrentes, ${frases.length} frases do público (${literais} conferidas no trecho).`;

@@ -259,6 +259,35 @@ export const lotes = pgTable(
   (t) => [uniqueIndex("lotes_cliente_numero").on(t.clienteId, t.numero)],
 );
 
+// Personas do cliente (D68, P2): copiadas da análise e editáveis pelo Breno. A criação de conceitos usa as ativas.
+// Análise nova arquiva as atuais e traz as novas, mas não troca sozinha se houver persona editada (a tela pergunta).
+export const personas = pgTable("personas", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  // Análise de onde a persona veio.
+  analiseId: uuid("analise_id").references(() => analises.id, { onDelete: "set null" }),
+  ordem: integer("ordem").notNull().default(0),
+  nome: text("nome").notNull(),
+  quem: text("quem").notNull(),
+  quer: text("quer").notNull(),
+  trava: text("trava").notNull(),
+  forca: text("forca").notNull(), // alta | media | baixa
+  consciencia: text("consciencia").notNull(),
+  // Evidências pelo id (não pelo código E__, que muda a cada análise). O pedido converte para os códigos da análise atual.
+  evidenciaIds: jsonb("evidencia_ids").$type<string[]>().notNull().default([]),
+  // A persona como veio da análise, para mostrar o que o Breno mudou.
+  original: jsonb("original"),
+  // Desativada pelo Breno: não entra na criação de conceitos.
+  ativa: boolean("ativa").notNull().default(true),
+  editada: boolean("editada").notNull().default(false),
+  // Preenchida quando uma análise nova trouxe outras personas; arquivada não entra na criação nem na lista principal.
+  arquivadaEm: timestamp("arquivada_em", { withTimezone: true }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Conceito de um criativo: o que será escrito, antes de escrever (nome antigo na D60).
 export const conceitos = pgTable("conceitos", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -279,6 +308,9 @@ export const conceitos = pgTable("conceitos", {
   foraDoAprendizado: boolean("fora_do_aprendizado").notNull().default(false),
   // Nome da persona da análise a que o criativo fala (nulo em conceitos antigos ou análise sem personas).
   persona: text("persona"),
+  // A persona da tabela personas (D68): a leitura por persona continua certa depois de renomear. Nula em conceitos
+  // anteriores cuja persona não estava nas personas do cliente.
+  personaId: uuid("persona_id").references(() => personas.id, { onDelete: "set null" }),
   // A dor, o desejo ou a objeção da análise que o conceito ataca, e a força dela na análise: alta | media | baixa (D38).
   // Nulos em conceitos anteriores à D38.
   dor: text("dor"),

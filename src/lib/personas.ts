@@ -1,34 +1,156 @@
 import "server-only";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, evidencias } from "@/db/schema";
+import { analises, evidencias, personas } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { apoioDaPersona, type ApoioPersona } from "@/lib/apoio-persona";
 
-export type PersonaComApoio = { nome: string; forca: string; consciencia: string; apoio: ApoioPersona };
+// Personas do cliente (D68, P2): copiadas da análise para a tabela personas, onde o Breno edita, renomeia e desativa.
+// A criação de conceitos usa as ativas, na versão editada. As evidências ficam pelo id (os códigos E__ mudam a cada
+// análise); a conversão para os códigos da análise atual só acontece ao montar o pedido.
 
-// Personas da última análise do cliente, com a contagem de evidências por fonte (D68, P1). Nulo sem análise;
-// lista vazia em análise anterior às personas.
-export async function personasComApoio(clienteId: string): Promise<PersonaComApoio[] | null> {
+export type Persona = typeof personas.$inferSelect;
+type PersonaDaAnalise = NonNullable<AnaliseGuardada["personas"]>[number];
+
+const normal = (t: string) => t.trim().toLowerCase();
+
+// As que valem agora (não arquivadas), ativas e desativadas, na ordem da análise.
+export async function personasAtuais(clienteId: string): Promise<Persona[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(personas)
+    .where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)))
+    .orderBy(asc(personas.ordem), asc(personas.criadoEm));
+}
+
+export async function personasArquivadas(clienteId: string): Promise<Persona[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(personas)
+    .where(and(eq(personas.clienteId, clienteId), isNotNull(personas.arquivadaEm)))
+    .orderBy(desc(personas.arquivadaEm), asc(personas.ordem));
+}
+
+export async function personasAtivas(clienteId: string): Promise<Persona[]> {
+  return (await personasAtuais(clienteId)).filter((p) => p.ativa);
+}
+
+// A persona da análise, com os códigos convertidos em ids pela tabela de códigos da própria análise.
+function daAnalise(p: PersonaDaAnalise, codigos: Record<string, string>) {
+  const ids = [...new Set(p.evidencias.map((c) => codigos[c.trim().toUpperCase()]).filter((x): x is string => Boolean(x)))];
+  return { nome: p.nome, quem: p.quem, quer: p.quer, trava: p.trava, forca: p.forca, consciencia: p.consciencia, evidenciaIds: ids };
+}
+
+// Traz as personas de uma análise (a mais recente, se não disser qual): arquiva as atuais e grava as novas.
+// Quem decide se pode trocar é quem chama (aoGuardarAnalise ou o botão "Substituir" da tela).
+export async function importarPersonasDaAnalise(clienteId: string, analiseId?: string): Promise<number> {
+  const db = await getDb();
+  const [analise] = analiseId
+    ? await db.select().from(analises).where(and(eq(analises.id, analiseId), eq(analises.clienteId, clienteId)))
+    : await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
+  if (!analise) throw new Error("Este cliente ainda não tem análise.");
+  const conteudo = analise.conteudo as AnaliseGuardada;
+  const novas = conteudo.personas ?? [];
+  const agora = new Date();
+  await db
+    .update(personas)
+    .set({ arquivadaEm: agora, atualizadoEm: agora })
+    .where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)));
+  if (novas.length) {
+    await db.insert(personas).values(
+      novas.map((p, i) => ({ clienteId, analiseId: analise.id, ordem: i + 1, ...daAnalise(p, conteudo.codigos ?? {}), original: p })),
+    );
+  }
+  return novas.length;
+}
+
+// Ao terminar uma análise: troca as personas, a não ser que o Breno tenha editado alguma das atuais (D68).
+// Nesse caso nada muda e a tela mostra a pendência com o botão "Substituir".
+export async function aoGuardarAnalise(clienteId: string, analiseId: string): Promise<{ trocou: boolean; editadas: number }> {
+  const editadas = (await personasAtuais(clienteId)).filter((p) => p.editada).length;
+  if (editadas > 0) return { trocou: false, editadas };
+  await importarPersonasDaAnalise(clienteId, analiseId);
+  return { trocou: true, editadas: 0 };
+}
+
+export type PendenciaPersonas = { analiseId: string; criadoEm: Date; novas: number; editadas: number };
+
+// A análise mais recente trouxe personas que ainda não vieram para a tabela?
+export async function pendenciaDePersonas(clienteId: string): Promise<PendenciaPersonas | null> {
   const db = await getDb();
   const [analise] = await db
-    .select({ conteudo: analises.conteudo })
+    .select({ id: analises.id, criadoEm: analises.criadoEm, conteudo: analises.conteudo })
     .from(analises)
     .where(eq(analises.clienteId, clienteId))
     .orderBy(desc(analises.criadoEm))
     .limit(1);
-  if (!analise) return null;
-  const conteudo = analise.conteudo as AnaliseGuardada;
-  const personas = conteudo.personas ?? [];
-  const codigos = conteudo.codigos ?? {};
-  const ids = [...new Set(personas.flatMap((p) => p.evidencias.map((c) => codigos[c.trim().toUpperCase()]).filter(Boolean)))];
-  const fontes = ids.length
-    ? new Map((await db.select({ id: evidencias.id, fonte: evidencias.fonte }).from(evidencias).where(inArray(evidencias.id, ids))).map((e) => [e.id, e.fonte]))
-    : new Map<string, string>();
-  return personas.map((p) => ({
+  const novas = (analise?.conteudo as AnaliseGuardada | undefined)?.personas?.length ?? 0;
+  if (!analise || novas === 0) return null;
+  const [ja] = await db
+    .select({ id: personas.id })
+    .from(personas)
+    .where(and(eq(personas.clienteId, clienteId), eq(personas.analiseId, analise.id)))
+    .limit(1);
+  if (ja) return null;
+  const editadas = (await personasAtuais(clienteId)).filter((p) => p.editada).length;
+  return { analiseId: analise.id, criadoEm: analise.criadoEm, novas, editadas };
+}
+
+// As personas ativas no formato da análise, com as evidências nos códigos da análise usada no pedido (E1, E2...).
+// Evidência que não está nessa análise fica de fora do pedido. Nulo se o cliente nunca teve personas na tabela:
+// quem chama usa as personas da própria análise.
+export async function personasParaPedido(clienteId: string, codigosDaAnalise: Record<string, string>): Promise<PersonaDaAnalise[] | null> {
+  const db = await getDb();
+  const [alguma] = await db.select({ id: personas.id }).from(personas).where(eq(personas.clienteId, clienteId)).limit(1);
+  if (!alguma) return null;
+  const codigoDoId = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [id, codigo]));
+  return (await personasAtivas(clienteId)).map((p) => ({
+    nome: p.nome,
+    quem: p.quem,
+    quer: p.quer,
+    trava: p.trava,
+    forca: p.forca as PersonaDaAnalise["forca"],
+    consciencia: p.consciencia,
+    evidencias: p.evidenciaIds.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c)),
+  }));
+}
+
+// O id da persona atual (não arquivada) com esse nome, sem diferença de maiúsculas e espaços.
+export async function idDaPersona(clienteId: string, nome: string | null | undefined): Promise<string | null> {
+  if (!nome?.trim()) return null;
+  return (await personasAtuais(clienteId)).find((p) => normal(p.nome) === normal(nome))?.id ?? null;
+}
+
+export type PersonaComApoio = { id: string; nome: string; forca: string; consciencia: string; ativa: boolean; editada: boolean; apoio: ApoioPersona };
+
+// Fonte de cada evidência das personas, para a contagem de onde vem cada uma (D68, P1).
+export async function fontesDasEvidencias(lista: Persona[]): Promise<Map<string, string>> {
+  const ids = [...new Set(lista.flatMap((p) => p.evidenciaIds))];
+  if (ids.length === 0) return new Map();
+  const db = await getDb();
+  return new Map((await db.select({ id: evidencias.id, fonte: evidencias.fonte }).from(evidencias).where(inArray(evidencias.id, ids))).map((e) => [e.id, e.fonte]));
+}
+
+// Personas atuais do cliente com a contagem de evidências por fonte. Lista vazia sem personas.
+export async function personasComApoio(clienteId: string): Promise<PersonaComApoio[]> {
+  const lista = await personasAtuais(clienteId);
+  const fontes = await fontesDasEvidencias(lista);
+  return lista.map((p) => ({
+    id: p.id,
     nome: p.nome,
     forca: p.forca,
     consciencia: p.consciencia,
-    apoio: apoioDaPersona(p.evidencias, codigos, (id) => fontes.get(id)),
+    ativa: p.ativa,
+    editada: p.editada,
+    apoio: apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id)),
   }));
+}
+
+// A análise como vai para o pedido da criação de conceitos: as personas são as ativas da tabela, na versão editada,
+// com as evidências nos códigos desta análise (D68). Sem personas na tabela, ficam as da própria análise.
+export async function analiseComPersonasDoCliente(clienteId: string, conteudo: AnaliseGuardada): Promise<AnaliseGuardada> {
+  const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {});
+  return daTabela ? { ...conteudo, personas: daTabela } : conteudo;
 }

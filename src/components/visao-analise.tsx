@@ -3,11 +3,8 @@
 import { useState, type ReactNode } from "react";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { dataHora } from "@/lib/formato";
-import { apoioDaPersona } from "@/lib/apoio-persona";
-import { LinhaApoioPersona } from "@/components/apoio-persona";
 
-// fonte: para contar de onde vem cada persona (D68).
-type Ev = { url: string; titulo: string | null; trecho: string; fonte?: string };
+type Ev = { url: string; titulo: string | null; trecho: string };
 
 const FORCA: Record<string, { nome: string; cor: string }> = {
   alta: { nome: "forte", cor: "bg-red-100 text-red-800" },
@@ -97,8 +94,13 @@ export function VisaoAnalise({
   analise,
   evidencias,
   criadoEm,
+  personas,
+  qtdPersonas,
 }: {
   analise: AnaliseGuardada;
+  // As personas editáveis do cliente (D68, P2), montadas pela página: a tabela personas, não as da análise.
+  personas: ReactNode;
+  qtdPersonas: number;
   // id da evidência -> dados para mostrar ao passar o mouse e abrir a fonte
   evidencias: Record<string, Ev>;
   criadoEm: string;
@@ -115,7 +117,6 @@ export function VisaoAnalise({
 
   const fontes: Fontes = { codigos: analise.codigos, evidencias };
   const reclamacoes = analise.reclamacoesContraCliente;
-  const personas = analise.personas;
   const literais = analise.frases.filter((f) => f.literal).length;
 
   return (
@@ -138,39 +139,9 @@ export function VisaoAnalise({
       </div>
 
       <div className="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white">
-        {personas === undefined ? (
-          <p className="px-4 py-2.5 text-sm text-zinc-500">
-            Esta análise é anterior às personas. Refaça a análise para a criação de conceitos poder se espalhar entre
-            elas.
-          </p>
-        ) : (
-          <Secao aberta={abertas.has("personas")} aoAlternar={() => alternar("personas")} titulo="Personas" qtd={personas.length}>
-            {personas.length === 0 ? (
-              <p className="text-zinc-500">As evidências não mostraram grupos diferentes de quem compra.</p>
-            ) : (
-              <ol className="space-y-3">
-                {personas.map((p, i) => (
-                  <li key={i}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2 text-xs ${FORCA[p.forca]?.cor ?? ""}`}>{FORCA[p.forca]?.nome ?? p.forca}</span>
-                      <span className="font-medium">{p.nome}</span>
-                      <span className="text-xs text-zinc-500">{p.consciencia}</span>
-                      <Refs codigos={p.evidencias} fontes={fontes} />
-                    </div>
-                    <LinhaApoioPersona apoio={apoioDaPersona(p.evidencias, analise.codigos, (id) => evidencias[id]?.fonte)} />
-                    <p className="text-zinc-600">{p.quem}</p>
-                    <dl className="mt-1 grid gap-x-4 sm:grid-cols-[60px_1fr]">
-                      <dt className="text-zinc-500">Quer</dt>
-                      <dd>{p.quer}</dd>
-                      <dt className="text-zinc-500">Trava</dt>
-                      <dd>{p.trava}</dd>
-                    </dl>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Secao>
-        )}
+        <Secao aberta={abertas.has("personas")} aoAlternar={() => alternar("personas")} titulo="Personas" qtd={qtdPersonas}>
+          {personas}
+        </Secao>
         {reclamacoes === undefined ? (
           <p className="px-4 py-2.5 text-sm text-zinc-500">
             Esta análise é anterior à separação das reclamações contra o cliente. Refaça a análise para ver essa seção.

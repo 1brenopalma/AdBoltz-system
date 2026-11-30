@@ -38,6 +38,11 @@ import { dataHora } from "@/lib/formato";
 import { custoMaximoExtracao, PRECO_EXTRACAO } from "@/lib/material";
 import { metodoAtual } from "@/lib/metodo";
 import { siglaTravada } from "@/lib/codigo-anuncio-banco";
+import { pendenciaDePersonas, personasArquivadas, personasAtuais } from "@/lib/personas";
+import { apoioDaPersona } from "@/lib/apoio-persona";
+import { EditorPersonas, type PersonaNaTela } from "@/components/editor-personas";
+import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
+import { definirPersonaAtiva, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
 import { formatarUsd } from "@/lib/precos";
 
 const NOME_FONTE: Record<string, string> = {
@@ -160,7 +165,30 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const conferidas = lista.filter((e) => e.verificado).length;
   const analiseVelha = Boolean(analise && lista[0] && lista[0].coletadoEm > analise.criadoEm);
   const daAnalise = analise ? (analise.conteudo as AnaliseGuardada) : null;
-  const itensDaAnalise = daAnalise ? (daAnalise.personas?.length ?? 0) + daAnalise.dores.length + daAnalise.desejos.length + daAnalise.objecoes.length : 0;
+  // Personas editáveis (D68, P2): a tabela personas. As evidências ficam pelo id; o código mostrado é o da análise atual.
+  const atuais = await personasAtuais(id);
+  const arquivadas = await personasArquivadas(id);
+  const pendencia = await pendenciaDePersonas(id);
+  const evPorId = new Map(lista.map((ev) => [ev.id, ev]));
+  const codigoDoId = new Map(Object.entries(daAnalise?.codigos ?? {}).map(([codigo, idEv]) => [idEv, codigo]));
+  const personasNaTela: PersonaNaTela[] = atuais.map((p) => ({
+    id: p.id,
+    nome: p.nome,
+    quem: p.quem,
+    quer: p.quer,
+    trava: p.trava,
+    forca: p.forca,
+    consciencia: p.consciencia,
+    ativa: p.ativa,
+    editada: p.editada,
+    original: (p.original as PersonaNaTela["original"]) ?? null,
+    apoio: apoioDaPersona(p.evidenciaIds, (idEv) => evPorId.get(idEv)?.fonte),
+    evidencias: p.evidenciaIds
+      .map((idEv) => evPorId.get(idEv))
+      .filter((ev): ev is NonNullable<typeof ev> => Boolean(ev))
+      .map((ev) => ({ codigo: codigoDoId.get(ev.id) ?? null, url: ev.url, titulo: ev.titulo, trecho: ev.trecho })),
+  }));
+  const itensDaAnalise = daAnalise ? atuais.length + daAnalise.dores.length + daAnalise.desejos.length + daAnalise.objecoes.length : 0;
   const anunciantesColetados = new Set(meta.map((e) => (e.metadados as { anunciante?: string } | null)?.anunciante ?? e.titulo ?? "")).size;
 
   // Falas do público coletadas pelo sistema: cada coleta vira um arquivo com o nome da fonte.
@@ -731,7 +759,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 )}
                 <Numeros
                   itens={[
-                    { rotulo: "personas", valor: daAnalise.personas?.length ?? 0 },
+                    { rotulo: "personas", valor: atuais.filter((p) => p.ativa).length },
                     { rotulo: "dores", valor: daAnalise.dores.length },
                     { rotulo: "desejos", valor: daAnalise.desejos.length },
                     { rotulo: "objeções", valor: daAnalise.objecoes.length },
@@ -740,7 +768,22 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 <VisaoAnalise
                   analise={daAnalise}
                   criadoEm={analise.criadoEm.toISOString()}
-                  evidencias={Object.fromEntries(lista.map((ev) => [ev.id, { url: ev.url, titulo: ev.titulo, trecho: ev.trecho, fonte: ev.fonte }]))}
+                  evidencias={Object.fromEntries(lista.map((ev) => [ev.id, { url: ev.url, titulo: ev.titulo, trecho: ev.trecho }]))}
+                  qtdPersonas={atuais.length}
+                  personas={
+                    <EditorPersonas
+                      personas={personasNaTela}
+                      arquivadas={arquivadas.map((a) => ({ id: a.id, nome: a.nome, forca: a.forca, arquivadaEm: dia(a.arquivadaEm!) }))}
+                      pendencia={pendencia ? { novas: pendencia.novas, editadas: pendencia.editadas, criadoEm: dataHora(pendencia.criadoEm) } : null}
+                      niveis={NIVEIS_CONSCIENCIA}
+                      acoes={{
+                        salvar: salvarPersona,
+                        ativar: definirPersonaAtiva,
+                        reativar: reativarPersona,
+                        substituir: substituirPersonas.bind(null, id),
+                      }}
+                    />
+                  }
                 />
               </>
             ),

@@ -4,6 +4,7 @@ import { analises, campanhas, conceitos, lotes, roteiros, type Conceito } from "
 import type { AnaliseGuardada } from "@/lib/analise";
 import { NOME_MIDIA, type PedidoLote } from "@/lib/conceitos";
 import { dataHora } from "@/lib/formato";
+import { personasAtivas } from "@/lib/personas";
 
 type Roteiro = typeof roteiros.$inferSelect;
 
@@ -56,6 +57,8 @@ export async function lotesDoCliente(clienteId: string): Promise<LoteCompleto[]>
       (a) => [a.id, ((a.conteudo as AnaliseGuardada | null)?.personas ?? []).map((p) => p.nome)],
     ),
   );
+  // Personas para escolher no conceito: as ativas do cliente (D68); sem personas na tabela, as da análise do lote.
+  const ativas = (await personasAtivas(clienteId)).map((p) => p.nome);
   const todos = await db
     .select()
     .from(conceitos)
@@ -82,7 +85,7 @@ export async function lotesDoCliente(clienteId: string): Promise<LoteCompleto[]>
       criadoEm: l.criadoEm,
       campanha,
       pedido: l.pedido as PedidoLote,
-      personas: (l.analiseId ? personas.get(l.analiseId) : null) ?? [],
+      personas: ativas.length ? ativas : ((l.analiseId ? personas.get(l.analiseId) : null) ?? []),
       conceitos: doLote,
       versoes: versoesDoLote,
       roteiroDe,

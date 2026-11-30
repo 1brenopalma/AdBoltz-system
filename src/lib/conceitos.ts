@@ -19,6 +19,7 @@ import { listarEstruturas, type Parte } from "@/lib/estrutura";
 import { metodoParaConceitos } from "@/lib/metodo";
 import { aberturaComRotulo, listaParaPedido, normalizarMecanismo, PALAVRAS_MAX_ROTULO } from "@/lib/mecanismos";
 import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-cta";
+import { analiseComPersonasDoCliente, personasAtivas } from "@/lib/personas";
 
 // Criação de conceitos do lote: o Claude propõe N conceitos de criativo (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
@@ -464,11 +465,14 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       }
       return f.id;
     };
-    const personas = (analise.conteudo as AnaliseGuardada).personas ?? [];
+    // Personas: as ativas da tabela, na versão editada pelo Breno (D68); sem tabela, as da análise.
+    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada);
+    const personas = analiseDoPedido.personas ?? [];
+    const personasAtuais = await personasAtivas(lote.clienteId);
     if (personas.length === 0) {
       registrar(
         "aviso",
-        "A análise deste cliente não tem personas (é anterior a elas). Refaça a análise no Estudo para o lote se espalhar entre personas.",
+        "Nenhuma persona ativa para este cliente (análise anterior às personas, ou todas desativadas). O lote varia pelo público, sem persona.",
       );
     }
     const entrada = textoDoPedido({
@@ -476,7 +480,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       metodoGlobal: metodoParaConceitos(mGlobal),
       metodoCliente: mCliente?.texto ?? null,
       cliente,
-      analise: analise.conteudo as AnaliseGuardada,
+      analise: analiseDoPedido,
       anuncios: blocoAnuncios(maisAntigos),
       pedido,
       formatosAnuncio: formatosPermitidos,
@@ -558,6 +562,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           formatosAlternativos: validos.slice(1, 3),
           // Só vale a persona que existe na análise (comparação sem diferença de maiúsculas e espaços).
           persona: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.nome ?? null,
+          personaId: personasAtuais.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.id ?? null,
           dor: d.dor.trim() || null,
           forcaDor: forcaLimpa(d.forcaDaDor),
           falasPublico: d.evidencias.filter((c) => codigosDePublico.has(c.trim().toUpperCase())).length,

@@ -305,7 +305,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined}
                     estimar={estimarConceitos.bind(null, id)}
                     acao={iniciarConceitos.bind(null, id)}
-                    personas={personasDoPedido}
+                    personas={personasDoPedido.filter((p) => p.ativa)}
+                    editarPersonas={`/clientes/${id}/estudo#analise`}
                   />
                 </Cartao>
                 <PainelAprendizado

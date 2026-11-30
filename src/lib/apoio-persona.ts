@@ -8,7 +8,7 @@ export type ApoioPersona = {
   site: number; // site do cliente (fonte "site_cliente")
   anuncio: number; // anúncios da Meta (fonte "anuncio_meta")
   outros: number; // concorrente, mercado, notícia
-  semFonte: number; // código sem evidência guardada (evidência apagada depois da análise)
+  semFonte: number; // evidência que não existe mais (apagada por uma coleta nova depois da análise)
   total: number;
   // Todas as evidências achadas são do público: só comentário e reclamação.
   soPublico: boolean;
@@ -16,15 +16,11 @@ export type ApoioPersona = {
   nadaDoCliente: boolean;
 };
 
-export function apoioDaPersona(
-  codigosDaPersona: string[],
-  codigosDaAnalise: Record<string, string>,
-  fonteDaEvidencia: (id: string) => string | undefined,
-): ApoioPersona {
+// Conta pelas evidências (ids). As personas guardam ids, não códigos E__ (D68, P2).
+export function apoioDaPersona(evidenciaIds: string[], fonteDaEvidencia: (id: string) => string | undefined): ApoioPersona {
   const a = { publico: 0, material: 0, site: 0, anuncio: 0, outros: 0, semFonte: 0 };
-  for (const codigo of new Set(codigosDaPersona.map((c) => c.trim().toUpperCase()))) {
-    const id = codigosDaAnalise[codigo];
-    const fonte = id ? fonteDaEvidencia(id) : undefined;
+  for (const id of new Set(evidenciaIds)) {
+    const fonte = fonteDaEvidencia(id);
     if (!fonte) a.semFonte++;
     else if (fonte === "publico") a.publico++;
     else if (fonte === "material") a.material++;

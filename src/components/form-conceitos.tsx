@@ -23,6 +23,7 @@ export function FormConceitos({
   estimar,
   acao,
   personas,
+  editarPersonas,
 }: {
   midias: Record<string, string>;
   // Formatos de anúncio ativos; midia = video | estatico | ambos.
@@ -33,8 +34,9 @@ export function FormConceitos({
   motivoDesabilitado?: string;
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
-  // Personas da última análise, com a contagem de evidências por fonte (D68). Nulo sem análise.
-  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona }[] | null;
+  // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
+  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona }[];
+  editarPersonas?: string;
 }) {
   const [quantidade, setQuantidade] = useState(8);
   // Conceitos de exploração (D66): padrão de 2 em 10, até metade do lote. Nulo = segue o padrão da quantidade.
@@ -214,13 +216,20 @@ export function FormConceitos({
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/personas:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
               <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span className="font-medium text-zinc-900">Personas da análise</span>
+            <span className="font-medium text-zinc-900">Personas ativas</span>
             <span className="text-zinc-500">
               {personas.length} {personas.length === 1 ? "persona" : "personas"}
               {personas.some((p) => p.apoio.nadaDoCliente) ? `, ${personas.filter((p) => p.apoio.nadaDoCliente).length} sem nada do cliente` : ""}
             </span>
           </summary>
           <ul className="space-y-2.5 border-t border-zinc-200 px-3 py-3">
+            {editarPersonas && (
+              <li>
+                <a href={editarPersonas} className="text-sky-700 hover:underline">
+                  Editar, renomear ou desativar no Estudo
+                </a>
+              </li>
+            )}
             {personas.map((p) => (
               <li key={p.nome} className="space-y-0.5">
                 <p className="text-zinc-800">
