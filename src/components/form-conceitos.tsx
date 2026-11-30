@@ -4,6 +4,10 @@ import { Lista } from "@/components/lista";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Pago } from "@/components/bloco";
 import type { PedidoLote as Pedido } from "@/lib/conceitos";
+import type { ApoioPersona } from "@/lib/apoio-persona";
+import { LinhaApoioPersona } from "@/components/apoio-persona";
+
+const NOME_FORCA: Record<string, string> = { alta: "forte", media: "média", baixa: "fraca" };
 
 const ROTULO = "text-sm font-medium text-zinc-900";
 
@@ -18,6 +22,7 @@ export function FormConceitos({
   motivoDesabilitado,
   estimar,
   acao,
+  personas,
 }: {
   midias: Record<string, string>;
   // Formatos de anúncio ativos; midia = video | estatico | ambos.
@@ -28,6 +33,8 @@ export function FormConceitos({
   motivoDesabilitado?: string;
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
+  // Personas da última análise, com a contagem de evidências por fonte (D68). Nulo sem análise.
+  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona }[] | null;
 }) {
   const [quantidade, setQuantidade] = useState(8);
   // Conceitos de exploração (D66): padrão de 2 em 10, até metade do lote. Nulo = segue o padrão da quantidade.
@@ -200,6 +207,33 @@ export function FormConceitos({
           {marcadosVisiveis === 0 && formatosVisiveis.length > 0 && <p className="text-zinc-500">Nenhum marcado: valem todos.</p>}
         </div>
       </details>
+
+      {personas && personas.length > 0 && (
+        <details className="group/personas rounded-xl border border-zinc-200">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
+            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/personas:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="font-medium text-zinc-900">Personas da análise</span>
+            <span className="text-zinc-500">
+              {personas.length} {personas.length === 1 ? "persona" : "personas"}
+              {personas.some((p) => p.apoio.nadaDoCliente) ? `, ${personas.filter((p) => p.apoio.nadaDoCliente).length} sem nada do cliente` : ""}
+            </span>
+          </summary>
+          <ul className="space-y-2.5 border-t border-zinc-200 px-3 py-3">
+            {personas.map((p) => (
+              <li key={p.nome} className="space-y-0.5">
+                <p className="text-zinc-800">
+                  <span className="text-zinc-500">{NOME_FORCA[p.forca] ?? p.forca} · </span>
+                  {p.nome}
+                  <span className="text-zinc-500"> · {p.consciencia}</span>
+                </p>
+                <LinhaApoioPersona apoio={p.apoio} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <label className="block space-y-2">
         <span className={ROTULO}>

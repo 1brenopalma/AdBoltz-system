@@ -1054,3 +1054,16 @@ Junto com isso:
 - **Exploração (amplia a D66):** persona de força média pode entrar nos conceitos de exploração.
 **Descartado:** refazer a análise inteira para mudar personas (mais caro e apaga as edições); Sonnet no refazer (mais barato, risco de qualidade).
 **Custo:** P1, P2 e P4 sem custo para construir; P3 por uso.
+**P1 feita (2026-11-30):** `apoioDaPersona` (`src/lib/apoio-persona.ts`, sem banco) conta as evidências citadas por fonte (público, material do cliente, site, anúncio, outras, sem evidência guardada); selo "só comentário e reclamação" quando todas as achadas são do público, "nada do cliente" quando não há material nem site. Aparece na seção Personas da Análise (Estudo) e na lista "Personas da análise" do cartão Criar conceitos (`personasComApoio` em `src/lib/personas.ts`). No UOL Host: 3 das 5 personas só com comentário e reclamação; as 2 de força média têm 2 trechos do site cada. Conferido com prints; typecheck e lint limpos. Ainda não entra no pedido da criação de conceitos.
+
+
+## D69. Próxima fatia depois das personas: ficha do produto e ligação no conceito (registrada, não começada) (2026-11-30)
+
+**Contexto:** nos 3 roteiros do L2 (D67), o conceito acha a dor e a cena, mas não prova por que o produto resolve aquela dor, e o roteirista inventa a ligação. O #1 vende dois produtos (Criador e hospedagem) e fecha com dois preços e dois caminhos; o #4 depende de um fato que não temos (Plano P cobrado de uma vez ou mês a mês); no #6 o produto não resolve o problema mostrado (e-mail no nome da empresa vale em qualquer provedor) e o roteirista inventou "o login fica comigo".
+**O que fazer (pedido do Breno; plano antes de mexer, esperar o ok):**
+1. Ficha do produto por cliente: produtos e planos, preço, como é cobrado (mensal, anual, à vista, parcelado), período, renovação, o que vem incluso, como é usar, o que a pessoa encontra depois do clique e o que não se pode prometer. Cada item com fonte (código da evidência ou "cliente") e situação (confirmado ou a confirmar). O que falta vira lista de perguntas para o cliente.
+2. Rascunho pago pelo Claude a partir do site e dos materiais do cliente (custo mostrado antes); o Breno confere e edita na pasta Cliente do Estudo.
+3. Conceito ganha "produto" (um item da ficha) e "ligação" (por que esse produto resolve essa dor, apontando o item da ficha). Um produto por conceito. Ligação sem item confirmado: a conferência avisa e o cartão mostra "sem ligação".
+4. O roteirista só afirma sobre o produto o que está na ficha; a checagem dos fatos da oferta confere contra a ficha e reprova afirmação fora dela.
+5. Avaliar à parte o dossiê do conceito: o roteirista recebe a ficha do produto do conceito e as evidências que o conceito cita, no lugar de todas as evidências; mostrar efeito no custo e risco; parte separada, testada à parte.
+**Perguntas já conhecidas do UOL Host:** Plano P cobrado à vista no ano ou mês a mês; preço de renovação; se o domínio grátis vale no Plano P e por quanto tempo; quantas contas de e-mail vêm; se o Criador de Sites inclui domínio e como é cobrado; se o Plano P aceita WordPress; se o titular controla as senhas das caixas pelo painel.

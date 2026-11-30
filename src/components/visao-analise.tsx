@@ -3,8 +3,11 @@
 import { useState, type ReactNode } from "react";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { dataHora } from "@/lib/formato";
+import { apoioDaPersona } from "@/lib/apoio-persona";
+import { LinhaApoioPersona } from "@/components/apoio-persona";
 
-type Ev = { url: string; titulo: string | null; trecho: string };
+// fonte: para contar de onde vem cada persona (D68).
+type Ev = { url: string; titulo: string | null; trecho: string; fonte?: string };
 
 const FORCA: Record<string, { nome: string; cor: string }> = {
   alta: { nome: "forte", cor: "bg-red-100 text-red-800" },
@@ -154,6 +157,7 @@ export function VisaoAnalise({
                       <span className="text-xs text-zinc-500">{p.consciencia}</span>
                       <Refs codigos={p.evidencias} fontes={fontes} />
                     </div>
+                    <LinhaApoioPersona apoio={apoioDaPersona(p.evidencias, analise.codigos, (id) => evidencias[id]?.fonte)} />
                     <p className="text-zinc-600">{p.quem}</p>
                     <dl className="mt-1 grid gap-x-4 sm:grid-cols-[60px_1fr]">
                       <dt className="text-zinc-500">Quer</dt>

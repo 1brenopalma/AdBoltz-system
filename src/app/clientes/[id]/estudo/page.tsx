@@ -740,7 +740,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 <VisaoAnalise
                   analise={daAnalise}
                   criadoEm={analise.criadoEm.toISOString()}
-                  evidencias={Object.fromEntries(lista.map((ev) => [ev.id, { url: ev.url, titulo: ev.titulo, trecho: ev.trecho }]))}
+                  evidencias={Object.fromEntries(lista.map((ev) => [ev.id, { url: ev.url, titulo: ev.titulo, trecho: ev.trecho, fonte: ev.fonte }]))}
                 />
               </>
             ),

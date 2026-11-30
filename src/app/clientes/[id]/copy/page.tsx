@@ -34,6 +34,7 @@ import { listarEstruturas, type Parte } from "@/lib/estrutura";
 import { listarReferencias } from "@/lib/referencia";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
+import { personasComApoio } from "@/lib/personas";
 import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
 import { codigoDoRoteiro, nomesDosAnuncios } from "@/lib/codigo-anuncio";
 
@@ -58,6 +59,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const todosFormatos = await listarFormatosAnuncio();
   const refsAtivas = await listarReferencias(true);
   const escolhas = await escolhasDeFormato(id);
+  const personasDoPedido = await personasComApoio(id);
   const [analise] = await db
     .select({ id: analises.id })
     .from(analises)
@@ -303,6 +305,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined}
                     estimar={estimarConceitos.bind(null, id)}
                     acao={iniciarConceitos.bind(null, id)}
+                    personas={personasDoPedido}
                   />
                 </Cartao>
                 <PainelAprendizado
