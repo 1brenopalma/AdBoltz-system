@@ -1026,3 +1026,31 @@ Junto com isso:
 **Supera:** na D38, a regra de que dor média só entra até um quarto do lote e nunca como teste marcado.
 **Conferido:** typecheck e lint limpos; conferência testada com um lote bom (nenhum aviso) e um lote montado com todos os problemas (os 8 avisos esperados); campo novo conferido na tela, com o padrão 2 num lote de 8. O chat (`iniciar_conceitos`) recebe o padrão sem mudar a definição da ferramenta. **Não conferido:** um lote real com exploração (pago).
 **Custo:** zero.
+
+
+## D67. Gancho sem rótulo seguido de dois-pontos, e o conceito 8 do L2 descartado (2026-11-30)
+
+**Contexto:** no lote L2 do UOL Host, 7 de 10 começos de gancho abriam com um rótulo e dois-pontos ("E-mail da empresa: ...", "Site de advogada: ..."); no L1 eram 1 a 2 de 10 nos conceitos e 0 a 2 de 9 nos roteiros. É o jeito mais curto de cumprir "o assunto no primeiro segundo", mas não é como alguém fala.
+**Decisão:**
+- **Nenhum gancho abre com rótulo seguido de dois-pontos.** Vale para o começo do gancho do conceito e para os 3 ganchos de cada roteiro. O assunto continua no começo, dito como fala, numa frase com verbo ("Paguei 5 mil num site de advogada", e não "Site de advogada: me pediram 5 mil").
+- **A regra no pedido é sobre a forma, não só sobre a pontuação:** o gancho começa com uma frase falada, com verbo, e nunca com o rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão (falando só de dois-pontos, o Claude troca por vírgula e o molde continua). Abertura falada como "Olha só" pode vir com vírgula.
+- **Onde está:** no `SISTEMA` da criação de conceitos (e na descrição do campo `inicioGancho`), no `SISTEMA_ESCRITA` e no método global v7, bloco "Vale para os dois", logo depois da regra do assunto no primeiro segundo (também na lista inicial `METODO_GLOBAL_INICIAL_BLOCOS`).
+- **Checagem pelo Claude:** a pergunta 4 do `SISTEMA_CHECAGEM` (campo `ganchoFalado`) confere se algum gancho começa pelo rótulo do assunto, sem verbo, com qualquer pontuação; vira o item "Gancho começa com frase falada, sem rótulo".
+- **Regra de código** (`aberturaComRotulo` em `src/lib/mecanismos.ts`): conta como rótulo o texto antes dos primeiros dois-pontos quando tem até 6 palavras, sem ponto, interrogação ou exclamação antes, e os dois-pontos fora de aspas. Os pedidos dizem ao Claude para não usar dois-pontos nas 6 primeiras palavras, para a regra do pedido e a do código serem a mesma. A conferência dos conceitos (`conferirLote`) avisa nos eventos; a checagem por código do roteiro reprova ("Gancho sem rótulo com dois-pontos"). Roteiros antigos não são checados de novo.
+- **Pega também** abertura falada como "Olha só: ..." (aceito: o Claude é avisado da mesma regra).
+- **Conceito 8 do L2 descartado:** a fala que o abre é sobre concorrentes, mas o conceito chama atenção para a renovação, ponto em que o UOL Host já tem reclamação (Reclame Aqui: renovação automática sem aviso; comentário em vídeo sobre o UOL Host: renovação de domínio pelo dobro da concorrência). Mesmo com o preço de renovação nas evidências, não vira anúncio. Os conceitos 4 e 10 (olhar o total) ficam: o site do UOL Host mostra o total anual; o roteiro não pode prometer pagamento mês a mês.
+**Conferido:** typecheck e lint limpos; a regra de código pega os 7 do L2 e, no L1, "Site:", "Domínio, hospedagem e e-mail profissional:" e "E-mail da empresa é coisa séria:".
+**Validação (paga, confirmada pelo Breno):** 3 roteiros do L2 em Falando para câmera, com estruturas diferentes (#1 Comparação, #4 Objeção respondida, #6 Erro comum), escritos com a regra nova, aprovados e marcados fora do aprendizado (não são escolha do Breno). Nenhum gancho com rótulo, pelas duas checagens; ganchos de 11 a 18 palavras (L1: 18 a 21). Falhas da checagem: "produto no início" em dois ganchos (fala do público e filtro com promessa, que tendem a não abrir pelo assunto) e afirmações sobre o produto sem evidência em #1 e #6. Custo US$ 1,398 em duas execuções com cache (0,693 + 0,705), igual ao L1 (US$ 1,395).
+**Custo:** US$ 1,398 (roteiros de validação).
+
+## D68. Plano das personas: de onde vêm, editáveis e refeitas sem refazer a análise (2026-11-30)
+
+**Contexto:** as personas saem das falas do público, que mostram quem comenta, não necessariamente quem compra. No UOL Host, nenhum material do cliente entrou na análise; das 5 personas, 3 se apoiam só em comentário e reclamação, e a de força alta "autônomo leigo" é alimentada por tutoriais de site grátis. O L2 usou só as 2 personas de força alta (pela D38), daí o assunto estreito.
+**Decisão (ordem aprovada pelo Breno):**
+- **P1:** o código conta as evidências de cada persona por fonte (público, material do cliente, site, anúncio) e marca a persona que só se apoia em comentário e reclamação.
+- **P2:** personas editáveis por cliente (editar, renomear, desativar); a criação de conceitos usa a versão editada. Análise nova substitui as personas e arquiva as antigas, mas avisa antes quando houver persona editada pelo Breno.
+- **P4:** o pedido das personas exige sinal de compra (pagou, paga ou intenção explícita, com o código da evidência) e gatilho de compra; força alta exige sinal de compra; só dúvida não basta.
+- **P3 por último, caminho B:** "Refazer personas" numa chamada só de personas (Opus), lendo os itens e as frases da análise, as falas do público e o material e o site do cliente, cerca de US$ 0,15 a 0,20, contra cerca de US$ 0,53 da análise inteira. Supera, só para as personas, o descarte da segunda chamada na D29: aqui ela roda só a pedido e custa um terço da análise.
+- **Exploração (amplia a D66):** persona de força média pode entrar nos conceitos de exploração.
+**Descartado:** refazer a análise inteira para mudar personas (mais caro e apaga as edições); Sonnet no refazer (mais barato, risco de qualidade).
+**Custo:** P1, P2 e P4 sem custo para construir; P3 por uso.

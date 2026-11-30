@@ -20,7 +20,7 @@ import { NOME_MIDIA } from "@/lib/conceitos";
 import { metodoParaEscrita } from "@/lib/metodo";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
-import { CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, type Mecanismo } from "@/lib/mecanismos";
+import { aberturaComRotulo, CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, PALAVRAS_MAX_ROTULO, type Mecanismo } from "@/lib/mecanismos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
@@ -76,6 +76,14 @@ const SaidaChecagem = z.object({
       explicacao: z.string(),
     }),
   ),
+  // Gancho que começa pelo rótulo do assunto, sem verbo, com qualquer pontuação (D67).
+  ganchoFalado: z.array(
+    z.object({
+      gancho: z.number().describe("1, 2 ou 3"),
+      ok: z.boolean(),
+      explicacao: z.string(),
+    }),
+  ),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ ok: z.boolean(), explicacao: z.string() }),
   promessasSemFato: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
@@ -89,6 +97,7 @@ Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
 Quando o conceito traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
 O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
+Cada um dos 3 ganchos começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."), nem se o começo aprovado vier assim. O assunto continua no começo, dentro da frase falada ("Me cobraram caro pela [categoria]..."). Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras de um gancho.
 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
 - Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nas evidências é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
@@ -99,10 +108,11 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra três regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra quatro regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
 2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
-3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelas evidências fornecidas. Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.`;
+3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelas evidências fornecidas. Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.
+4. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -216,6 +226,14 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     });
   }
 
+  // Gancho que abre com rótulo e dois-pontos ("Categoria: ..."), D67: não é como alguém fala.
+  const rotulados = c.ganchos.map((g, i) => ({ i: i + 1, rotulo: aberturaComRotulo(g) })).filter((g) => g.rotulo);
+  itens.push({
+    regra: "Gancho sem rótulo com dois-pontos",
+    ok: rotulados.length === 0,
+    detalhe: rotulados.length ? rotulados.map((g) => `H${g.i} abre com "${g.rotulo}:"`).join(", ") + "." : "Nenhum.",
+  });
+
   itens.push({
     regra: "Três ganchos",
     ok: c.ganchos.length === 3,
@@ -253,6 +271,13 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
       regra: "Produto ou categoria no início do gancho",
       ok: falhas.length === 0,
       detalhe: falhas.length ? falhas.map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ") : "Todos os ganchos começam pelo assunto.",
+    },
+    {
+      regra: "Gancho começa com frase falada, sem rótulo",
+      ok: s.ganchoFalado.every((g) => g.ok),
+      detalhe: s.ganchoFalado.some((g) => !g.ok)
+        ? s.ganchoFalado.filter((g) => !g.ok).map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ")
+        : "Todos começam com frase falada.",
     },
     {
       regra: "Fatos da oferta sustentados pelas evidências",
@@ -544,7 +569,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
     {
       regra: "Escrito no chat",
       ok: false,
-      detalhe: "Produto no início do gancho, compliance e promessas com fato não passaram pela conferência automática. Confira antes de aprovar.",
+      detalhe: "Produto no início do gancho, gancho falado sem rótulo, compliance e promessas com fato não passaram pela conferência automática. Confira antes de aprovar.",
     },
   ];
   const versao = await proximaVersao(conceitoId);

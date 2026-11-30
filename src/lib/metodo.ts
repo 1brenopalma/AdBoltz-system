@@ -31,6 +31,7 @@ export const METODO_GLOBAL_INICIAL_BLOCOS: BlocosMetodo = {
 
 ## Gancho: o assunto no começo
 - A primeira palavra ou o primeiro segundo já diz do que se trata: o produto ou a categoria aparece no começo da frase, não no meio nem no fim. Teste: lido em voz alta, em 1 segundo o ouvinte já sabe o assunto? Se não, refaça. Motivo: a Meta entrega para públicos amplos; sem o assunto no primeiro segundo, o público certo não para e o errado não se filtra.
+- O assunto vem dito como alguém fala, numa frase com verbo, nunca como rótulo seguido de dois-pontos ("[categoria]: ..."): isso não é como alguém fala.
 - Aberturas de conversa de rede social funcionam (aviso de utilidade pública, "ninguém vai gostar de ouvir isso", segredo de bastidor), desde que o produto ou a categoria venha colado no começo.
 - Comece pelo assunto, já dentro da conversa.
 - Mecanismos de gancho: a frase literal do público, um número ou resultado concreto, uma demonstração ou cena que se vê na tela, o problema afirmado sem rodeio, a pergunta como o público pergunta, o filtro com promessa ("se você tem X e Y, precisa ver isso"), a objeção dita com descrença ("duvido que dá pra..."), o contrário do que a pessoa espera ouvir.
