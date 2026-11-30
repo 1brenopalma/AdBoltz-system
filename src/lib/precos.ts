@@ -52,3 +52,8 @@ export function custoUsd(modelo: string, c: Consumo): number {
 export function formatarUsd(valor: number): string {
   return `US$ ${valor.toFixed(2).replace(".", ",")}`;
 }
+
+// Caracteres por token em português, medido na pesquisa dos roteiros (D65). A conta antiga (4) subestimava a entrada
+// pela metade: a tela mostrava cerca de 10 mil tokens numa criação de conceitos que usava de 18 a 27 mil.
+export const CARACTERES_POR_TOKEN = 2.2;
+export const tokensDe = (caracteres: number) => Math.ceil(caracteres / CARACTERES_POR_TOKEN);

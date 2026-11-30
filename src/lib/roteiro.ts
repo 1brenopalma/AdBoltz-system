@@ -26,7 +26,7 @@ import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
 import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
-import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
+import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 
@@ -483,8 +483,8 @@ async function formatosDosConceitos(): Promise<{ formatoDe: (d: Conceito) => For
 export async function estimarEscrita(loteId: string, quantidade: number, usados: MetodosUsados = {}) {
   const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
-  const tokensSistema = Math.ceil(contexto.sistema.map((b) => b.text).join("").length / 4);
-  const tokensChecagem = Math.ceil(contexto.textoEvidencias.length / 4) + 1500;
+  const tokensSistema = tokensDe(contexto.sistema.map((b) => b.text).join("").length);
+  const tokensChecagem = tokensDe(contexto.textoEvidencias.length) + 1500;
   // Máximo por roteiro: entrada sem cache + saída máxima; mais a checagem com saída máxima.
   // 600 do pedido, mais até 3 referências de 3.500 caracteres cada (cerca de 3.000 tokens).
   const roteiroMax = (p.entrada * (tokensSistema + 5300) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;

@@ -5,7 +5,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { clientes, evidencias, execucoes, materiais } from "@/db/schema";
-import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
+import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
 
@@ -58,7 +58,7 @@ export function limparTexto(texto: string): string {
 // Pior caso de custo de uma extração: o texto inteiro de entrada mais o máximo de saída.
 export function custoMaximoExtracao(caracteres: number): number {
   const p = PRECOS[MATERIAL.modelo];
-  const entrada = Math.ceil(caracteres / 4) + 2500;
+  const entrada = tokensDe(caracteres) + 2500;
   return (p.entrada * entrada + p.saida * MATERIAL.maxTokensSaida) / 1_000_000;
 }
 

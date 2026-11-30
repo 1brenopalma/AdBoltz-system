@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { analises, clientes, evidencias, execucoes, type Cliente, type Evidencia } from "@/db/schema";
-import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
+import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
 
@@ -29,7 +29,7 @@ export function tokensEstimados(itens: Pick<Evidencia, "trecho" | "titulo" | "ob
     (s, e) => s + e.trecho.length + (e.titulo?.length ?? 0) + (e.observacao?.length ?? 0) + e.url.length + 40,
     0,
   );
-  return Math.ceil(chars / 4) + 2500;
+  return tokensDe(chars) + 2500;
 }
 
 const Item = z.object({

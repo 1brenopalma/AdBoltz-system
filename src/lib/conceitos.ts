@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { analises, clientes, conceitos, evidencias, execucoes, lotes, metodos } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import type { MetadadosAnuncio } from "@/lib/coleta-meta";
-import { custoUsd, PRECOS, type Consumo } from "@/lib/precos";
+import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { blocoCampanha } from "@/lib/campanha";
@@ -331,7 +331,7 @@ function textoDosLimites(l: ReturnType<typeof limitesDeVariedade>): string {
 }
 
 export function tokensDoTexto(texto: string): number {
-  return Math.ceil(texto.length / 4) + 500;
+  return tokensDe(texto.length) + 500;
 }
 
 export async function executarConceitos(execucaoId: string): Promise<void> {
