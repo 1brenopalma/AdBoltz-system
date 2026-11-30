@@ -50,7 +50,7 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
   },
   {
     nome: "Depoimento",
-    descricao: "Quando a força está na experiência de quem usou. Pode ser encenado (D58); o compliance do cliente vale acima.",
+    descricao: "Quando a força está na experiência de quem usou. Pode ser encenado; o compliance do cliente vale acima.",
     partes: [
       { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público dão o jeito de falar. Quem conta não ganha nome, empresa, tempo de uso nem resultado que não estejam nas evidências." },
       { rotulo: "O QUE FEZ DECIDIR", instrucao: "O momento ou o motivo da decisão, na fala de quem conta." },

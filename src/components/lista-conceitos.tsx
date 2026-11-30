@@ -77,7 +77,8 @@ export function ListaConceitos({
   // Todos os formatos de anúncio (os arquivados só aparecem se o conceito já aponta para eles).
   // partes: os rótulos do esqueleto do formato (as partes do vídeo depois dos 3 ganchos).
   // usaEstrutura: formato que é só um jeito de gravar, que segue a estrutura do conceito (D63).
-  formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[]; usaEstrutura: boolean }[];
+  // semReferencia: o formato não tem roteiro de referência ativo (nem há gerais): o roteiro sai sem exemplo.
+  formatosAnuncio: { id: string; nome: string; midia: string; ativa: boolean; partes: string[]; usaEstrutura: boolean; semReferencia: boolean }[];
   // Estruturas narrativas (as arquivadas só aparecem se o conceito já aponta para elas). equivalentes: ids dos
   // formatos de forma própria que combinam com a estrutura.
   estruturas: { id: string; nome: string; ativa: boolean; partes: string[]; equivalentes: string[] }[];
@@ -314,6 +315,11 @@ export function ListaConceitos({
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-zinc-900">{escolhido}</span>
             {sugerido && <span className="text-zinc-500">{sugerido === escolhido ? "sugestão aceita" : `você trocou (a sugestão era ${sugerido})`}</span>}
+            {formatosAnuncio.find((f) => f.id === d.formatoAnuncioId)?.semReferencia && (
+              <span className="basis-full rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                Este formato não tem roteiro de referência; o roteiro sai sem exemplo.
+              </span>
+            )}
             {d.status !== "aprovado" && (
               <button type="button" disabled={pendente} onClick={() => rodar(() => escolherFormato(d.id, null))} className="ml-auto text-sky-700 hover:underline">
                 Trocar formato

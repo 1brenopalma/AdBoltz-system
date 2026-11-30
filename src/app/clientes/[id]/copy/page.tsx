@@ -31,6 +31,7 @@ import { AGUARDE, carregarCliente, execucoesRodando, SEM_CHAVE, situacao } from 
 import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/conceitos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { listarEstruturas, type Parte } from "@/lib/estrutura";
+import { listarReferencias } from "@/lib/referencia";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
 import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
@@ -55,6 +56,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const cliente = await carregarCliente(id);
   const compliance = cliente.compliance?.trim() ?? "";
   const todosFormatos = await listarFormatosAnuncio();
+  const refsAtivas = await listarReferencias(true);
   const escolhas = await escolhasDeFormato(id);
   const [analise] = await db
     .select({ id: analises.id })
@@ -101,6 +103,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     ativa: f.ativa,
     partes: (partesDoFormato(f) ?? []).map((x) => x.rotulo),
     usaEstrutura: f.usaEstrutura,
+    // Sem referência ativa do formato nem geral, o roteiro sai sem exemplo de ritmo e jeito de falar.
+    semReferencia: !refsAtivas.some((r) => r.formatoAnuncioId === f.id || !r.formatoAnuncioId),
   }));
   // Estruturas narrativas (D63) para o cartão do conceito.
   const estruturasDaLista = (await listarEstruturas()).map((e) => ({

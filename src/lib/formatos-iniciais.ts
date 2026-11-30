@@ -5,7 +5,7 @@ export type MidiaDoFormato = "video" | "estatico" | "ambos";
 
 export const FORMATOS_INICIAIS: { numero: number; nome: string; midia: MidiaDoFormato; comoExecutar: string }[] = [
   { numero: 1, nome: "Falando para câmera", midia: "video", comoExecutar: "Uma pessoa fala direto para a lente, em plano fechado, como se conversasse com um amigo. Gancho na primeira frase, cortes secos para tirar as pausas e legenda na tela." },
-  { numero: 2, nome: "Storytelling", midia: "video", comoExecutar: "Conta uma história real em primeira pessoa, com começo, problema e virada. O produto só entra depois do conflito, como o que mudou a situação." },
+  { numero: 2, nome: "Storytelling", midia: "video", comoExecutar: "Conta uma história em primeira pessoa, com começo, problema e virada. O produto só entra depois do conflito, como o que mudou a situação. Quem conta não ganha nome, empresa, tempo de uso nem resultado que não estejam nas evidências." },
   { numero: 3, nome: "Tela Verde", midia: "video", comoExecutar: "A pessoa aparece recortada na frente de uma imagem ou vídeo (notícia, print, site, anúncio) e comenta o que está atrás, apontando para a tela." },
   { numero: 4, nome: "Papel e Caneta", midia: "video", comoExecutar: "Câmera de cima filmando a mão que escreve ou desenha no papel enquanto a voz explica. Serve para contas, passo a passo e esquemas simples." },
   { numero: 5, nome: "Respondendo comentários", midia: "video", comoExecutar: "O adesivo com um comentário real do público (dúvida ou objeção) fica na tela e a pessoa responde direto. Uma objeção por vídeo." },
