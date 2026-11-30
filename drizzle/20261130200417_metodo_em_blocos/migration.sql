@@ -1,0 +1,1 @@
+ALTER TABLE "metodos" ADD COLUMN "blocos" jsonb;

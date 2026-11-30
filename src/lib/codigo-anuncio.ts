@@ -43,13 +43,29 @@ export function etiqueta(texto: string | null | undefined, maximo = 24): string 
 
 const FORCA: Record<string, string> = { alta: "dor-forte", media: "dor-media", baixa: "dor-fraca" };
 
-// Etiquetas do conceito, na ordem em que entram no nome. As das próximas fatias (estrutura, persona e dor curtas,
-// exploração, forma do CTA) entram aqui quando existirem, sem mudar o código.
-export type EtiquetasDoConceito = { forcaDor?: string | null; formato?: string | null };
+// Etiquetas do conceito, na ordem em que entram no nome (D62, D64): estrutura, persona, dor, força, exploração,
+// formato, forma do CTA; o mecanismo do gancho vem no fim, por gancho. Campo vazio não entra.
+export type EtiquetasDoConceito = {
+  estrutura?: string | null;
+  rotuloPersona?: string | null;
+  rotuloDor?: string | null;
+  forcaDor?: string | null;
+  exploracao?: boolean;
+  formato?: string | null;
+  formaCta?: string | null;
+};
 
 // Os nomes sugeridos dos anúncios de um roteiro: um por gancho, com o mecanismo daquele gancho no fim.
 export function nomesDosAnuncios(codigo: string, conceito: EtiquetasDoConceito, mecanismos: (string | null | undefined)[], ganchos = 3): string[] {
-  const doConceito = [conceito.forcaDor ? FORCA[conceito.forcaDor] ?? "" : "", etiqueta(conceito.formato)].filter(Boolean);
+  const doConceito = [
+    etiqueta(conceito.estrutura),
+    etiqueta(conceito.rotuloPersona),
+    etiqueta(conceito.rotuloDor),
+    conceito.forcaDor ? (FORCA[conceito.forcaDor] ?? "") : "",
+    conceito.exploracao ? "exploracao" : "",
+    etiqueta(conceito.formato),
+    etiqueta(conceito.formaCta),
+  ].filter(Boolean);
   return Array.from({ length: ganchos }, (_, i) => {
     const mecanismo = normalizarMecanismo(mecanismos[i] ?? null);
     const partes = [`${codigo}-H${i + 1}`, ...doConceito, mecanismo ?? ""].filter(Boolean);

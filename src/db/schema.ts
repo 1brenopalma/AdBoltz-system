@@ -168,6 +168,8 @@ export const metodos = pgTable("metodos", {
   clienteId: uuid("cliente_id").references(() => clientes.id, { onDelete: "cascade" }),
   versao: integer("versao").notNull(),
   texto: text("texto").notNull(),
+  // Método global em três blocos (D64): { comum, conceito, escrita }. Nulo nas versões antigas e nas regras de cliente.
+  blocos: jsonb("blocos"),
   nota: text("nota"),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -292,6 +294,24 @@ export const conceitos = pgTable("conceitos", {
   promessa: text("promessa").notNull(),
   evidencias: jsonb("evidencias").notNull(), // códigos E1, E2... da análise usada
   porque: text("porque").notNull(),
+  // Campos da D64 (nulos em conceitos anteriores). Todos independem do formato (D30).
+  // A situação real que a persona vive, em uma frase.
+  situacao: text("situacao"),
+  // O que se vê ou se prova: demonstração, número de evidência, caso.
+  provaAMostrar: text("prova_a_mostrar"),
+  // A fala literal do público que ancora o conceito, o código da evidência e se o código achou a fala no trecho dela.
+  falaQueAbre: text("fala_que_abre"),
+  falaQueAbreEvidencia: text("fala_que_abre_evidencia"),
+  falaVerificada: boolean("fala_verificada"),
+  // Quem fala em primeira pessoa (dono, especialista, funcionário, cliente encenado, pessoa comum).
+  portaVoz: text("porta_voz"),
+  // Forma do CTA, chave de src/lib/formas-cta.ts.
+  formaCta: text("forma_cta"),
+  // Conceito de exploração (Fatia 6, D38 superada em parte): testa uma dor de força média.
+  exploracao: boolean("exploracao").notNull().default(false),
+  // Rótulos curtos (até 3 palavras) da persona e da dor, para o nome do anúncio.
+  rotuloPersona: text("rotulo_persona"),
+  rotuloDor: text("rotulo_dor"),
   // Estrutura do vídeo (nula em estático e carrossel; nula em vídeo antigo = estrutura clássica).
   estruturaId: uuid("estrutura_id").references(() => estruturas.id, { onDelete: "set null" }),
   // proposto | aprovado | descartado

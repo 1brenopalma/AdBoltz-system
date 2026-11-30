@@ -17,7 +17,9 @@ import {
 } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { NOME_MIDIA } from "@/lib/conceitos";
+import { metodoParaEscrita } from "@/lib/metodo";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
+import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, type Mecanismo } from "@/lib/mecanismos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
@@ -319,7 +321,8 @@ async function montarContexto(
       type: "text",
       text: [
         "# MÉTODO DA AGÊNCIA",
-        mGlobal.texto,
+        // Só "Vale para os dois" + "Escrita" (D64).
+        metodoParaEscrita(mGlobal),
         "# REGRAS DESTE CLIENTE",
         mCliente?.texto?.trim() || "Nenhuma regra específica cadastrada.",
         compliance ? `# COMPLIANCE DESTE CLIENTE (obrigatório, vale acima do método)\n${compliance}` : "",
@@ -371,10 +374,18 @@ function pedidoDoRoteiro(
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
     d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
+    d.dor ? `Dor que o conceito ataca: ${d.dor}${d.forcaDor ? ` (força ${d.forcaDor} na pesquisa)` : ""}` : "",
     `Ângulo: ${d.angulo}`,
-    `Tipo de gancho: ${d.tipoGancho}`,
+    d.situacao ? `Situação real que a persona vive: ${d.situacao}` : "",
+    d.provaAMostrar ? `O que se vê ou se prova: ${d.provaAMostrar}` : "",
+    d.falaQueAbre
+      ? `Fala do público que ancora o conceito${d.falaQueAbreEvidencia ? ` (${d.falaQueAbreEvidencia})` : ""}: "${d.falaQueAbre}"${d.falaVerificada === false ? " (não encontrada no trecho da evidência: use como inspiração, não como citação)" : ""}`
+      : "",
+    d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
+    `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}`,
     `Começo do gancho aprovado (a ideia; ajuste a abertura ao formato): ${d.inicioGancho}`,
     `Promessa: ${d.promessa}`,
+    d.formaCta ? `Forma do CTA: ${FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}` : "",
     `Evidências de base: ${(d.evidencias as string[]).join(", ")}`,
     `Por quê: ${d.porque}`,
     ...blocoEstrutura,

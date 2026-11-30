@@ -151,7 +151,15 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
               cliente.sigla && l.numero
                 ? nomesDosAnuncios(
                     codigoDoRoteiro({ sigla: cliente.sigla, lote: l.numero, ordem: d.ordem, versao: r.versao }),
-                    { forcaDor: d.forcaDor, formato: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome },
+                    {
+                      estrutura: estruturasDaLista.find((e) => e.id === d.estruturaId)?.nome,
+                      rotuloPersona: d.rotuloPersona,
+                      rotuloDor: d.rotuloDor,
+                      forcaDor: d.forcaDor,
+                      exploracao: d.exploracao,
+                      formato: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome,
+                      formaCta: d.formaCta,
+                    },
                     (r.conteudo as Partial<ConteudoRoteiro>).mecanismosGanchos ?? [],
                   )
                 : [],
@@ -424,6 +432,16 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           formatoAnuncioId: d.formatoAnuncioId,
                           formatoSugeridoId: d.formatoSugeridoId,
                           formatosAlternativos: (d.formatosAlternativos as string[] | null) ?? [],
+                          situacao: d.situacao,
+                          provaAMostrar: d.provaAMostrar,
+                          falaQueAbre: d.falaQueAbre,
+                          falaQueAbreEvidencia: d.falaQueAbreEvidencia,
+                          falaVerificada: d.falaVerificada,
+                          portaVoz: d.portaVoz,
+                          formaCta: d.formaCta,
+                          exploracao: d.exploracao,
+                          rotuloPersona: d.rotuloPersona,
+                          rotuloDor: d.rotuloDor,
                         }))}
                       />
                     )}

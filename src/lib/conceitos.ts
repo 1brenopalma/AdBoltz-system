@@ -16,6 +16,9 @@ import { leitorDeItens } from "@/lib/json-parcial";
 import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
 import type { Estrutura, FormatoAnuncio } from "@/db/schema";
 import { listarEstruturas, type Parte } from "@/lib/estrutura";
+import { metodoParaConceitos } from "@/lib/metodo";
+import { listaParaPedido, normalizarMecanismo } from "@/lib/mecanismos";
+import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-cta";
 
 // Criação de conceitos do lote: o Claude propõe N conceitos de criativo (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
@@ -85,17 +88,25 @@ const ConceitoProposto = z.object({
       persona: z
         .string()
         .describe("O nome de uma persona da análise, copiado exatamente. Texto vazio se a análise não trouxer personas."),
+      rotuloPersona: z.string().describe("A persona em até 3 palavras, para o nome do anúncio (ex.: dono cético)."),
       dor: z
         .string()
         .describe("A dor, o desejo ou a objeção da análise que este criativo ataca, em uma frase, com as palavras do público quando houver."),
+      rotuloDor: z.string().describe("A dor em até 3 palavras, para o nome do anúncio (ex.: preço alto)."),
       forcaDaDor: z.string().describe("A força desse item na análise, copiada dela: alta, media ou baixa."),
       publico: z.string().describe("Quem exatamente dentro da persona, em uma frase."),
       consciencia: z.enum(NIVEIS_CONSCIENCIA),
       angulo: z.string().describe("A ideia central do criativo, em uma frase."),
-      tipoGancho: z.string().describe("Ex.: filtro + promessa, pergunta do público, número concreto, frase literal de reclamação."),
+      situacao: z.string().describe("A situação real que a persona vive, em uma frase: um momento concreto, não um resumo do problema."),
+      provaAMostrar: z.string().describe("O que se vê ou se prova no anúncio: uma demonstração, um número das evidências ou um caso."),
+      falaQueAbre: z.string().describe("A fala literal do público que ancora o conceito, copiada da evidência sem mudar palavras. Texto vazio se nenhuma servir."),
+      falaQueAbreEvidencia: z.string().describe("O código da evidência de onde a fala foi copiada (E1, E2...). Texto vazio se não houver fala."),
+      portaVoz: z.string().describe("Quem fala em primeira pessoa no anúncio: dono, especialista, funcionário, cliente encenado ou pessoa comum."),
+      tipoGancho: z.string().describe("A chave do mecanismo do gancho principal, da lista MECANISMOS DE GANCHO."),
       inicioGancho: z
         .string()
         .describe("As primeiras palavras do gancho (até 15), já com o produto ou a categoria no começo. Não pode depender do formato: o Breno pode trocar o formato sugerido."),
+      formaCta: z.string().describe("A chave da forma do CTA, da lista FORMAS DE CTA."),
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
@@ -118,6 +129,8 @@ Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e
 - Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima. Sem personas na análise, varie pelo público.
 - Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
 - Estrutura narrativa (só vídeo): escolha para cada criativo a estrutura da lista ESTRUTURAS NARRATIVAS que melhor entrega aquela mensagem (campo estrutura). A estrutura é a forma do conceito: o que acontece no vídeo depois do gancho. Escolha pelo "quando usar" de cada uma.
+- Conceitos diferentes de verdade: a Meta trata como um anúncio só os criativos que só mudam o gancho. Respeite os limites de variedade da seção PEDIDO (estruturas, forma do CTA e mecanismo do gancho principal). Dois criativos com a mesma dor precisam de estrutura e situação diferentes.
+- Cada conceito diz quem fala (portaVoz, em primeira pessoa), que situação real a persona vive (situacao), o que se vê ou se prova (provaAMostrar) e, quando houver, a fala literal do público que o ancora (falaQueAbre, copiada da evidência sem mudar palavras, com o código dela). Esses campos não dependem do formato.
 - Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Em vídeo, sugira só formatos compatíveis com a estrutura escolhida: os que usam a estrutura do conceito, ou os de forma própria que combinam com ela (a lista de formatos diz). Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
 - Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
@@ -239,16 +252,82 @@ export function textoDoPedido(args: {
     "# FORMATOS DE ANÚNCIO PERMITIDOS (entre parênteses, a mídia em que cada um serve)",
     blocoFormatos(args.formatosAnuncio, args.estruturas),
     "",
+    "# MECANISMOS DE GANCHO (campo tipoGancho: use a chave)",
+    listaParaPedido(),
+    "",
+    "# FORMAS DE CTA (campo formaCta: use a chave)",
+    CHAVES_FORMA_CTA.map((c) => `- ${c}: ${FORMAS_CTA[c].nome} (${FORMAS_CTA[c].descricao})`).join("\n"),
+    "",
     args.aprendizado,
     args.campanha ?? "",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos.`,
     `Mídias permitidas: ${midias}.`,
     `Durações de vídeo permitidas: ${args.pedido.duracoes.join(", ") || "qualquer"}.`,
+    textoDosLimites(limitesDeVariedade(args.pedido.quantidade)),
     args.pedido.observacao ? `Observação do Breno: ${args.pedido.observacao}` : "",
   ]
     .filter((l) => l !== "")
     .join("\n");
+}
+
+// Limites de variedade do lote (D64), escalados a partir do lote de 10: pelo menos 4 estruturas, nenhuma em mais
+// de 2 criativos; nenhuma forma de CTA em mais de 3; nenhum mecanismo de gancho principal em mais de 2.
+export function limitesDeVariedade(quantidade: number) {
+  const n = Math.max(quantidade, 1);
+  return {
+    estruturasMinimas: Math.min(n, Math.max(1, Math.round((4 * n) / 10))),
+    porEstrutura: Math.max(1, Math.ceil((2 * n) / 10)),
+    porFormaCta: Math.max(1, Math.ceil((3 * n) / 10)),
+    porMecanismo: Math.max(1, Math.ceil((2 * n) / 10)),
+  };
+}
+
+// Conferência por código do lote pronto (D64): conta estruturas, formas de CTA e mecanismos e devolve avisos
+// quando o lote fica concentrado. Não reescreve nada: só avisa nos eventos.
+export function conferirLote(
+  lista: { estrutura: string | null; formaCta: string | null; mecanismo: string | null; dor: string; situacao: string; falaOk: boolean | null; video: boolean }[],
+  l: ReturnType<typeof limitesDeVariedade>,
+): string[] {
+  const avisos: string[] = [];
+  const contar = (valores: (string | null)[]) => {
+    const m = new Map<string, number>();
+    for (const v of valores) if (v) m.set(v, (m.get(v) ?? 0) + 1);
+    return m;
+  };
+  const acima = (m: Map<string, number>, teto: number) => [...m].filter(([, n]) => n > teto).map(([k, n]) => `${k} (${n})`);
+  const videos = lista.filter((c) => c.video);
+  if (videos.length) {
+    const estruturas = contar(videos.map((c) => c.estrutura));
+    const minimo = Math.min(l.estruturasMinimas, videos.length);
+    if (estruturas.size < minimo) avisos.push(`Lote concentrado: ${estruturas.size} estrutura(s) diferente(s) nos vídeos; o mínimo era ${minimo}.`);
+    const muitas = acima(estruturas, l.porEstrutura);
+    if (muitas.length) avisos.push(`Estrutura repetida demais (máximo ${l.porEstrutura}): ${muitas.join(", ")}.`);
+    const semEstrutura = videos.filter((c) => !c.estrutura).length;
+    if (semEstrutura) avisos.push(`${semEstrutura} conceito(s) de vídeo vieram sem estrutura válida.`);
+  }
+  const ctas = acima(contar(lista.map((c) => c.formaCta)), l.porFormaCta);
+  if (ctas.length) avisos.push(`Forma de CTA repetida demais (máximo ${l.porFormaCta}): ${ctas.join(", ")}.`);
+  const mecanismos = acima(contar(lista.map((c) => c.mecanismo)), l.porMecanismo);
+  if (mecanismos.length) avisos.push(`Mecanismo de gancho repetido demais (máximo ${l.porMecanismo}): ${mecanismos.join(", ")}.`);
+  const foraDaLista = lista.filter((c) => !c.mecanismo).length + lista.filter((c) => !c.formaCta).length;
+  if (foraDaLista) avisos.push(`${foraDaLista} mecanismo(s) de gancho ou forma(s) de CTA vieram fora da lista fixa.`);
+  // Mesma dor com a mesma estrutura ou a mesma situação.
+  const repetidas = lista.filter((a, i) => lista.some((b, j) => j > i && a.dor && a.dor === b.dor && ((a.estrutura && a.estrutura === b.estrutura) || a.situacao === b.situacao)));
+  if (repetidas.length) avisos.push(`${repetidas.length} par(es) de conceitos com a mesma dor e a mesma estrutura ou situação.`);
+  const falasErradas = lista.filter((c) => c.falaOk === false).length;
+  if (falasErradas) avisos.push(`${falasErradas} fala(s) que abrem o conceito não foram encontradas no trecho da evidência citada: confira no cartão.`);
+  return avisos;
+}
+
+function textoDosLimites(l: ReturnType<typeof limitesDeVariedade>): string {
+  return [
+    "Limites de variedade deste lote:",
+    `- Pelo menos ${l.estruturasMinimas} estruturas diferentes entre os criativos de vídeo; nenhuma estrutura em mais de ${l.porEstrutura}.`,
+    `- Nenhuma forma de CTA em mais de ${l.porFormaCta} criativos.`,
+    `- Nenhum mecanismo de gancho principal em mais de ${l.porMecanismo} criativos.`,
+    "- Dois criativos com a mesma dor têm estrutura e situação diferentes.",
+  ].join("\n");
 }
 
 export function tokensDoTexto(texto: string): number {
@@ -338,7 +417,8 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       );
     }
     const entrada = textoDoPedido({
-      metodoGlobal: mGlobal.texto,
+      // Só "Vale para os dois" + "Conceito" (D64).
+      metodoGlobal: metodoParaConceitos(mGlobal),
       metodoCliente: mCliente?.texto ?? null,
       cliente,
       analise: analise.conteudo as AnaliseGuardada,
@@ -353,13 +433,25 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     // Quais códigos de evidência da análise são fala do público, para contar em cada conceito (D38).
     const codigosDaAnalise = (analise.conteudo as AnaliseGuardada).codigos ?? {};
     const idsDasEvidencias = Object.values(codigosDaAnalise);
-    const doPublico = new Set(
-      idsDasEvidencias.length
-        ? (await db.select({ id: evidencias.id, fonte: evidencias.fonte }).from(evidencias).where(inArray(evidencias.id, idsDasEvidencias)))
-            .filter((e) => e.fonte === "publico")
-            .map((e) => e.id)
-        : [],
-    );
+    const dasEvidencias = idsDasEvidencias.length
+      ? await db.select({ id: evidencias.id, fonte: evidencias.fonte, trecho: evidencias.trecho }).from(evidencias).where(inArray(evidencias.id, idsDasEvidencias))
+      : [];
+    const doPublico = new Set(dasEvidencias.filter((e) => e.fonte === "publico").map((e) => e.id));
+    // A fala que abre o conceito tem que estar no trecho da evidência citada (D64), como na regra do "verificado".
+    const trechoPorCodigo = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [codigo.toUpperCase(), dasEvidencias.find((e) => e.id === id)?.trecho ?? ""]));
+    const limpo = (t: string) =>
+      t
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+    const falaConferida = (fala: string, codigo: string) => {
+      const f = limpo(fala);
+      return f.length >= 8 && limpo(trechoPorCodigo.get(codigo.trim().toUpperCase()) ?? "").includes(f);
+    };
+    // O que a conferência por código do lote precisa de cada conceito (D64).
+    const doLote: { estrutura: string | null; formaCta: string | null; mecanismo: string | null; dor: string; situacao: string; falaOk: boolean | null; video: boolean }[] = [];
     const codigosDePublico = new Set(Object.entries(codigosDaAnalise).filter(([, id]) => doPublico.has(id)).map(([codigo]) => codigo.toUpperCase()));
     const forcaLimpa = (t: string) => {
       const f = t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -383,6 +475,11 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       const candidatos = [d.formatoSugerido, ...d.formatosAlternativos].map((c) => formatoDoCodigo(c, d.midia, estrutura));
       const validos = [...new Set(candidatos.filter((id): id is string => Boolean(id)))];
       const sugerido = validos[0] ?? null;
+      const mecanismo = normalizarMecanismo(d.tipoGancho);
+      const formaCta = normalizarFormaCta(d.formaCta);
+      const fala = d.falaQueAbre.trim();
+      const falaOk = fala ? falaConferida(fala, d.falaQueAbreEvidencia) : null;
+      doLote.push({ estrutura: estrutura?.nome ?? null, formaCta, mecanismo, dor: d.dor.trim().toLowerCase(), situacao: d.situacao.trim().toLowerCase(), falaOk, video: d.midia === "video" });
       gravacoes = gravacoes.then(async () => {
         await db.insert(conceitos).values({
           loteId: lote.id,
@@ -401,11 +498,21 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           publico: d.publico,
           consciencia: d.consciencia,
           angulo: d.angulo,
-          tipoGancho: d.tipoGancho,
+          // Mecanismo da lista fixa (chave); fora da lista, fica o texto que veio.
+          tipoGancho: mecanismo ?? d.tipoGancho,
           inicioGancho: d.inicioGancho,
           promessa: d.promessa,
           evidencias: d.evidencias,
           porque: d.porque,
+          situacao: d.situacao.trim() || null,
+          provaAMostrar: d.provaAMostrar.trim() || null,
+          falaQueAbre: fala || null,
+          falaQueAbreEvidencia: d.falaQueAbreEvidencia.trim().toUpperCase() || null,
+          falaVerificada: falaOk,
+          portaVoz: d.portaVoz.trim() || null,
+          formaCta: formaCta ?? (d.formaCta.trim() || null),
+          rotuloPersona: d.rotuloPersona.trim() || null,
+          rotuloDor: d.rotuloDor.trim() || null,
           // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
           estruturaId: estrutura?.id ?? null,
         });
@@ -441,6 +548,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} conceitos.`);
     if (ilegiveis) registrar("aviso", `${ilegiveis} conceito(s) vieram num formato inesperado e não foram guardados.`);
     if (descombinados) registrar("aviso", `${descombinados} sugestão(ões) de formato não combinavam com a estrutura do conceito e foram tiradas.`);
+    for (const aviso of conferirLote(doLote, limitesDeVariedade(salvas))) registrar("aviso", aviso);
     const resumo = `${salvas} conceitos propostos. Escolha o formato de cada um e aprove.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(CONCEITOS.modelo, consumo))}.`);
     await aguardar();

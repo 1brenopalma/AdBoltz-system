@@ -13,6 +13,9 @@ import {
 } from "@/app/acoes-criativos";
 import { Selo, type Tom } from "@/components/bloco";
 import { BotaoExcluir } from "@/components/botao-excluir";
+import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
+import { CHAVES_MECANISMO, MECANISMOS } from "@/lib/mecanismos";
+import { CHAVES_FORMA_CTA, FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 
 export type ConceitoTela = {
   id: string;
@@ -40,6 +43,17 @@ export type ConceitoTela = {
   // O que o Claude sugeriu, e até duas alternativas.
   formatoSugeridoId: string | null;
   formatosAlternativos: string[];
+  // Campos da D64 (nulos em conceitos anteriores).
+  situacao: string | null;
+  provaAMostrar: string | null;
+  falaQueAbre: string | null;
+  falaQueAbreEvidencia: string | null;
+  falaVerificada: boolean | null;
+  portaVoz: string | null;
+  formaCta: string | null;
+  exploracao: boolean;
+  rotuloPersona: string | null;
+  rotuloDor: string | null;
 };
 
 // Valor da opção "Sem estrutura" na lista (texto vazio faria a lista mostrar o título no lugar).
@@ -210,8 +224,30 @@ export function ListaConceitos({
                   <Dado rotulo="Público">
                     {d.publico} <span className="text-zinc-500">({d.consciencia})</span>
                   </Dado>
-                  <Dado rotulo="Tipo de gancho">{d.tipoGancho}</Dado>
+                  <Dado rotulo="Mecanismo do gancho">{nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}</Dado>
                   <Dado rotulo="Promessa">{d.promessa}</Dado>
+                  {d.situacao && (
+                    <Dado rotulo="Situação que a persona vive" largo>
+                      {d.situacao}
+                    </Dado>
+                  )}
+                  {d.provaAMostrar && (
+                    <Dado rotulo="O que se vê ou se prova" largo>
+                      {d.provaAMostrar}
+                    </Dado>
+                  )}
+                  {d.falaQueAbre && (
+                    <Dado rotulo="Fala do público que abre" largo>
+                      “{d.falaQueAbre}”{d.falaQueAbreEvidencia && <span className="ml-1 text-xs text-sky-700">{d.falaQueAbreEvidencia}</span>}
+                      {d.falaVerificada === false && (
+                        <span className="mt-1 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                          Não encontrada no trecho da evidência citada: o redator usa como inspiração, não como citação.
+                        </span>
+                      )}
+                    </Dado>
+                  )}
+                  {d.portaVoz && <Dado rotulo="Quem fala">{d.portaVoz}</Dado>}
+                  {d.formaCta && <Dado rotulo="Forma do CTA">{FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}</Dado>}
                   {d.midia.startsWith("video") && partesDoVideo(d).length > 0 && (
                     <Dado rotulo="Partes do vídeo" largo>
                       3 ganchos · {partesDoVideo(d).join(" · ")}
@@ -397,7 +433,29 @@ export function ListaConceitos({
           <span className="text-zinc-500">Nível de consciência</span>
           <Lista name="consciencia" defaultValue={d.consciencia} opcoes={niveis.map((n) => ({ valor: n, nome: n }))} />
         </label>
-        <Campo nome="tipoGancho" rotulo="Tipo de gancho" valor={d.tipoGancho} />
+        <label className="block space-y-1">
+          <span className="text-zinc-500">Mecanismo do gancho</span>
+          <Lista
+            name="tipoGancho"
+            defaultValue={d.tipoGancho}
+            opcoes={[
+              ...(nomeDoMecanismo(d.tipoGancho) ? [] : [{ valor: d.tipoGancho, nome: d.tipoGancho }]),
+              ...CHAVES_MECANISMO.map((k) => ({ valor: k, nome: MECANISMOS[k].nome })),
+            ]}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-zinc-500">Forma do CTA</span>
+          <Lista
+            name="formaCta"
+            defaultValue={d.formaCta ?? ""}
+            opcoes={[{ valor: "", nome: "Sem forma definida" }, ...CHAVES_FORMA_CTA.map((k) => ({ valor: k, nome: FORMAS_CTA[k].nome }))]}
+          />
+        </label>
+        <Campo nome="situacao" rotulo="Situação que a persona vive" valor={d.situacao ?? ""} largo />
+        <Campo nome="provaAMostrar" rotulo="O que se vê ou se prova" valor={d.provaAMostrar ?? ""} largo />
+        <Campo nome="falaQueAbre" rotulo="Fala do público que abre" valor={d.falaQueAbre ?? ""} largo />
+        <Campo nome="portaVoz" rotulo="Quem fala" valor={d.portaVoz ?? ""} />
         {d.duracao !== null && <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />}
         <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} largo />
         <div className="flex flex-wrap gap-2 sm:col-span-2">

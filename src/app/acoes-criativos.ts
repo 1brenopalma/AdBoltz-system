@@ -12,7 +12,7 @@ import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
 import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaMidia, validarFormatoAnuncio } from "@/lib/formato-anuncio";
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
-import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
+import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type BlocosMetodo } from "@/lib/metodo";
 import {
   codigosDasEstruturas,
   custoMaximoConceitos,
@@ -31,10 +31,22 @@ import type { AnaliseGuardada } from "@/lib/analise";
 // Uso local, só o Breno. Com equipe e login, toda ação aqui passa a conferir o usuário.
 
 export async function salvarMetodoAcao(clienteId: string | null, form: FormData) {
-  const texto = String(form.get("texto") ?? "").trim();
   const nota = String(form.get("nota") ?? "").trim() || null;
   const atual = await metodoAtual(clienteId);
-  if (!clienteId && !texto) throw new Error("O método global não pode ficar vazio.");
+  if (!clienteId) {
+    // Método global: os três blocos vêm separados da tela (D64).
+    const blocos: BlocosMetodo = {
+      comum: String(form.get("comum") ?? "").trim(),
+      conceito: String(form.get("conceito") ?? "").trim(),
+      escrita: String(form.get("escrita") ?? "").trim(),
+    };
+    const antes = atual?.blocos as BlocosMetodo | null | undefined;
+    if (antes && antes.comum === blocos.comum && antes.conceito === blocos.conceito && antes.escrita === blocos.escrita) return;
+    await salvarMetodo(null, "", nota, blocos);
+    revalidatePath("/metodo");
+    return;
+  }
+  const texto = String(form.get("texto") ?? "").trim();
   if (atual && atual.texto.trim() === texto) return; // nada mudou, não cria versão nova
   await salvarMetodo(clienteId, texto, nota);
   if (clienteId) revalidatePath("/clientes/[id]", "layout");
@@ -76,7 +88,7 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
   const global = await metodoGlobal();
   const doCliente = await metodoAtual(clienteId);
   const texto = textoDoPedido({
-    metodoGlobal: global.texto,
+    metodoGlobal: metodoParaConceitos(global),
     metodoCliente: doCliente?.texto ?? null,
     cliente,
     analise: analise.conteudo as AnaliseGuardada,
@@ -239,6 +251,10 @@ export async function editarConceito(conceitoId: string, form: FormData) {
   const obrigatorios = ["publico", "angulo", "tipoGancho", "inicioGancho", "promessa"];
   for (const n of obrigatorios) if (!campo(n)) throw new Error("Preencha todos os campos do conceito.");
   const db = await getDb();
+  const [antes] = await db.select({ falaQueAbre: conceitos.falaQueAbre }).from(conceitos).where(eq(conceitos.id, conceitoId));
+  // Campos da D64: só mudam quando o formulário os envia. Fala trocada à mão perde a conferência no trecho da evidência.
+  const opcional = (n: string) => (form.has(n) ? { [n]: campo(n) || null } : {});
+  const falaMudou = form.has("falaQueAbre") && (campo("falaQueAbre") || null) !== (antes?.falaQueAbre ?? null);
   await db
     .update(conceitos)
     .set({
@@ -251,6 +267,12 @@ export async function editarConceito(conceitoId: string, form: FormData) {
       // Campos novos: só mudam quando o formulário os envia (conceitos antigos não têm).
       ...(form.has("persona") ? { persona: campo("persona") || null } : {}),
       ...(form.has("formatoAnuncioId") ? { formatoAnuncioId: campo("formatoAnuncioId") || null } : {}),
+      ...opcional("situacao"),
+      ...opcional("provaAMostrar"),
+      ...opcional("falaQueAbre"),
+      ...opcional("portaVoz"),
+      ...opcional("formaCta"),
+      ...(falaMudou ? { falaVerificada: null, falaQueAbreEvidencia: null } : {}),
       duracao: campo("duracao") || null,
       editado: true,
       atualizadoEm: new Date(),

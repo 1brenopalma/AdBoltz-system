@@ -1,0 +1,353 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2613bb17-0df3-4e62-9d20-1ac9629c1dbc",
+  "prevIds": [
+    "19704f47-eb7f-445e-94fb-9beb0db3f403"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "situacao"
+      ],
+      "writes": [
+        "s|col|public.conceitos.situacao",
+        "n|col|public.conceitos.situacao",
+        "e|col|public.conceitos.situacao"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "prova_a_mostrar"
+      ],
+      "writes": [
+        "s|col|public.conceitos.prova_a_mostrar",
+        "n|col|public.conceitos.prova_a_mostrar",
+        "e|col|public.conceitos.prova_a_mostrar"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "fala_que_abre"
+      ],
+      "writes": [
+        "s|col|public.conceitos.fala_que_abre",
+        "n|col|public.conceitos.fala_que_abre",
+        "e|col|public.conceitos.fala_que_abre"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "fala_que_abre_evidencia"
+      ],
+      "writes": [
+        "s|col|public.conceitos.fala_que_abre_evidencia",
+        "n|col|public.conceitos.fala_que_abre_evidencia",
+        "e|col|public.conceitos.fala_que_abre_evidencia"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "fala_verificada"
+      ],
+      "writes": [
+        "s|col|public.conceitos.fala_verificada",
+        "n|col|public.conceitos.fala_verificada",
+        "e|col|public.conceitos.fala_verificada"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "porta_voz"
+      ],
+      "writes": [
+        "s|col|public.conceitos.porta_voz",
+        "n|col|public.conceitos.porta_voz",
+        "e|col|public.conceitos.porta_voz"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "forma_cta"
+      ],
+      "writes": [
+        "s|col|public.conceitos.forma_cta",
+        "n|col|public.conceitos.forma_cta",
+        "e|col|public.conceitos.forma_cta"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "exploracao"
+      ],
+      "writes": [
+        "s|col|public.conceitos.exploracao",
+        "n|col|public.conceitos.exploracao",
+        "e|col|public.conceitos.exploracao"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "rotulo_persona"
+      ],
+      "writes": [
+        "s|col|public.conceitos.rotulo_persona",
+        "n|col|public.conceitos.rotulo_persona",
+        "e|col|public.conceitos.rotulo_persona"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "rotulo_dor"
+      ],
+      "writes": [
+        "s|col|public.conceitos.rotulo_dor",
+        "n|col|public.conceitos.rotulo_dor",
+        "e|col|public.conceitos.rotulo_dor"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "situacao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "prova_a_mostrar",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "fala_que_abre",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "fala_que_abre_evidencia",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "fala_verificada",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "porta_voz",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "forma_cta",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "exploracao",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "rotulo_persona",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "rotulo_dor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
