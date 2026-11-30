@@ -275,6 +275,13 @@ export const personas = pgTable("personas", {
   trava: text("trava").notNull(),
   forca: text("forca").notNull(), // alta | media | baixa
   consciencia: text("consciencia").notNull(),
+  // P4 (D68), nulos nas personas anteriores: motivação central e o tipo (dor | desejo | momento | status), gatilho de
+  // compra, sinal de compra (compra | intencao | duvida) e as falas de compra ou intenção, pelo id.
+  motivacao: text("motivacao"),
+  tipoMotivacao: text("tipo_motivacao"),
+  gatilho: text("gatilho"),
+  sinalCompra: text("sinal_compra"),
+  compraEvidenciaIds: jsonb("compra_evidencia_ids").$type<string[]>().notNull().default([]),
   // Evidências pelo id (não pelo código E__, que muda a cada análise). O pedido converte para os códigos da análise atual.
   evidenciaIds: jsonb("evidencia_ids").$type<string[]>().notNull().default([]),
   // A persona como veio da análise, para mostrar o que o Breno mudou.

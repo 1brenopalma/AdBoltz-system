@@ -39,10 +39,12 @@ import { custoMaximoExtracao, PRECO_EXTRACAO } from "@/lib/material";
 import { metodoAtual } from "@/lib/metodo";
 import { siglaTravada } from "@/lib/codigo-anuncio-banco";
 import { pendenciaDePersonas, personasArquivadas, personasAtuais } from "@/lib/personas";
-import { apoioDaPersona } from "@/lib/apoio-persona";
+import { pedidosQuemCompra } from "@/lib/onboarding";
+import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
 import { EditorPersonas, type PersonaNaTela } from "@/components/editor-personas";
 import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
-import { definirPersonaAtiva, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
+import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
+import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { formatarUsd } from "@/lib/precos";
 
 const NOME_FONTE: Record<string, string> = {
@@ -169,8 +171,18 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const atuais = await personasAtuais(id);
   const arquivadas = await personasArquivadas(id);
   const pendencia = await pendenciaDePersonas(id);
+  // Sem material próprio (call, briefing), as personas saem só de fonte pública: a seção mostra o que pedir (D68, P4).
+  const temMaterialProprio = listaMateriais.some((m) => m.natureza === "interno");
+  const pedirAoCliente = temMaterialProprio ? null : await pedidosQuemCompra();
+  // "Refazer personas" (P3): custo máximo calculado do próprio pedido, antes de rodar.
+  const entradaRefazer = await montarEntradaRefazer(id);
   const evPorId = new Map(lista.map((ev) => [ev.id, ev]));
   const codigoDoId = new Map(Object.entries(daAnalise?.codigos ?? {}).map(([codigo, idEv]) => [idEv, codigo]));
+  const evidenciasDe = (ids: string[]) =>
+    ids
+      .map((idEv) => evPorId.get(idEv))
+      .filter((ev): ev is NonNullable<typeof ev> => Boolean(ev))
+      .map((ev) => ({ codigo: codigoDoId.get(ev.id) ?? null, url: ev.url, titulo: ev.titulo, trecho: ev.trecho }));
   const personasNaTela: PersonaNaTela[] = atuais.map((p) => ({
     id: p.id,
     nome: p.nome,
@@ -182,11 +194,14 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     ativa: p.ativa,
     editada: p.editada,
     original: (p.original as PersonaNaTela["original"]) ?? null,
+    motivacao: p.motivacao,
+    tipoMotivacao: p.tipoMotivacao,
+    gatilho: p.gatilho,
+    sinalCompra: p.sinalCompra,
     apoio: apoioDaPersona(p.evidenciaIds, (idEv) => evPorId.get(idEv)?.fonte),
-    evidencias: p.evidenciaIds
-      .map((idEv) => evPorId.get(idEv))
-      .filter((ev): ev is NonNullable<typeof ev> => Boolean(ev))
-      .map((ev) => ({ codigo: codigoDoId.get(ev.id) ?? null, url: ev.url, titulo: ev.titulo, trecho: ev.trecho })),
+    hipotese: ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (idEv) => evPorId.get(idEv)?.fonte)),
+    evidencias: evidenciasDe(p.evidenciaIds),
+    evidenciasCompra: evidenciasDe(p.compraEvidenciaIds),
   }));
   const itensDaAnalise = daAnalise ? atuais.length + daAnalise.dores.length + daAnalise.desejos.length + daAnalise.objecoes.length : 0;
   const anunciantesColetados = new Set(meta.map((e) => (e.metadados as { anunciante?: string } | null)?.anunciante ?? e.titulo ?? "")).size;
@@ -776,11 +791,22 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                       arquivadas={arquivadas.map((a) => ({ id: a.id, nome: a.nome, forca: a.forca, arquivadaEm: dia(a.arquivadaEm!) }))}
                       pendencia={pendencia ? { novas: pendencia.novas, editadas: pendencia.editadas, criadoEm: dataHora(pendencia.criadoEm) } : null}
                       niveis={NIVEIS_CONSCIENCIA}
+                      pedirAoCliente={pedirAoCliente}
+                      refazer={
+                        entradaRefazer
+                          ? {
+                              maximo: custoMaximoRefazer(entradaRefazer),
+                              evidencias: entradaRefazer.evidencias,
+                              desabilitado: !temChave ? SEM_CHAVE : rodando ? AGUARDE : undefined,
+                            }
+                          : null
+                      }
                       acoes={{
                         salvar: salvarPersona,
                         ativar: definirPersonaAtiva,
                         reativar: reativarPersona,
                         substituir: substituirPersonas.bind(null, id),
+                        refazer: iniciarRefazerPersonas.bind(null, id),
                       }}
                     />
                   }

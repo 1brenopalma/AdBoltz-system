@@ -115,7 +115,7 @@ const ConceitoProposto = z.object({
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
-      exploracao: z.boolean().describe("true só nos conceitos de exploração: dor de força média que ainda não teve conceito neste cliente."),
+      exploracao: z.boolean().describe("true só nos conceitos de exploração: dor de força média que ainda não teve conceito neste cliente, ou persona de força média."),
 });
 const SaidaConceitos = z.object({ conceitos: z.array(ConceitoProposto) });
 
@@ -127,13 +127,13 @@ Você propõe o CONCEITO de cada criativo (persona, ângulo, gancho, promessa) e
 A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeção da análise, e a força dela decide se o conceito existe:
 - Comece pelas dores, desejos e objeções de força alta e pelas personas de força alta. Elas recebem a maior parte do lote.
 - Fora os conceitos de exploração, item de força média só entra depois que os de força alta já têm criativo, e no máximo em um quarto do lote (arredondado para baixo; num lote de até 3, nenhum).
-- Conceitos de exploração: o pedido diz quantos. Cada um parte de uma dor, desejo ou objeção de força MÉDIA que ainda não teve conceito neste cliente (o pedido lista as que já tiveram) e vai com exploracao = true. Servem para o resultado na Meta dizer se a dor média também vende. Todos os outros vão com exploracao = false.
+- Conceitos de exploração: o pedido diz quantos. Cada um parte de uma dor, desejo ou objeção de força MÉDIA que ainda não teve conceito neste cliente (o pedido lista as que já tiveram), ou fala com uma persona de força MÉDIA, e vai com exploracao = true. Servem para o resultado na Meta dizer se a dor média, ou a persona média, também vende. Todos os outros vão com exploracao = false.
 - Item de força baixa não vira criativo, nem como exploração. Persona de força baixa também não.
 - Prefira o item sustentado por fala do público (evidências de fonte "publico") ao sustentado só por notícia, mercado ou site.
 - É melhor repetir uma persona forte com outra dor, outro ângulo e outro gancho do que trocar para uma persona fraca só para variar. Nunca troque uma dor forte por uma fraca em nome da diversidade.
 - Em cada criativo, diga qual é o item (campo dor) e a força dele na análise (campo forcaDaDor), sem inflar.
 Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e formato de anúncio.
-- Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima. Sem personas na análise, varie pelo público.
+- Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima e nos conceitos de exploração. Sem personas na análise, varie pelo público. Quando a persona traz motivação central e gatilho de compra, a situação do conceito nasce deles.
 - Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
 - Estrutura narrativa (só vídeo): escolha para cada criativo a estrutura da lista ESTRUTURAS NARRATIVAS que melhor entrega aquela mensagem (campo estrutura). A estrutura é a forma do conceito: o que acontece no vídeo depois do gancho. Escolha pelo "quando usar" de cada uma.
 - Conceitos diferentes de verdade: a Meta trata como um anúncio só os criativos que só mudam o gancho. Respeite os limites de variedade da seção PEDIDO (estruturas, forma do CTA e mecanismo do gancho principal). Dois criativos com a mesma dor precisam de estrutura e situação diferentes.
@@ -287,7 +287,7 @@ export function textoDoPedido(args: {
       : "",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos.`,
-    `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (dor, desejo ou objeção de força média que ainda não teve conceito neste cliente, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelas regras da dor forte.`,
+    `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (dor, desejo ou objeção de força média que ainda não teve conceito neste cliente, ou persona de força média, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelas regras da dor forte.`,
     `Mídias permitidas: ${midias}.`,
     `Durações de vídeo permitidas: ${args.pedido.duracoes.join(", ") || "qualquer"}.`,
     textoDosLimites(limitesDeVariedade(args.pedido.quantidade)),
@@ -320,6 +320,8 @@ export type ConferidoNoLote = {
   video: boolean;
   exploracao: boolean;
   forca: string | null;
+  // Força da persona do conceito (D68): exploração também vale para persona de força média.
+  personaForca?: string | null;
   inicioGancho: string;
 };
 
@@ -361,13 +363,14 @@ export function conferirLote(
   if (rotulados.length) avisos.push(`${rotulados.length} gancho(s) abrem com rótulo e dois-pontos, que não é como alguém fala: ${rotulados.map((c) => `#${c.ordem} "${c.rotulo}:"`).join(", ")}.`);
   const falasErradas = lista.filter((c) => c.falaOk === false).length;
   if (falasErradas) avisos.push(`${falasErradas} fala(s) que abrem o conceito não foram encontradas no trecho da evidência citada: confira no cartão.`);
-  // Exploração (D66): quantos vieram, se são de força média e se a dor ainda não tinha conceito neste cliente.
+  // Exploração (D66, D68): quantos vieram, se partem de dor ou persona de força média e, quando é pela dor, se ela
+  // ainda não tinha conceito neste cliente.
   const explorando = lista.filter((c) => c.exploracao);
   if (explorando.length !== exploracao.pedidos) avisos.push(`Exploração: o pedido era ${exploracao.pedidos} conceito(s), vieram ${explorando.length}.`);
-  const naoMedia = explorando.filter((c) => c.forca !== "media").length;
-  if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de dor de força média.`);
+  const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media").length;
+  if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de dor nem de persona de força média.`);
   const usadas = new Set(exploracao.doresUsadas.map((d) => d.trim().toLowerCase()));
-  const repetidaDeAntes = explorando.filter((c) => usadas.has(c.dor)).length;
+  const repetidaDeAntes = explorando.filter((c) => c.personaForca !== "media" && usadas.has(c.dor)).length;
   if (repetidaDeAntes) avisos.push(`${repetidaDeAntes} conceito(s) de exploração repetem uma dor que já teve conceito neste cliente.`);
   const fracas = lista.filter((c) => c.forca === "baixa").length;
   if (fracas) avisos.push(`${fracas} conceito(s) partem de dor de força baixa, que não deveria virar conceito.`);
@@ -549,6 +552,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
         video: d.midia === "video",
         exploracao: d.exploracao,
         forca: forcaLimpa(d.forcaDaDor),
+        personaForca: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.forca ?? null,
         inicioGancho: d.inicioGancho,
       });
       gravacoes = gravacoes.then(async () => {

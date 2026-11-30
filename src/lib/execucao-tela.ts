@@ -7,6 +7,7 @@ export const TITULO_TIPO: Record<string, string> = {
   coleta_meta: "Coleta de anúncios da Meta",
   descoberta_meta: "Descoberta de anunciantes da Meta",
   analise: "Análise da pesquisa",
+  refazer_personas: "Refazer personas",
   extracao_material: "Evidências de material",
   coleta_publico: "Coleta de falas do público",
   preparo_fontes: "Preparo das fontes da coleta",

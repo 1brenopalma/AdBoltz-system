@@ -2,8 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { Lista } from "@/components/lista";
+import { Pago } from "@/components/bloco";
 import { LinhaApoioPersona } from "@/components/apoio-persona";
-import type { ApoioPersona } from "@/lib/apoio-persona";
+import type { PedidoAoCliente } from "@/lib/onboarding";
+import { SINAIS_COMPRA as SINAIS, TIPOS_MOTIVACAO as TIPOS, type ApoioPersona } from "@/lib/apoio-persona";
+
+// Nomes da tela dos tipos de motivação e dos sinais de compra (D68, P4).
+const TIPOS_MOTIVACAO: Record<string, string> = TIPOS;
+const SINAIS_COMPRA: Record<string, string> = SINAIS;
 
 // Personas do cliente, editáveis (D68, P2). A criação de conceitos usa as ativas, na versão editada.
 
@@ -25,9 +31,16 @@ export type PersonaNaTela = {
   consciencia: string;
   ativa: boolean;
   editada: boolean;
-  original: { nome: string; quem: string; quer: string; trava: string; forca: string; consciencia: string } | null;
+  original: { nome: string; quem: string; quer: string; trava: string; forca: string; consciencia: string; motivacao?: string; gatilho?: string } | null;
+  motivacao: string | null;
+  tipoMotivacao: string | null;
+  gatilho: string | null;
+  sinalCompra: string | null;
   apoio: ApoioPersona;
+  hipotese: boolean;
   evidencias: EvidenciaDaPersona[];
+  // Falas de compra, uso ou intenção explícita (P4).
+  evidenciasCompra: EvidenciaDaPersona[];
 };
 
 type Acoes = {
@@ -35,6 +48,7 @@ type Acoes = {
   ativar: (id: string, ativa: boolean) => Promise<void>;
   reativar: (id: string) => Promise<void>;
   substituir: () => Promise<void>;
+  refazer: () => Promise<void>;
 };
 
 export function EditorPersonas({
@@ -43,7 +57,13 @@ export function EditorPersonas({
   pendencia,
   niveis,
   acoes,
+  pedirAoCliente,
+  refazer,
 }: {
+  // "Refazer personas" (P3): custo máximo e quantas evidências lê; nulo sem análise. desabilitado: motivo para não rodar.
+  refazer: { maximo: number; evidencias: number; desabilitado?: string } | null;
+  // Sem material próprio do cliente: o que pedir a ele sobre quem compra (docs/onboarding-cliente.md). Nulo se ele já mandou.
+  pedirAoCliente: PedidoAoCliente[] | null;
   personas: PersonaNaTela[];
   arquivadas: { id: string; nome: string; forca: string; arquivadaEm: string }[];
   pendencia: { novas: number; editadas: number; criadoEm: string } | null;
@@ -82,6 +102,31 @@ export function EditorPersonas({
           </button>
         </div>
       )}
+      {pedirAoCliente && (
+        <details className="rounded-xl bg-amber-100 px-3 py-2.5 text-amber-900">
+          <summary className="cursor-pointer">
+            O cliente não mandou material próprio (call ou briefing): estas personas saem só de fonte pública. Veja o que pedir a ele.
+          </summary>
+          <div className="mt-2 space-y-3">
+            <p className="text-xs">
+              Da lista de onboarding (docs/onboarding-cliente.md). O cliente raramente sabe quem é a persona: peça fatos sobre quem já
+              comprou. O que ele mandar entra no Estudo, em Arquivos, como material do cliente.
+            </p>
+            {pedirAoCliente.map((g) => (
+              <div key={g.grupo}>
+                <p className="font-medium">{g.grupo}</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  {g.itens.map((i) => (
+                    <li key={i.informacao}>
+                      {i.informacao} <span className="text-xs">({i.prioridade.toLowerCase()}: {i.uso.toLowerCase()})</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
       {erro && <p className="rounded-xl bg-red-100 px-3 py-2 text-red-700">{erro}</p>}
       {personas.length === 0 ? (
         <p className="text-zinc-500">Nenhuma persona. Elas saem da análise.</p>
@@ -95,6 +140,15 @@ export function EditorPersonas({
       <p className="text-xs text-zinc-500">
         A criação de conceitos usa só as ativas, na versão editada. Conceitos antigos guardam o nome que a persona tinha.
       </p>
+      {refazer && (
+        <Refazer
+          refazer={refazer}
+          editadas={personas.filter((p) => p.editada).length}
+          pendente={pendente}
+          rodar={rodar}
+          acao={acoes.refazer}
+        />
+      )}
       {arquivadas.length > 0 && (
         <details className="rounded-xl border border-zinc-200">
           <summary className="cursor-pointer px-3 py-2 text-zinc-700">Arquivadas ({arquivadas.length})</summary>
@@ -112,6 +166,47 @@ export function EditorPersonas({
           </ul>
         </details>
       )}
+    </div>
+  );
+}
+
+// Botão pago com confirmação: diz o custo máximo e o que acontece com as personas atuais.
+function Refazer({
+  refazer,
+  editadas,
+  pendente,
+  rodar,
+  acao,
+}: {
+  refazer: { maximo: number; evidencias: number; desabilitado?: string };
+  editadas: number;
+  pendente: boolean;
+  rodar: (f: () => Promise<void>) => void;
+  acao: () => Promise<void>;
+}) {
+  const [confirmando, setConfirmando] = useState(false);
+  const custo = `no máximo US$ ${refazer.maximo.toFixed(2).replace(".", ",")}`;
+  return (
+    <div className="space-y-2 rounded-xl border border-zinc-200 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          disabled={pendente || Boolean(refazer.desabilitado)}
+          onClick={() => (confirmando ? rodar(async () => { await acao(); setConfirmando(false); }) : setConfirmando(true))}
+          className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+        >
+          {confirmando ? "Confirmar e refazer" : "Refazer personas"}
+        </button>
+        <Pago rotulo={custo} />
+        {confirmando && (
+          <button onClick={() => setConfirmando(false)} className="text-sm text-zinc-600 hover:underline">
+            Cancelar
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-zinc-500">
+        {refazer.desabilitado ??
+          `Uma chamada ao Claude, só das personas, com as regras de motivação, sinal e gatilho de compra. Lê os itens da análise e ${refazer.evidencias} evidências de público, material e site do cliente, sem os anúncios dos concorrentes. As personas atuais vão para Arquivadas${editadas ? `, inclusive as ${editadas} que você editou` : ""}.`}
+      </p>
     </div>
   );
 }
@@ -155,6 +250,26 @@ function ItemPersona({
             </label>
           </div>
           <Campo rotulo="Quem é" name="quem" valor={p.quem} linhas={2} />
+          <Campo rotulo="Motivação central" name="motivacao" valor={p.motivacao ?? ""} linhas={2} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-xs text-zinc-500">Tipo de motivação</span>
+              <Lista
+                name="tipoMotivacao"
+                defaultValue={p.tipoMotivacao ?? ""}
+                opcoes={[{ valor: "", nome: "Sem tipo" }, ...Object.entries(TIPOS_MOTIVACAO).map(([valor, nome]) => ({ valor, nome }))]}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-zinc-500">Sinal de compra</span>
+              <Lista
+                name="sinalCompra"
+                defaultValue={p.sinalCompra ?? ""}
+                opcoes={[{ valor: "", nome: "Sem sinal" }, ...Object.entries(SINAIS_COMPRA).map(([valor, nome]) => ({ valor, nome }))]}
+              />
+            </label>
+          </div>
+          <Campo rotulo="Gatilho de compra (o que faz comprar agora)" name="gatilho" valor={p.gatilho ?? ""} linhas={2} />
           <Campo rotulo="O que quer" name="quer" valor={p.quer} linhas={2} />
           <Campo rotulo="O que trava" name="trava" valor={p.trava} linhas={2} />
           <div className="flex gap-3 pt-1">
@@ -187,29 +302,46 @@ function ItemPersona({
           </button>
         </span>
       </div>
-      <LinhaApoioPersona apoio={p.apoio} />
+      <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
       {p.evidencias.length > 0 && (
         <span className="mt-1 inline-flex flex-wrap gap-1">
           {p.evidencias.map((e, i) => (
-            <a
-              key={i}
-              href={e.url}
-              target="_blank"
-              rel="noreferrer"
-              title={`${e.titulo ?? e.url}\n\n${e.trecho.slice(0, 400)}`}
-              className="rounded-full bg-sky-50 px-2 text-xs text-sky-700 hover:bg-sky-100"
-            >
-              {e.codigo ?? "fora da análise atual"}
-            </a>
+            <Chip key={i} e={e} />
           ))}
         </span>
       )}
       <p className="text-zinc-600">{p.quem}</p>
-      <dl className="mt-1 grid gap-x-4 sm:grid-cols-[60px_1fr]">
+      <dl className="mt-1 grid gap-x-4 sm:grid-cols-[90px_1fr]">
+        {p.motivacao && (
+          <>
+            <dt className="text-zinc-500">Motivação</dt>
+            <dd>
+              {p.motivacao}
+              {p.tipoMotivacao && <span className="text-zinc-500"> ({TIPOS_MOTIVACAO[p.tipoMotivacao] ?? p.tipoMotivacao})</span>}
+            </dd>
+          </>
+        )}
+        {p.gatilho && (
+          <>
+            <dt className="text-zinc-500">Gatilho</dt>
+            <dd>{p.gatilho}</dd>
+          </>
+        )}
         <dt className="text-zinc-500">Quer</dt>
         <dd>{p.quer}</dd>
         <dt className="text-zinc-500">Trava</dt>
         <dd>{p.trava}</dd>
+        {p.sinalCompra && (
+          <>
+            <dt className="text-zinc-500">Compra</dt>
+            <dd className="flex flex-wrap items-center gap-1">
+              {SINAIS_COMPRA[p.sinalCompra] ?? p.sinalCompra}
+              {p.evidenciasCompra.map((e, i) => (
+                <Chip key={i} e={e} />
+              ))}
+            </dd>
+          </>
+        )}
       </dl>
       {p.editada && p.original && (
         <details className="mt-1 text-xs text-zinc-500">
@@ -223,6 +355,20 @@ function ItemPersona({
         </details>
       )}
     </li>
+  );
+}
+
+function Chip({ e }: { e: EvidenciaDaPersona }) {
+  return (
+    <a
+      href={e.url}
+      target="_blank"
+      rel="noreferrer"
+      title={`${e.titulo ?? e.url}\n\n${e.trecho.slice(0, 400)}`}
+      className="rounded-full bg-sky-50 px-2 text-xs text-sky-700 hover:bg-sky-100"
+    >
+      {e.codigo ?? "fora da análise atual"}
+    </a>
   );
 }
 

@@ -2,6 +2,12 @@
 // das falas do público, que mostram quem comenta, não necessariamente quem compra; por isso a tela marca a persona
 // que só se apoia em comentário e reclamação, sem nada do cliente. Sem banco: serve à tela e ao servidor.
 
+// Tipos de motivação central e de sinal de compra da persona (D68, P4): chave guardada e nome por extenso.
+export const TIPOS_MOTIVACAO = { dor: "dor", desejo: "desejo", momento: "momento de vida", status: "status" } as const;
+export type TipoMotivacao = keyof typeof TIPOS_MOTIVACAO;
+export const SINAIS_COMPRA = { compra: "comprou ou usa", intencao: "intenção explícita", duvida: "só dúvida ou reclamação" } as const;
+export type SinalCompra = keyof typeof SINAIS_COMPRA;
+
 export type ApoioPersona = {
   publico: number; // comentários, reclamações, reviews (fonte "publico")
   material: number; // material do cliente (call, briefing: fonte "material")
@@ -15,6 +21,12 @@ export type ApoioPersona = {
   // Nenhuma evidência do material nem do site do cliente.
   nadaDoCliente: boolean;
 };
+
+// Toda persona é hipótese (D68, P4); a que não tem fala de compra nem dado do cliente aparece marcada como tal.
+// Quem confirma é o resultado na Meta, pela etiqueta da persona no nome do anúncio.
+export function ehHipotese(sinalCompra: string | null | undefined, apoio: ApoioPersona): boolean {
+  return sinalCompra !== "compra" && sinalCompra !== "intencao" && apoio.nadaDoCliente;
+}
 
 // Conta pelas evidências (ids). As personas guardam ids, não códigos E__ (D68, P2).
 export function apoioDaPersona(evidenciaIds: string[], fonteDaEvidencia: (id: string) => string | undefined): ApoioPersona {

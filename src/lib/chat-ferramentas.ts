@@ -44,6 +44,7 @@ import {
   salvarReferencia,
 } from "@/app/acoes-criativos";
 import { ANALISE, carregarEvidenciasParaAnalise, custoMaximoAnalise, tokensEstimados, type AnaliseGuardada } from "@/lib/analise";
+import { analiseComPersonasDoCliente } from "@/lib/personas";
 import { COLETA_META, DESCOBERTA_META } from "@/lib/coleta-meta";
 import {
   caracteresMaximosColetaPublico,
@@ -230,14 +231,15 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_analise",
     descricao:
-      "A análise mais recente da pesquisa do cliente: personas, dores, desejos, objeções, concorrentes, saturação, frases literais do público e lacunas. Cada item cita códigos de evidência (E1, E2...). É a base para qualquer conceito ou roteiro.",
+      "A análise mais recente da pesquisa do cliente: personas (só as ativas, na versão editada pelo Breno), dores, desejos, objeções, concorrentes, saturação, frases literais do público e lacunas. Cada item cita códigos de evidência (E1, E2...). É a base para qualquer conceito ou roteiro.",
     entrada: z.object({ clienteId: id("do cliente") }),
     rotulo: () => "Lendo a análise da pesquisa",
     executar: async ({ clienteId }) => {
       const db = await getDb();
       const [a] = await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
       if (!a) return { analise: null, aviso: "Este cliente ainda não tem análise. É preciso coletar evidências e rodar a análise." };
-      const { codigos, ...conteudo } = a.conteudo as AnaliseGuardada;
+      // Personas: as ativas da tabela, na versão editada pelo Breno (D68), não as que a análise trouxe.
+      const { codigos, ...conteudo } = await analiseComPersonasDoCliente(clienteId, a.conteudo as AnaliseGuardada);
       return { analiseId: a.id, feitaEm: a.criadoEm, codigosDisponiveis: Object.keys(codigos).length, analise: conteudo };
     },
   }),

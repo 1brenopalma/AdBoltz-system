@@ -35,7 +35,7 @@ export function FormConceitos({
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
   // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
-  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona }[];
+  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
   editarPersonas?: string;
 }) {
   const [quantidade, setQuantidade] = useState(8);
@@ -237,7 +237,7 @@ export function FormConceitos({
                   {p.nome}
                   <span className="text-zinc-500"> · {p.consciencia}</span>
                 </p>
-                <LinhaApoioPersona apoio={p.apoio} />
+                <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
               </li>
             ))}
           </ul>

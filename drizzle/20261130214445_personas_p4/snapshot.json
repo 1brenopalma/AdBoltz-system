@@ -1,0 +1,183 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "293052e2-fec2-4e06-b253-ce47ebe65fc1",
+  "prevIds": [
+    "a6c3e952-53bf-4bd9-a430-efcb617154ec"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "motivacao"
+      ],
+      "writes": [
+        "s|col|public.personas.motivacao",
+        "n|col|public.personas.motivacao",
+        "e|col|public.personas.motivacao"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "tipo_motivacao"
+      ],
+      "writes": [
+        "s|col|public.personas.tipo_motivacao",
+        "n|col|public.personas.tipo_motivacao",
+        "e|col|public.personas.tipo_motivacao"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "gatilho"
+      ],
+      "writes": [
+        "s|col|public.personas.gatilho",
+        "n|col|public.personas.gatilho",
+        "e|col|public.personas.gatilho"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "sinal_compra"
+      ],
+      "writes": [
+        "s|col|public.personas.sinal_compra",
+        "n|col|public.personas.sinal_compra",
+        "e|col|public.personas.sinal_compra"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "compra_evidencia_ids"
+      ],
+      "writes": [
+        "s|col|public.personas.compra_evidencia_ids",
+        "n|col|public.personas.compra_evidencia_ids",
+        "e|col|public.personas.compra_evidencia_ids"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "motivacao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "tipo_motivacao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "gatilho",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "sinal_compra",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "compra_evidencia_ids",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

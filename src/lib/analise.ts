@@ -9,6 +9,7 @@ import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
 import { aoGuardarAnalise } from "@/lib/personas";
+import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 
 // Análise da pesquisa: uma chamada ao Claude lê as evidências guardadas (com códigos E1, E2...)
 // e devolve a análise estruturada. O código confere as frases do público contra os trechos citados.
@@ -41,7 +42,7 @@ const Item = z.object({
   evidencias: z.array(z.string()).describe("Códigos das evidências que sustentam (ex.: E3)."),
 });
 
-const NIVEIS = [
+export const NIVEIS = [
   "inconsciente do problema",
   "consciente do problema",
   "consciente da solução",
@@ -49,9 +50,16 @@ const NIVEIS = [
   "pronto para comprar",
 ] as const;
 
-const Persona = z.object({
+// Tipos de motivação central e de sinal de compra (D68, P4): em src/lib/apoio-persona.ts. Texto no esquema, normalizado pelo código.
+
+export const Persona = z.object({
   nome: z.string().describe("Rótulo curto e concreto, pela situação da pessoa (ex.: 'Dono de loja que perdeu venda com o site fora do ar'). Sem nome próprio inventado."),
   quem: z.string().describe("Quem é e em que situação está, em uma ou duas frases, com o detalhe que as evidências trazem."),
+  motivacao: z.string().describe("A motivação central: o que move essa pessoa a comprar, em uma frase."),
+  tipoMotivacao: z.string().describe(`Exatamente um destes: ${Object.values(TIPOS_MOTIVACAO).join("; ")}.`),
+  gatilho: z.string().describe("O gatilho de compra: o que faz a pessoa comprar agora, com o detalhe das evidências. Texto vazio se as evidências não mostrarem."),
+  sinalCompra: z.string().describe(`Exatamente um destes: ${Object.values(SINAIS_COMPRA).join("; ")}.`),
+  evidenciasCompra: z.array(z.string()).describe("Códigos só das falas de quem comprou, usa ou diz com todas as letras que vai comprar. Vazio se não houver."),
   quer: z.string().describe("O que essa pessoa quer conseguir."),
   trava: z.string().describe("O que a impede de comprar ou a faz desconfiar."),
   // Texto livre, e não enum: com mais enums o esquema passou do tamanho que a API aceita
@@ -140,13 +148,82 @@ const SaidaApi = SaidaAnalise.omit({ dores: true, desejos: true, objecoes: true,
 // Formato guardado no banco: a saída do Claude com os códigos ligados às evidências
 // e cada frase marcada como literal (encontrada no trecho) ou não.
 // Análises antigas não têm personas, reclamacoesContraCliente nem contraCliente: por isso são opcionais aqui.
+// Persona guardada: os campos da P4 (D68) faltam nas análises anteriores a ela.
+type CamposP4 = "motivacao" | "tipoMotivacao" | "gatilho" | "sinalCompra" | "evidenciasCompra";
+export type PersonaGuardada = Omit<z.infer<typeof Persona>, CamposP4> & Partial<Pick<z.infer<typeof Persona>, CamposP4>>;
+
 export type AnaliseGuardada = Omit<Saida, "frases" | "reclamacoesContraCliente" | "personas"> & {
-  personas?: Saida["personas"];
+  personas?: PersonaGuardada[];
   reclamacoesContraCliente?: Saida["reclamacoesContraCliente"];
   frases: (Omit<Saida["frases"][number], "contraCliente"> & { contraCliente?: boolean; literal: boolean })[];
   codigos: Record<string, string>; // E1 -> id da evidência
   totalEvidencias: number;
 };
+
+// Regras das personas (D68, P4), as mesmas na análise e no "Refazer personas".
+export const REGRAS_PERSONAS = `- Personas: grupos de quem compra que se diferenciam pela situação e pela motivação central, não por idade ou gênero inventados. Cada uma precisa aparecer nas evidências (de preferência em falas de quem compra ou no que o cliente contou sobre quem compra). Não invente persona para completar a quantidade.
+- Motivação central: o que move a pessoa a comprar. Pode ser uma dor, um desejo, um momento de vida (abrir um negócio, conseguir o primeiro cliente, trocar de fornecedor, uma mudança no trabalho) ou status. Diga o tipo. Duas personas não podem ter a mesma motivação central, e as personas não podem ter todas o mesmo tipo de motivação quando as evidências mostrarem mais de um.
+- Sinal de compra: separe as falas de quem comprou ou usa ("contratei", "migrei", "uso há dois anos", "pagava X por mês") das falas de quem só tem dúvida ou reclama. Comentário embaixo de tutorial e reclamação mostram quem comenta, não necessariamente quem compra. Em evidenciasCompra vão só as falas de compra, uso ou intenção explícita de comprar ("vou contratar", "estou vendo de contratar").
+- Força da persona: alta exige sinal de compra (comprou ou usa) ou intenção explícita. Persona sustentada só por dúvida ou reclamação não passa de média, por mais falas que tenha.
+- Gatilho de compra: o acontecimento que faz a pessoa comprar agora, como as evidências mostram.
+- Toda persona é uma hipótese até o resultado dos anúncios confirmar. Não esconda a fraqueza: se a persona só aparece em comentário, diga isso no "quem".`;
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+// Força como texto: fora da lista, cai no valor do meio.
+export function forcaLimpa(f: string): "alta" | "media" | "baixa" {
+  const v = semAcento(f);
+  return v === "alta" || v === "baixa" ? v : "media";
+}
+
+export function tipoMotivacaoLimpo(t: string | null | undefined): TipoMotivacao | null {
+  const v = semAcento(t ?? "");
+  if (!v) return null;
+  if (v.startsWith("dor")) return "dor";
+  if (v.startsWith("desej")) return "desejo";
+  if (v.startsWith("moment")) return "momento";
+  if (v.startsWith("status")) return "status";
+  return null;
+}
+
+export function sinalCompraLimpo(t: string | null | undefined): SinalCompra | null {
+  const v = semAcento(t ?? "");
+  if (!v) return null;
+  if (v.startsWith("compr") || v.includes("usa")) return "compra";
+  if (v.startsWith("inten")) return "intencao";
+  return "duvida";
+}
+
+// Normaliza as personas que o Claude devolveu (D68, P4) e aplica por código as regras que dá para conferir:
+// sinal de compra sem fala de compra válida vira "só dúvida"; força alta sem sinal de compra cai para média.
+// Devolve também os avisos para os eventos. existe(codigo) diz se o código é de uma evidência enviada.
+export function limparPersonas(lista: z.infer<typeof Persona>[], existe: (codigo: string) => boolean) {
+  const avisos: string[] = [];
+  const personas = lista.map((p) => {
+    const consciencia = p.consciencia.trim().toLowerCase();
+    const evidenciasCompra = [...new Set(p.evidenciasCompra.map((c) => c.trim().toUpperCase()).filter(existe))];
+    const declarado = sinalCompraLimpo(p.sinalCompra) ?? "duvida";
+    const sinalCompra: SinalCompra = declarado !== "duvida" && evidenciasCompra.length === 0 ? "duvida" : declarado;
+    let forca = forcaLimpa(p.forca);
+    if (forca === "alta" && sinalCompra === "duvida") {
+      forca = "media";
+      avisos.push(`"${p.nome}" veio com força alta sem fala de compra ou intenção explícita: ficou média.`);
+    }
+    return {
+      ...p,
+      forca,
+      consciencia: (NIVEIS as readonly string[]).includes(consciencia) ? consciencia : NIVEIS[1],
+      tipoMotivacao: tipoMotivacaoLimpo(p.tipoMotivacao) ?? "dor",
+      sinalCompra,
+      evidenciasCompra,
+      gatilho: p.gatilho.trim(),
+      motivacao: p.motivacao.trim(),
+    };
+  });
+  const tipos = new Set(personas.map((p) => p.tipoMotivacao));
+  if (personas.length > 1 && tipos.size === 1) avisos.push(`Todas as personas vieram com o mesmo tipo de motivação (${TIPOS_MOTIVACAO[[...tipos][0]]}).`);
+  return { personas, avisos };
+}
 
 const SISTEMA = `Você é estrategista de pesquisa de uma agência de criativos de anúncio no Brasil.
 Você recebe evidências já coletadas sobre um cliente: trechos literais de páginas, cada um com um código (E1, E2...) e a fonte.
@@ -157,7 +234,7 @@ Regras:
 - Todo item cita os códigos das evidências que o sustentam.
 - O que mais pesa é a fala do próprio público: evidências com fonte "publico" (reviews, depoimentos, comentários, fóruns, reclamações) e falas de cliente final dentro de outros trechos. Dores, desejos, objeções e personas saem primeiro delas. Notícias ("noticia") e dados de mercado ("mercado") são contexto: ajudam a explicar, mas sozinhos não sustentam força alta nem criam uma persona.
 - Força: alta quando aparece em várias falas do público ou em fontes diferentes, ou quando a fala mostra dor intensa; baixa quando é uma menção isolada ou quando só notícia ou dado de mercado sustenta.
-- Personas: grupos de quem compra que se diferenciam pela situação e pelo motivo de compra, não por idade ou gênero inventados. Cada uma precisa aparecer nas evidências (de preferência em falas do público ou no que o cliente contou sobre quem compra). Duas personas não podem ter a mesma dor central. Não invente persona para completar a quantidade.
+${REGRAS_PERSONAS}
 - Ordene dores, desejos e objeções da mais forte para a mais fraca.
 - Seja concreto: prefira o detalhe que as evidências trazem (valor, prazo, situação) a categorias genéricas como "qualidade" ou "bom atendimento".
 - Separe o mercado do cliente. Dores, desejos e objeções descrevem quem precisa desse tipo de produto ou serviço em geral, porque é isso que o anúncio usa. Reclamações públicas contra o próprio cliente (por exemplo, o Reclame Aqui da marca) NÃO são dores para explorar: vão como item do tipo reclamacao_contra_cliente, com como responder usando só fatos do cliente. Se uma reclamação contra o cliente também mostra um medo geral do mercado (ex.: medo de não conseguir cancelar), registre o medo geral como item do tipo objecao e a reclamação específica como reclamacao_contra_cliente.
@@ -295,19 +372,9 @@ export async function executarAnalise(execucaoId: string): Promise<void> {
       return { ...f, literal: Boolean(ev && normalizar(ev.trecho).includes(normalizar(f.frase))) };
     });
     // Força e consciência vêm como texto; fora da lista, caem no valor do meio.
-    const forcaLimpa = (f: string) => {
-      const v = f.trim().toLowerCase().replace("é", "e");
-      return ["alta", "media", "baixa"].includes(v) ? v : "media";
-    };
     const comForca = <T extends { forca: string }>(lista: T[]) => lista.map((i) => ({ ...i, forca: forcaLimpa(i.forca) }));
-    const personas = saida.data.personas.map((p) => {
-      const consciencia = p.consciencia.trim().toLowerCase();
-      return {
-        ...p,
-        forca: forcaLimpa(p.forca),
-        consciencia: (NIVEIS as readonly string[]).includes(consciencia) ? consciencia : NIVEIS[1],
-      };
-    });
+    const { personas, avisos: avisosPersonas } = limparPersonas(saida.data.personas, (c) => porCodigo.has(c));
+    for (const a of avisosPersonas) registrar("aviso", a);
     const conteudo: AnaliseGuardada = {
       ...saida.data,
       personas,

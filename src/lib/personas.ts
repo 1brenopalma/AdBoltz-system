@@ -2,15 +2,15 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, evidencias, personas } from "@/db/schema";
-import type { AnaliseGuardada } from "@/lib/analise";
-import { apoioDaPersona, type ApoioPersona } from "@/lib/apoio-persona";
+import type { AnaliseGuardada, PersonaGuardada } from "@/lib/analise";
+import { apoioDaPersona, ehHipotese, SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 
 // Personas do cliente (D68, P2): copiadas da análise para a tabela personas, onde o Breno edita, renomeia e desativa.
 // A criação de conceitos usa as ativas, na versão editada. As evidências ficam pelo id (os códigos E__ mudam a cada
 // análise); a conversão para os códigos da análise atual só acontece ao montar o pedido.
 
 export type Persona = typeof personas.$inferSelect;
-type PersonaDaAnalise = NonNullable<AnaliseGuardada["personas"]>[number];
+type PersonaDaAnalise = PersonaGuardada;
 
 const normal = (t: string) => t.trim().toLowerCase();
 
@@ -37,10 +37,37 @@ export async function personasAtivas(clienteId: string): Promise<Persona[]> {
   return (await personasAtuais(clienteId)).filter((p) => p.ativa);
 }
 
-// A persona da análise, com os códigos convertidos em ids pela tabela de códigos da própria análise.
-function daAnalise(p: PersonaDaAnalise, codigos: Record<string, string>) {
-  const ids = [...new Set(p.evidencias.map((c) => codigos[c.trim().toUpperCase()]).filter((x): x is string => Boolean(x)))];
-  return { nome: p.nome, quem: p.quem, quer: p.quer, trava: p.trava, forca: p.forca, consciencia: p.consciencia, evidenciaIds: ids };
+// A persona no formato da análise, com os códigos convertidos em ids pela tabela de códigos de quem a gerou.
+function paraTabela(p: PersonaDaAnalise, codigos: Record<string, string>) {
+  const ids = (lista: string[] | undefined) =>
+    [...new Set((lista ?? []).map((c) => codigos[c.trim().toUpperCase()]).filter((x): x is string => Boolean(x)))];
+  return {
+    nome: p.nome,
+    quem: p.quem,
+    quer: p.quer,
+    trava: p.trava,
+    forca: p.forca,
+    consciencia: p.consciencia,
+    motivacao: p.motivacao || null,
+    tipoMotivacao: p.tipoMotivacao || null,
+    gatilho: p.gatilho || null,
+    sinalCompra: p.sinalCompra || null,
+    evidenciaIds: ids(p.evidencias),
+    compraEvidenciaIds: ids(p.evidenciasCompra),
+  };
+}
+
+// Arquiva as personas atuais do cliente e grava as novas (da análise ou do "Refazer personas").
+export async function gravarPersonas(clienteId: string, analiseId: string | null, novas: PersonaDaAnalise[], codigos: Record<string, string>) {
+  const db = await getDb();
+  const agora = new Date();
+  await db
+    .update(personas)
+    .set({ arquivadaEm: agora, atualizadoEm: agora })
+    .where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)));
+  if (novas.length) {
+    await db.insert(personas).values(novas.map((p, i) => ({ clienteId, analiseId, ordem: i + 1, ...paraTabela(p, codigos), original: p })));
+  }
 }
 
 // Traz as personas de uma análise (a mais recente, se não disser qual): arquiva as atuais e grava as novas.
@@ -53,16 +80,7 @@ export async function importarPersonasDaAnalise(clienteId: string, analiseId?: s
   if (!analise) throw new Error("Este cliente ainda não tem análise.");
   const conteudo = analise.conteudo as AnaliseGuardada;
   const novas = conteudo.personas ?? [];
-  const agora = new Date();
-  await db
-    .update(personas)
-    .set({ arquivadaEm: agora, atualizadoEm: agora })
-    .where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)));
-  if (novas.length) {
-    await db.insert(personas).values(
-      novas.map((p, i) => ({ clienteId, analiseId: analise.id, ordem: i + 1, ...daAnalise(p, conteudo.codigos ?? {}), original: p })),
-    );
-  }
+  await gravarPersonas(clienteId, analise.id, novas, conteudo.codigos ?? {});
   return novas.length;
 }
 
@@ -106,14 +124,21 @@ export async function personasParaPedido(clienteId: string, codigosDaAnalise: Re
   const [alguma] = await db.select({ id: personas.id }).from(personas).where(eq(personas.clienteId, clienteId)).limit(1);
   if (!alguma) return null;
   const codigoDoId = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [id, codigo]));
+  const codigosDe = (ids: string[]) => ids.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c));
+  // Campos da P4 por extenso no pedido; personas anteriores à P4 não os têm.
   return (await personasAtivas(clienteId)).map((p) => ({
     nome: p.nome,
     quem: p.quem,
+    ...(p.motivacao ? { motivacao: p.motivacao } : {}),
+    ...(p.tipoMotivacao ? { tipoMotivacao: TIPOS_MOTIVACAO[p.tipoMotivacao as TipoMotivacao] ?? p.tipoMotivacao } : {}),
+    ...(p.gatilho ? { gatilho: p.gatilho } : {}),
+    ...(p.sinalCompra ? { sinalCompra: SINAIS_COMPRA[p.sinalCompra as SinalCompra] ?? p.sinalCompra } : {}),
+    ...(p.compraEvidenciaIds.length ? { evidenciasCompra: codigosDe(p.compraEvidenciaIds) } : {}),
     quer: p.quer,
     trava: p.trava,
     forca: p.forca as PersonaDaAnalise["forca"],
     consciencia: p.consciencia,
-    evidencias: p.evidenciaIds.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c)),
+    evidencias: codigosDe(p.evidenciaIds),
   }));
 }
 
@@ -123,7 +148,16 @@ export async function idDaPersona(clienteId: string, nome: string | null | undef
   return (await personasAtuais(clienteId)).find((p) => normal(p.nome) === normal(nome))?.id ?? null;
 }
 
-export type PersonaComApoio = { id: string; nome: string; forca: string; consciencia: string; ativa: boolean; editada: boolean; apoio: ApoioPersona };
+export type PersonaComApoio = {
+  id: string;
+  nome: string;
+  forca: string;
+  consciencia: string;
+  ativa: boolean;
+  editada: boolean;
+  apoio: ApoioPersona;
+  hipotese: boolean;
+};
 
 // Fonte de cada evidência das personas, para a contagem de onde vem cada uma (D68, P1).
 export async function fontesDasEvidencias(lista: Persona[]): Promise<Map<string, string>> {
@@ -137,15 +171,10 @@ export async function fontesDasEvidencias(lista: Persona[]): Promise<Map<string,
 export async function personasComApoio(clienteId: string): Promise<PersonaComApoio[]> {
   const lista = await personasAtuais(clienteId);
   const fontes = await fontesDasEvidencias(lista);
-  return lista.map((p) => ({
-    id: p.id,
-    nome: p.nome,
-    forca: p.forca,
-    consciencia: p.consciencia,
-    ativa: p.ativa,
-    editada: p.editada,
-    apoio: apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id)),
-  }));
+  return lista.map((p) => {
+    const apoio = apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id));
+    return { id: p.id, nome: p.nome, forca: p.forca, consciencia: p.consciencia, ativa: p.ativa, editada: p.editada, apoio, hipotese: ehHipotese(p.sinalCompra, apoio) };
+  });
 }
 
 // A análise como vai para o pedido da criação de conceitos: as personas são as ativas da tabela, na versão editada,
