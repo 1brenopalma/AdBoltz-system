@@ -54,8 +54,8 @@ export const SaidaRoteiro = z.object({
   mecanicaGanchos: z.array(z.string()).describe("Por que cada gancho funciona, um por gancho."),
   fatosUsados: z
     .array(z.object({ fato: z.string(), evidencia: z.string() }))
-    .describe("Todo número, preço, prazo, prova ou promessa usado, com o código da evidência."),
-  duvidas: z.array(z.string()).describe("O que faltou de fato do cliente ou precisa ser confirmado."),
+    .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código da evidência."),
+  duvidas: z.array(z.string()).describe("O que faltou de fato da oferta ou precisa ser confirmado."),
 });
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
 
@@ -76,23 +76,24 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
 
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de uma direção já aprovada pelo diretor de criação.
-Siga o método da agência e as regras do cliente. Use só fatos das evidências do cliente (cite os códigos).
+Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
 Não mude a direção aprovada: persona, público, ângulo, promessa e formato do anúncio vêm dela.
 Quando a direção traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
 O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois da pauta).
 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
-- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato que está nas evidências é dito de forma direta. Um fato que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
+- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nas evidências é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
+- Quem fala e o que acontece em cena não dependem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que as evidências não sustentam.
 - Mostre uma cena antes de explicar: um momento concreto que a persona vive, com o detalhe que dói. Ficha técnica (lista de características) não é corpo de anúncio.
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir à pauta.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
-- O CTA nasce do que acabou de ser dito e fala com a persona da pauta. Não repita a fórmula "toque em Saiba mais, veja os planos e escolha o seu".
+- O CTA nasce do que acabou de ser dito e fala com a persona da pauta, na voz de quem está falando no anúncio. Mude a forma de um roteiro para o outro (convite direto, pergunta, desafio, continuação da história).
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
 const SISTEMA_CHECAGEM = `Você confere um anúncio contra três regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
 2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
-3. Promessas sem fato: liste promessas, garantias ou afirmações sobre o produto que não estão sustentadas pelas evidências fornecidas. Lista vazia se tudo estiver sustentado.`;
+3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelas evidências fornecidas. Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -170,8 +171,10 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
       : `Pedido: ${pedidas.join(", ")}. Veio: ${recebidas.join(", ") || "nada"}${vazias.length ? `. Vazias: ${vazias.join(", ")}` : ""}.`,
   });
 
-  // Nada de "meu nome é", "hoje vim falar sobre": corta a atenção logo no começo.
-  const apresentacao = noAr.match(/(meu nome é|eu sou o |eu sou a |hoje (eu )?vim|neste vídeo|nesse vídeo|fala, galera|olá, pessoal)[^.?!\n]*/i);
+  // Nada de "meu nome é", "hoje vim falar sobre": corta a atenção logo no começo. Só os ganchos e a primeira
+  // fala depois deles contam: com porta-voz em primeira pessoa (D58), "eu sou o..." no meio do texto é fala normal.
+  const comeco = [...c.ganchos, c.partes[0]?.falas[0] ?? ""].join("\n");
+  const apresentacao = comeco.match(/(meu nome é|eu sou o |eu sou a |hoje (eu )?vim|neste vídeo|nesse vídeo|fala, galera|olá, pessoal)[^.?!\n]*/i);
   itens.push({
     regra: "Sem apresentação no começo",
     ok: !apresentacao,
@@ -199,14 +202,15 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     detalhe: longos.length ? longos.map((g) => `H${g.i} tem ${g.n}`).join(", ") : "Todos dentro do limite.",
   });
 
-  // Todo número do texto (preço, porcentagem, prazo) precisa aparecer nas evidências do cliente.
+  // Todo número da oferta (preço, porcentagem, prazo) precisa aparecer nas evidências do cliente. O código não
+  // separa número da oferta de número da cena encenada (idade, "três meses atrasado"): quem decide é o Breno.
   const numeros = [...new Set(noAr.match(/\d+(?:[.,]\d+)*/g) ?? [])].filter((n) => n.replace(/\D/g, "").length >= 2);
   const semFonte = numeros.filter((n) => !corpusFatos.includes(n));
   itens.push({
     regra: "Números com fonte",
     ok: semFonte.length === 0,
     detalhe: semFonte.length
-      ? `Não encontrados nas evidências: ${semFonte.join(", ")}.`
+      ? `Não encontrados nas evidências: ${semFonte.join(", ")}. Se for número da cena, e não da oferta, pode ficar.`
       : numeros.length
         ? `${numeros.length} número(s), todos nas evidências.`
         : "Nenhum número no texto.",
@@ -223,7 +227,7 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
       detalhe: falhas.length ? falhas.map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ") : "Todos os ganchos começam pelo assunto.",
     },
     {
-      regra: "Promessas sustentadas pelas evidências",
+      regra: "Fatos da oferta sustentados pelas evidências",
       ok: s.promessasSemFato.length === 0,
       detalhe: s.promessasSemFato.length
         ? s.promessasSemFato.map((p) => `"${p.trecho}": ${p.explicacao}`).join(" ")
@@ -299,7 +303,7 @@ async function montarContexto(
         cliente?.descricao ? `O que vende: ${cliente.descricao}` : "",
         "# ANÁLISE DA PESQUISA",
         JSON.stringify(analiseSemCodigos, null, 1),
-        "# EVIDÊNCIAS (a única fonte de fatos, com a campanha quando houver)",
+        "# EVIDÊNCIAS (a única fonte de fatos da oferta, com a campanha quando houver)",
         textoEvidencias,
       ]
         .filter(Boolean)

@@ -856,3 +856,35 @@ Junto com isso:
 - Chat em tela inteira: a tela marca `data-tela-cheia` e o `layout.tsx` solta o limite de largura (`has-[[data-tela-cheia]]:max-w-none`). As outras telas continuam na coluna de leitura.
 **Descartado:** uma chamada por pauta. Cada pauta apareceria separada do mesmo jeito, mas o custo de entrada (método, análise, anúncios) se repetiria a cada pauta e o Claude perderia a visão do lote, que é o que garante a diversidade.
 **Conferido:** o leitor, por teste com a resposta chegando em pedaços de 1, 3, 7 e 50 caracteres, com chaves e aspas dentro do texto, e com a resposta cortada no meio. Chat em tela inteira, por print. **Não conferido:** uma direção de verdade (é paga); a pasta enchendo na tela durante a execução.
+
+
+## D58. A regra de fatos foi dividida: fato da oferta só de fonte; voz e cena livres (2026-11-30)
+
+**Contexto:** a pesquisa sobre os roteiros (`data/pesquisa/reports/Melhorar roteiros de anúncio com IA.md`) mostrou que a regra "use só fatos das evidências" valia para tudo, inclusive para quem fala e para a cena. Sem nenhum lugar dizendo quem apresenta o anúncio, o redator escrevia em segunda pessoa, citava o público como fala alheia e evitava qualquer "eu"; a checagem reprovava situações que o próprio formato pede (a "caixinha" que não existiu). O Breno pediu para retirar a regra. Mostrei o risco de retirar tudo (taxa, parcela e prazo inventados em anúncio de financiamento) e ele escolheu dividir a regra, com um ajuste: o anúncio pode encenar um cliente real contando a experiência.
+**Decisão:**
+- **Fato da oferta** (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto) continua saindo só das evidências, com código. O que falta vai para as dúvidas.
+- **Voz e cena são livres**: porta-voz em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), situação vivida, veredito, reação, demonstração, cliente encenado. Situação que o formato pressupõe é escrita como se tivesse acontecido.
+- Mudou em: `SISTEMA_ESCRITA`, `SISTEMA_CHECAGEM` (item 3 não conta voz e cena como falta; o item na tela virou "Fatos da oferta sustentados pelas evidências"), descrição de `fatosUsados` e `duvidas` e cabeçalho das evidências (`src/lib/roteiro.ts`); `SISTEMA` da direção (`src/lib/direcao.ts`); regra 4 do `SISTEMA_CHAT` (`src/lib/chat.ts`); rascunho inicial do método (`src/lib/metodo.ts`).
+- **Método global versão 4**, salvo pela tela `/metodo` a pedido do Breno: só as linhas de fatos mudaram (Promessa, Corpo e a seção "Fatos", que virou "Fatos da oferta e encenação"). O resto da versão 3 ficou igual, inclusive as linhas antigas de "estrutura" (pendência da D32).
+- A checagem por código "Números com fonte" continua: o código não separa número da oferta de número da cena (idade, meses de atraso), então o aviso diz que número da cena pode ficar.
+**Descartado:** retirar a regra inteira (deixaria o Claude inventar taxa e prazo; o risco de propaganda enganosa ficaria só com a revisão e com o compliance, que nem todo cliente tem); retirar da escrita e manter só o alerta na checagem.
+**Risco assumido pelo Breno:** depoimento encenado como cliente real. Se um cliente tiver regra contra isso, ela vai no compliance dele, que vale acima do método.
+**Não feito (fica para depois, pelo relatório):** campo de porta-voz na pauta, porta-vozes e ficha do produto por cliente.
+**Conferido:** typecheck e lint limpos; método versão 4 lido de volta pela tela. **Não conferido:** um roteiro escrito com a regra nova (é pago). Métodos de cliente (pasta Regras) não foram revisados: se algum repetir "só fatos", contradiz a regra nova.
+
+
+## D59. Método global versão 5: revisão contra os conflitos medidos na pesquisa (2026-11-30)
+
+**Contexto:** o Breno pediu para revisar o método depois da D58. A pesquisa dos roteiros (`data/pesquisa/reports/Melhorar roteiros de anúncio com IA.md`) mediu conflitos entre o método salvo e o resto do pedido, e vícios que as próprias regras empurravam: frases todas do mesmo tamanho (nenhuma de até 4 palavras em 7 roteiros), ganchos com mediana de 19 palavras contra 12 nas referências, o mesmo CTA "Se você..., toca em Saiba mais" em 7 de 7, e o contraste "o problema pode não ser X, e sim Y" em 6 de 21 ganchos.
+**Decisão (versão 5, salva pela tela `/metodo`; o rascunho em `src/lib/metodo.ts` ficou igual):**
+- Saíram "estrutura" e "CTA antecipado" (aposentados na D32; resolve a pendência da D32 e da D58). A seção virou "Partes do vídeo", do formato de anúncio.
+- Gancho: mira em até 12 palavras, 20 é o teto (o código continua conferindo 20). Os 3 ganchos têm mecanismos diferentes (fala literal do público, número ou resultado, demonstração na tela, problema afirmado, pergunta, filtro com promessa, objeção com descrença, contrário do esperado), para o teste dizer qual prende. A regra do produto no primeiro segundo ficou igual e ganhou o motivo.
+- Corpo: começa por cena; "no máximo uma objeção" vale a não ser que o formato peça mais (caixinha); "corte qualquer parte" virou "corte explicação, ressalva e repetição; cena, detalhe e fala do público ficam"; "sem picotar em frases de quatro palavras" virou o pedido positivo de variar o tamanho das frases, com frases curtas de impacto; tamanho por duração a 3 palavras por segundo (30 s ≈ 95, 45 s ≈ 140, 60 s ≈ 190).
+- CTA: continua o que foi dito, diz o próximo passo concreto e muda de forma entre roteiros; filtro e nome do botão só quando ajudam. No `SISTEMA_ESCRITA`, a fórmula proibida citada literalmente saiu (citar a frase proibida pode aumentar a chance de ela aparecer) e entrou a instrução positiva.
+- Variedade do lote inclui o tipo de conceito (história, demonstração, depoimento encenado, pergunta, comparação).
+- "Cara de IA" ganhou o contraste montado: no máximo um por roteiro e nunca no gancho.
+- "Parecer conteúdo da rede social" passou a dizer que quem fala no anúncio fala em primeira pessoa (liga com a D58).
+- "Nunca abra com apresentação" virou "comece pelo assunto, já dentro da conversa"; a checagem por código "Sem apresentação no começo" passou a olhar só os ganchos e a primeira fala depois deles, porque com porta-voz em primeira pessoa "eu sou o..." no meio do texto é fala normal.
+**Mantido de propósito:** a regra do produto na primeira palavra ou no primeiro segundo (regra do Breno; o relatório sugere testar em campo antes de afrouxar); 3 ganchos; formato de entrega.
+**Fora desta revisão (relatório, fatias 2 e 4):** fichas dos formatos com os moldes de contraste e da caixinha (são do Obsidian, revisão do Breno), ficha do produto e porta-vozes por cliente, campos novos na pauta, orçamento de palavras conferido pelo código.
+**Conferido:** typecheck e lint limpos; versão 5 lida de volta pela tela; métodos e compliance dos 6 clientes estão vazios, sem conflito. **Não conferido:** roteiro escrito com a versão 5 (pago).

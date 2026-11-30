@@ -45,3 +45,6 @@ next-env.d.ts
 
 # exemplo de variaveis pode ser versionado
 !.env.example
+
+# rascunhos de pedidos do Breno, fora do repositório
+/Claude outputs/

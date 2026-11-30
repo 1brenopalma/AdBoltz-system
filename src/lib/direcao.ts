@@ -100,7 +100,7 @@ const SaidaDirecao = z.object({ direcoes: z.array(PautaProposta) });
 
 const SISTEMA = `Você é diretor de criação de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Sua tarefa agora é só a DIREÇÃO de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
-Siga o método da agência e as regras do cliente que vêm no pedido. Use só fatos da análise; cite os códigos das evidências.
+Siga o método da agência e as regras do cliente que vêm no pedido. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido) só da análise; cite os códigos das evidências. Quem fala no anúncio e a situação encenada são livres e não precisam de evidência.
 Entregue exatamente a quantidade pedida, distribuindo entre as mídias e durações pedidas.
 Você propõe a PAUTA de cada criativo (persona, ângulo, gancho, promessa) e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso a pauta e o começo do gancho têm que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
 A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeção da análise, e a força dela decide se a pauta existe:
