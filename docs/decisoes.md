@@ -999,3 +999,14 @@ Junto com isso:
 **Conferido:** migrações `20261130200417_metodo_em_blocos` e `20261130200736_conceito_completo` (só colunas novas), aplicadas com a trava; `generate` sem diferenças; v6 salvo e lido de volta (os três blocos batem com a separação do texto; a criação de conceitos não recebe Corpo nem Variedade de escrita, o roteiro não recebe Variedade); typecheck e lint limpos; telas `/metodo` e cartão/edição do conceito conferidas no navegador. Cópia do banco antes: `data/copias-banco/2026-11-30-1706-antes-metodo-v6`.
 **Não conferido:** uma criação de conceitos real com os campos novos e as regras de variedade, e o custo real por lote (a estimativa do relatório era de cerca de US$ 0,05 a mais por lote); é a validação das Fatias 2 a 5, paga, que espera a confirmação do Breno.
 **Custo:** US$ 0,0101 (teste do esquema).
+
+
+## D65. Estimativa com 2,2 caracteres por token e validação das Fatias 2 a 5 no UOL Host (2026-11-30)
+
+**Estimativa de custo:** a conta de tokens de entrada usava 4 caracteres por token e subestimava a entrada pela metade (a tela mostrava cerca de 10 mil tokens numa criação de conceitos que usava de 18 a 27 mil; pendência da D29). Passou a 2,2 caracteres por token, a medida da pesquisa dos roteiros, numa constante única (`CARACTERES_POR_TOKEN` e `tokensDe` em `src/lib/precos.ts`), usada na criação de conceitos, na análise, na extração de material, na escrita e na checagem.
+**Validação (paga, confirmada pelo Breno):** lote L2 do UOL Host com o mesmo pedido do L1 (10 vídeos de 45 a 60 s, só Falando para câmera e Caixinha de perguntas, observação "foco em quem já conhece o problema e está perdido com as opções"), rodado antes da Fatia 6 e das mudanças nas personas, para medir só as Fatias 2 a 5.
+- **Custo:** US$ 0,458 (máximo estimado US$ 0,472), contra US$ 0,245 do L1. Entrada 21.989 tokens (L1: 18.531); saída 18.523 tokens (L1: 8.527), 93% do limite de 20 mil. O aumento é quase todo de saída (raciocínio e campos novos), muito acima dos cerca de US$ 0,05 estimados no relatório.
+- **Variedade, contada pelo código:** L2 com 8 estruturas (nenhuma em mais de 2), 8 mecanismos de gancho (nenhum em mais de 2), 5 formas de CTA (no máximo 3), 4 porta-vozes, 10 situações diferentes e 10 falas que abrem, todas encontradas no trecho da evidência citada. Nenhum aviso de lote concentrado. O L1 não tinha estrutura, forma de CTA, porta-voz, situação nem fala; os tipos de gancho eram texto livre, com 2 repetições.
+- **O que não mudou:** as mesmas 2 personas (5 e 5; no L1, 6 e 4), 9 dores fortes e 1 média, a mesma divisão de consciência (5 e 5), 10 dores diferentes.
+- **Efeito colateral:** a sugestão de formato concentrou em Falando para câmera (8 de 10; no L1, 5 e 5), porque, com o pedido limitado a dois formatos, a Caixinha só combina com a estrutura Pergunta do público.
+**Custo:** US$ 0,458 (lote de validação).
