@@ -247,7 +247,7 @@ export async function editarConceito(conceitoId: string, form: FormData) {
       ...(form.has("persona") ? { persona: campo("persona") || null } : {}),
       ...(form.has("formatoAnuncioId") ? { formatoAnuncioId: campo("formatoAnuncioId") || null } : {}),
       duracao: campo("duracao") || null,
-      editada: true,
+      editado: true,
       atualizadoEm: new Date(),
     })
     .where(eq(conceitos.id, conceitoId));

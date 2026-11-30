@@ -278,7 +278,7 @@ export const conceitos = pgTable("conceitos", {
   estruturaId: uuid("estrutura_id").references(() => estruturas.id, { onDelete: "set null" }),
   // proposto | aprovado | descartado
   status: text("status").notNull().default("proposto"),
-  editada: boolean("editada").notNull().default(false),
+  editado: boolean("editado").notNull().default(false),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 

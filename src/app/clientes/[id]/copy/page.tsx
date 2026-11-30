@@ -389,7 +389,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           evidencias: d.evidencias as string[],
                           porque: d.porque,
                           status: d.status,
-                          editada: d.editada,
+                          editado: d.editado,
                           estruturaId: d.estruturaId,
                           persona: d.persona,
                           dor: d.dor,

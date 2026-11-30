@@ -684,7 +684,7 @@ export const FERRAMENTAS: Ferramenta[] = [
           evidencias: e.evidencias,
           porque: e.porque,
           status: "aprovado",
-          editada: true,
+          editado: true,
           // Não foi sugestão do sistema seguida de escolha do Breno: fica fora do aprendizado de formatos.
           foraDoAprendizado: true,
         })
@@ -709,7 +709,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       const mudancas = Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined));
       if (Object.keys(mudancas).length) {
         const db = await getDb();
-        await db.update(conceitos).set({ ...mudancas, editada: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
+        await db.update(conceitos).set({ ...mudancas, editado: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
       }
       if (formatoAnuncioId !== undefined) await escolherFormato(conceitoId, formatoAnuncioId.trim() || null);
       if (status) await definirStatusConceito(conceitoId, status);

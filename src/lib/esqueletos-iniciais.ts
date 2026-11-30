@@ -8,7 +8,7 @@ type Parte = { rotulo: string; instrucao: string };
 const CTA: Parte = {
   rotulo: "CTA",
   instrucao:
-    "Fecha no mesmo tom do resto, sem virar locutor. Diz para quem é, o que a pessoa encontra depois do clique e qual botão tocar. Sem repetir a fórmula 'veja os planos e escolha o seu'.",
+    "Fecha no mesmo tom do resto, sem virar locutor. Usa a forma de CTA do conceito; se o conceito não trouxer, a que nasce do que acabou de ser dito. Diz o próximo passo concreto: o que a pessoa encontra depois do clique. Filtro de público e nome do botão só quando ajudam.",
 };
 
 // Para formato sem forma própria e para formato novo: desenvolvimento e CTA.
@@ -16,7 +16,7 @@ export const ESQUELETO_PADRAO: Parte[] = [
   {
     rotulo: "DESENVOLVIMENTO",
     instrucao:
-      "Começa por uma cena ou situação concreta que a persona vive, com o detalhe que dói, nas palavras do público. Depois a saída, com um ou dois fatos do cliente ditos de forma direta. No máximo uma objeção, respondida em uma frase.",
+      "Começa pelo concreto que o conceito pede (a situação que a persona vive, uma demonstração, um número ou a fala do público). O detalhe que dói entra quando o conceito parte de uma dor. Depois a saída, com um ou dois fatos do cliente ditos de forma direta. No máximo uma objeção, respondida em uma frase.",
   },
   CTA,
 ];

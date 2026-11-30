@@ -2,6 +2,7 @@ import "server-only";
 import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { referencias, type Referencia } from "@/db/schema";
+import { MECANISMOS, type Mecanismo } from "@/lib/mecanismos";
 
 // Biblioteca de roteiros de referência (D31): textos que o Breno considera bons. Entram no pedido de cada
 // roteiro como exemplo de ritmo, densidade e jeito de falar. Podem ser de outro nicho, por isso o pedido
@@ -21,13 +22,68 @@ export async function listarReferencias(apenasAtivas = false): Promise<Referenci
   return apenasAtivas ? lista.filter((r) => r.ativa) : lista;
 }
 
-// As referências que valem para um roteiro: as do mesmo formato primeiro, depois as gerais.
+// Mecanismo de gancho da referência, classificado uma vez pelo Claude (D61) e guardado em `dados`.
+// A sincronização do Obsidian preserva estas chaves enquanto o texto da nota não muda (src/lib/obsidian.ts).
+export const CHAVES_DO_SISTEMA = ["mecanismo_sistema", "mecanismo_sistema_base"] as const;
+const dadosDe = (r: Referencia) => (r.dados as Record<string, string> | null) ?? {};
+// Só vale enquanto o texto for o que foi classificado (a referência pode ter sido editada depois).
+export const mecanismoDa = (r: Referencia): string | null =>
+  dadosDe(r).mecanismo_sistema && dadosDe(r).mecanismo_sistema_base === baseDoTexto(r.texto) ? dadosDe(r).mecanismo_sistema : null;
+
+// Marca do texto que foi classificado: se o texto mudar, a classificação deixa de valer.
+export function baseDoTexto(texto: string): string {
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h * 33) ^ texto.charCodeAt(i)) >>> 0;
+  return `${texto.length}-${h.toString(36)}`;
+}
+
+// Fila das referências de um formato em giro: uma de cada mecanismo por volta, para que referências vizinhas
+// tenham mecanismos diferentes. Dentro de um mecanismo, varia o nível de consciência. Sem classificação, a
+// referência entra sozinha no giro, como um mecanismo à parte. A ordem é estável (não depende de quando a nota
+// foi sincronizada): o mesmo conjunto de referências dá sempre a mesma fila.
+function filaEmGiro(lista: Referencia[]): Referencia[] {
+  const grupos = new Map<string, Referencia[]>();
+  for (const r of [...lista].sort((a, b) => a.id.localeCompare(b.id))) {
+    const chave = mecanismoDa(r) ?? `sem:${r.id}`;
+    grupos.set(chave, [...(grupos.get(chave) ?? []), r]);
+  }
+  const consciencia = (r: Referencia) => String(dadosDe(r).consciencia ?? "");
+  const ordenados = [...grupos.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, g]) => g.sort((a, b) => consciencia(a).localeCompare(consciencia(b)) || a.id.localeCompare(b.id)));
+  const fila: Referencia[] = [];
+  for (let volta = 0; fila.length < lista.length; volta++) for (const g of ordenados) if (g[volta]) fila.push(g[volta]);
+  return fila;
+}
+
+// As referências que valem para um roteiro (D61): até 3 do mesmo formato, escolhidas em giro pela ordem do
+// conceito no lote (o mesmo conceito recebe sempre as mesmas; conceitos vizinhos recebem outras), com
+// mecanismos de gancho diferentes entre si. As gerais completam quando faltar do formato.
 // Referência de outro formato não entra: ensinaria o esqueleto errado.
-export function referenciasDoRoteiro(todas: Referencia[], formatoAnuncioId: string | null): Referencia[] {
+export function referenciasDoRoteiro(todas: Referencia[], formatoAnuncioId: string | null, ordem = 1): Referencia[] {
   const ativas = todas.filter((r) => r.ativa);
-  const doFormato = formatoAnuncioId ? ativas.filter((r) => r.formatoAnuncioId === formatoAnuncioId) : [];
-  const gerais = ativas.filter((r) => !r.formatoAnuncioId);
-  return [...doFormato, ...gerais].slice(0, REFERENCIA.porRoteiro);
+  const escolher = (lista: Referencia[], quantas: number) => {
+    const fila = filaEmGiro(lista);
+    if (fila.length <= quantas) return fila;
+    const inicio = ((Math.max(ordem, 1) - 1) * quantas) % fila.length;
+    const aPartir = Array.from({ length: fila.length }, (_, i) => fila[(inicio + i) % fila.length]);
+    // Primeiro uma de cada mecanismo; só repete mecanismo se não houver outro para completar.
+    const escolhidas: Referencia[] = [];
+    const vistos = new Set<string>();
+    for (const r of aPartir) {
+      const m = mecanismoDa(r) ?? `sem:${r.id}`;
+      if (escolhidas.length < quantas && !vistos.has(m)) {
+        escolhidas.push(r);
+        vistos.add(m);
+      }
+    }
+    for (const r of aPartir) if (escolhidas.length < quantas && !escolhidas.includes(r)) escolhidas.push(r);
+    return escolhidas;
+  };
+  const doFormato = formatoAnuncioId ? escolher(ativas.filter((r) => r.formatoAnuncioId === formatoAnuncioId), REFERENCIA.porRoteiro) : [];
+  const faltam = REFERENCIA.porRoteiro - doFormato.length;
+  const gerais = faltam > 0 ? escolher(ativas.filter((r) => !r.formatoAnuncioId), faltam) : [];
+  return [...doFormato, ...gerais];
 }
 
 // "evitar" vem das propriedades da nota do Obsidian (D37).
@@ -42,6 +98,7 @@ export function blocoReferencias(lista: Referencia[], nomeDoFormato: (id: string
       [
         `--- Referência ${i + 1}: ${r.titulo}${nomeDoFormato(r.formatoAnuncioId) ? ` (formato ${nomeDoFormato(r.formatoAnuncioId)})` : ""}`,
         r.porque.trim() ? `O que ela tem de bom: ${r.porque.trim()}` : "",
+        mecanismoDa(r) && MECANISMOS[mecanismoDa(r) as Mecanismo] ? `Mecanismo do gancho: ${MECANISMOS[mecanismoDa(r) as Mecanismo].nome}` : "",
         evitarDa(r) ? `O que NÃO imitar nela: ${evitarDa(r)}` : "",
         r.texto.slice(0, REFERENCIA.caracteresNoPedido),
       ]

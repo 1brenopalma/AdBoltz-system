@@ -27,7 +27,7 @@ export type ConceitoTela = {
   evidencias: string[];
   porque: string;
   status: string;
-  editada: boolean;
+  editado: boolean;
   estruturaId: string | null;
   persona: string | null;
   // A dor que o conceito ataca, a força dela na análise e quantas falas do público a sustentam (nulos em conceitos antigos).
@@ -210,7 +210,7 @@ export function ListaConceitos({
                     {d.porque} <span className="text-xs text-sky-700">{d.evidencias.join(" ")}</span>
                   </Dado>
                 </dl>
-                {d.editada && <p className="text-xs text-zinc-500">Editada por você.</p>}
+                {d.editado && <p className="text-xs text-zinc-500">Editado por você.</p>}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
                   {d.status !== "aprovado" && (

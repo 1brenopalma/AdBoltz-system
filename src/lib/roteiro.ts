@@ -84,10 +84,10 @@ O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
 - Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nas evidências é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
 - Quem fala e o que acontece em cena não dependem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que as evidências não sustentam.
-- Mostre uma cena antes de explicar: um momento concreto que a persona vive, com o detalhe que dói. Ficha técnica (lista de características) não é corpo de anúncio.
+- Comece pelo concreto que o conceito pede: a situação que a persona vive, uma demonstração, um número ou a fala do público. O detalhe que dói entra quando o conceito parte de uma dor. Ficha técnica (lista de características) não é corpo de anúncio.
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir ao conceito.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
-- O CTA nasce do que acabou de ser dito e fala com a persona do conceito, na voz de quem está falando no anúncio. Mude a forma de um roteiro para o outro (convite direto, pergunta, desafio, continuação da história).
+- Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
 const SISTEMA_CHECAGEM = `Você confere um anúncio contra três regras, sem opinar sobre gosto. Responda só o que se pede.
@@ -374,7 +374,7 @@ function paramsRoteiro(
     messages: [
       {
         role: "user",
-        content: pedidoDoRoteiro(d, instrucao, estrutura, formato, referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId), apoio.nomeDoFormato),
+        content: pedidoDoRoteiro(d, instrucao, estrutura, formato, referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem), apoio.nomeDoFormato),
       },
     ],
   };
@@ -454,7 +454,7 @@ export async function escreverRascunhoDeComparacao(conceitoId: string, opcoes: {
   const { formatoDe, apoio } = await formatosDosConceitos();
   const completo = formatoDe(d);
   const formato = completo && opcoes.semReferencias ? { ...completo, ficha: null } : completo;
-  const usadas = opcoes.semReferencias ? [] : referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId);
+  const usadas = opcoes.semReferencias ? [] : referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem);
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const anthropic = new Anthropic();
   const resposta = await anthropic.messages

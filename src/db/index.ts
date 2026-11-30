@@ -6,15 +6,20 @@ import { and, eq, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { execucoes } from "./schema";
+import { tomarTrava } from "./trava";
 
 // Banco local: Postgres embutido (PGlite) gravado em ./data/banco.
 // Quando a plataforma for para a internet, troca-se só esta conexão (Supabase também é Postgres).
 const PASTA_DADOS = path.join(process.cwd(), "data", "banco");
 const PASTA_MIGRACOES = path.join(process.cwd(), "drizzle");
+// Trava contra dois processos na mesma pasta (D61): fica ao lado do banco, em data/.
+export const ARQUIVO_TRAVA = path.join(process.cwd(), "data", "banco.trava");
 
 function criar() {
   // O PGlite não cria pastas intermediárias.
   mkdirSync(PASTA_DADOS, { recursive: true });
+  // Antes de abrir: recusa se outro processo vivo estiver com o banco aberto.
+  tomarTrava(ARQUIVO_TRAVA);
   const client = new PGlite({ dataDir: PASTA_DADOS });
   return drizzle({ client });
 }

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { formatosAnuncio, referencias, type FormatoAnuncio } from "@/db/schema";
 import { listarFormatosAnuncio } from "@/lib/formato-anuncio";
-import { validarReferencia } from "@/lib/referencia";
+import { baseDoTexto, CHAVES_DO_SISTEMA, validarReferencia } from "@/lib/referencia";
 
 // Base de roteiros no Obsidian (D34). Um cofre do Obsidian é só uma pasta com notas .md: o Breno escreve e
 // organiza os roteiros lá, e o sistema LÊ a pasta e atualiza as referências (tabela `referencias`, origem
@@ -261,6 +261,12 @@ export async function sincronizarObsidian(pastaNova?: string): Promise<Resultado
         dados,
       };
       const atual = porArquivo.get(relativo);
+      // Chaves gravadas pelo sistema (o mecanismo de gancho classificado, D61) não vêm da nota: ficam enquanto o
+      // texto for o mesmo que foi classificado; se o texto mudou, saem e a referência volta a ficar sem classificação.
+      const doSistema = Object.fromEntries(
+        Object.entries((atual?.dados ?? {}) as Record<string, string>).filter(([k]) => (CHAVES_DO_SISTEMA as readonly string[]).includes(k)),
+      );
+      if (doSistema.mecanismo_sistema_base === baseDoTexto(novo.texto)) Object.assign(novo.dados, doSistema);
       if (!atual) {
         await db.insert(referencias).values({ ...novo, origem: "obsidian", arquivo: relativo });
         r.criadas++;

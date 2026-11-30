@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "000588bd-a77e-44eb-b728-83ccd7f174d8",
+  "prevIds": [
+    "be5b6172-3503-4b58-8e77-3d6f32b6a6f0"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "editada"
+      ],
+      "writes": [
+        "s|col|public.conceitos.editada",
+        "n|col|public.conceitos.editada",
+        "s|col|public.conceitos.editado",
+        "n|col|public.conceitos.editado"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"editada\"]",
+      "set": {
+        "name": "editado"
+      }
+    }
+  ]
+}
