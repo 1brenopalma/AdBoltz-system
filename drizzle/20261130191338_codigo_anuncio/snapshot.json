@@ -1,0 +1,235 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "c2be8927-a935-4181-b7a4-562bbf0846b6",
+  "prevIds": [
+    "000588bd-a77e-44eb-b728-83ccd7f174d8"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "sigla"
+      ],
+      "writes": [
+        "s|col|public.clientes.sigla",
+        "n|col|public.clientes.sigla",
+        "e|col|public.clientes.sigla"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "siglas_anteriores"
+      ],
+      "writes": [
+        "s|col|public.clientes.siglas_anteriores",
+        "n|col|public.clientes.siglas_anteriores",
+        "e|col|public.clientes.siglas_anteriores"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "ultimo_lote"
+      ],
+      "writes": [
+        "s|col|public.clientes.ultimo_lote",
+        "n|col|public.clientes.ultimo_lote",
+        "e|col|public.clientes.ultimo_lote"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "lotes",
+        "numero"
+      ],
+      "writes": [
+        "s|col|public.lotes.numero",
+        "n|col|public.lotes.numero",
+        "e|col|public.lotes.numero"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "clientes"
+      ],
+      "writes": [
+        "s|uq|public.clientes.clientes_sigla_key",
+        "n|uq|public.clientes.clientes_sigla_key",
+        "e|uq|public.clientes.clientes_sigla_key",
+        "n|con|public.clientes.clientes_sigla_key",
+        "n|rel|public.clientes_sigla_key"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.clientes.sigla"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "lotes",
+        "lotes_cliente_numero"
+      ],
+      "writes": [
+        "s|idx|public.lotes_cliente_numero",
+        "n|idx|public.lotes_cliente_numero",
+        "e|idx|public.lotes_cliente_numero",
+        "n|rel|public.lotes_cliente_numero"
+      ],
+      "reads": [
+        "n|tbl|public.lotes",
+        "n|sch|public",
+        "n|col|public.lotes.cliente_id",
+        "n|col|public.lotes.numero"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "sigla",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "siglas_anteriores",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "ultimo_lote",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "numero",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "lotes",
+        "name": "lotes_cliente_numero",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "cliente_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "numero",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "clientes_sigla_key",
+        "nameExplicit": false,
+        "columns": [
+          "sigla"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
+import { proximoNumeroDeLote } from "@/lib/codigo-anuncio-banco";
 import {
   analises,
   campanhas,
@@ -661,6 +662,7 @@ export const FERRAMENTAS: Ferramenta[] = [
             metodoGlobalId: global.id,
             metodoClienteId: doCliente?.id ?? null,
             pedido: { quantidade: 1, midias: [e.midia as Midia], duracoes: e.duracao ? [e.duracao] : [], observacao: "Lote aberto pelo chat." },
+            numero: await proximoNumeroDeLote(db, e.clienteId),
           })
           .returning({ id: lotes.id });
         loteId = novo.id;

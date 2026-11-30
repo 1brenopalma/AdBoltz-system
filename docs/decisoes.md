@@ -940,3 +940,21 @@ Junto com isso:
 **Descartado:** trava do sistema operacional (no Windows o Node abre arquivos compartilhados, não segura); só a regra de trabalho, sem trava (depende de cada sessão obedecer).
 **Conferido:** migração testada numa cópia com o migrador do drizzle (34 e 61 textos trocados, 163 partes na mesma ordem, 48 conceitos), aplicada com a trava; `generate` depois: "No schema changes"; typecheck e lint limpos. Cópia do banco antes: `data/copias-banco/2026-11-30-1559-antes-fatia2`. **Não conferido:** um roteiro escrito com os textos novos (pago; fica para a validação das Fatias 2 a 5).
 **Custo:** US$ 0,043 (classificação).
+
+
+## D62. Código do conceito no nome do anúncio (primeira parte da D18) (2026-11-30)
+
+**Contexto:** terceira fatia da tarefa dos conceitos (D60). Para saber qual conceito vendeu, cada anúncio no ar precisa levar no nome algo que o sistema consiga ler de volta. `meta_metricas.anuncio_nome` já esperava um código, mas nenhum roteiro tinha.
+**Decisão:**
+- **Código** `SIGLA-L<lote>-C<ordem do conceito, 2 dígitos>-v<versão do roteiro>`, e `-H1`, `-H2`, `-H3` por gancho (para quando os ganchos forem anúncios separados). Ex.: `UOL-L1-C07-v2-H1`.
+- **Sigla do cliente** (`clientes.sigla`), de 2 a 5 letras ou números, única entre os clientes contando as siglas anteriores. Siglas aprovadas pelo Breno: UOL Host `UOL`, Atlhetica Nutrition `ATL`, Growper · Revisional `GRV`, Growper · Empresarial `GEM`, Growper · Captação Revisional `GCR`, Growper · Captação Empresarial `GCE`. Trava quando o cliente tem roteiro; "Trocar sigla" pede confirmação e guarda a antiga em `clientes.siglas_anteriores`, que a leitura continua aceitando.
+- **Número do lote por cliente** (`lotes.numero`, L1, L2...), preenchido pela ordem de criação; o próximo vem do contador `clientes.ultimo_lote`, que só sobe, para um lote excluído não devolver o número a outro. A tela Copy mostra o número junto de cada lote.
+- **Nome sugerido do anúncio:** código do gancho mais etiquetas, separados por " | ": força da dor, formato e mecanismo daquele gancho. Ex.: `UOL-L1-C07-v2-H1 | dor-forte | falando-para-camera | pergunta`. Persona e dor ficam de fora até a criação de conceitos devolver um rótulo curto para cada uma (Fatia 5); estrutura, forma do CTA e exploração entram quando existirem, sem mudar o código.
+- **Limite de 200 caracteres** no nome: a documentação oficial do objeto Ad não dá limite para o `name` nem proíbe caracteres (só diz que aceita emoji); uma fonte de terceiros fala em 400. O código vem primeiro e nunca é cortado; se passar, saem etiquetas do fim.
+- **Mecanismo de cada gancho** na saída do roteiro (`mecanismosGanchos`, da lista fixa da D61), além da mecânica em texto livre. Nova checagem por código: os 3 ganchos têm mecanismos diferentes.
+- **Leitura de volta** (`acharPeloNome`): acha o código em qualquer ponto do nome (tolera o que o gestor de tráfego acrescentar, maiúscula ou minúscula) e devolve o roteiro, o conceito e o gancho; aceita siglas anteriores.
+- **Tela:** o documento do roteiro mostra os 3 nomes prontos, cada um com botão de copiar; sem sigla, avisa onde definir. A sigla fica no Estudo, pasta Cliente, aba Dados.
+**Descartado:** número do lote calculado como "maior + 1" (excluir o último lote faria o seguinte repetir o número); persona e dor cortadas por tamanho no nome (cortariam ideias no meio).
+**Conferido:** migração `20261130191338_codigo_anuncio` testada numa cópia e aplicada com a trava (Growper · Revisional L1 a L3, UOL Host L1, Atlhetica L1; contagens iguais); `generate` depois sem diferenças; leitura de volta testada com nome com prefixo e sufixo, minúsculas, roteiro inexistente e sem código; troca de sigla testada numa cópia (recusa sem confirmação, recusa sigla de outro cliente e sigla antiga de outro, aceita a troca e a antiga continua achando o roteiro); telas conferidas no navegador. Cópia do banco antes: `data/copias-banco/2026-11-30-1612-antes-fatia3`.
+**Não conferido:** um roteiro novo com os mecanismos (pago); a leitura com nomes reais vindos da Meta (sincronização ainda não existe, Fatia 7).
+**Custo:** zero.

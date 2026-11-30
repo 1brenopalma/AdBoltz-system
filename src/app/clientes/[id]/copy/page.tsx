@@ -32,7 +32,8 @@ import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, NOME_MIDIA } from "@/lib/conceito
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
-import { ESCRITA } from "@/lib/roteiro";
+import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
+import { codigoDoRoteiro, nomesDosAnuncios } from "@/lib/codigo-anuncio";
 
 // Copy do cliente (D42): em cima, um cartão por ação (criar campanha, criar conceitos, criar roteiros); embaixo, as
 // pastas do que já foi produzido (conceitos, roteiros, arquivados). Tudo abre num painel por cima da tela.
@@ -50,7 +51,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const db = await getDb();
   const { rodando, temChave } = await situacao(id);
   const regras = await metodoAtual(id);
-  const compliance = (await carregarCliente(id)).compliance?.trim() ?? "";
+  const cliente = await carregarCliente(id);
+  const compliance = cliente.compliance?.trim() ?? "";
   const todosFormatos = await listarFormatosAnuncio();
   const escolhas = await escolhasDeFormato(id);
   const [analise] = await db
@@ -130,6 +132,15 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             motivo: r.motivo,
             custoUsd: r.custoUsd,
             criadoEm: r.criadoEm.toISOString(),
+            // Nome sugerido do anúncio de cada gancho (D62). Sem sigla do cliente ou número do lote, fica vazio.
+            nomesAnuncio:
+              cliente.sigla && l.numero
+                ? nomesDosAnuncios(
+                    codigoDoRoteiro({ sigla: cliente.sigla, lote: l.numero, ordem: d.ordem, versao: r.versao }),
+                    { forcaDor: d.forcaDor, formato: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome },
+                    (r.conteudo as Partial<ConteudoRoteiro>).mecanismosGanchos ?? [],
+                  )
+                : [],
           })),
       }));
   const apoioDoLote = (l: LoteCompleto) => `${l.conceitos.length} conceitos${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}`;

@@ -17,6 +17,8 @@ import {
 } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { NOME_MIDIA } from "@/lib/conceitos";
+import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
+import { CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, type Mecanismo } from "@/lib/mecanismos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
@@ -52,6 +54,11 @@ export const SaidaRoteiro = z.object({
     .describe("Vídeo: uma linha por fala. Estático e carrossel: descrição visual de cada peça em cena; fala vazia."),
   legenda: z.object({ titulo: z.string(), textoPrincipal: z.string() }),
   mecanicaGanchos: z.array(z.string()).describe("Por que cada gancho funciona, um por gancho."),
+  mecanismosGanchos: z
+    .array(z.string())
+    .describe(
+      `Exatamente 3, um por gancho, na ordem: a chave do mecanismo do gancho, da lista do método (${CHAVES_MECANISMO.join(", ")}). Os 3 ganchos têm mecanismos diferentes. O contraste "não é X, é Y" conta como contrario.`,
+    ),
   fatosUsados: z
     .array(z.object({ fato: z.string(), evidencia: z.string() }))
     .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código da evidência."),
@@ -140,7 +147,14 @@ export function montarTexto(formato: string, c: ConteudoRoteiro): string {
       .join("\n")}`,
   );
   notas.push(`**Legenda do anúncio**\nTítulo: ${c.legenda.titulo}\nTexto principal: ${c.legenda.textoPrincipal}`);
-  notas.push(`**Mecânica dos ganchos**\n${c.mecanicaGanchos.map((m, i) => `H${i + 1}: ${m}`).join("\n")}`);
+  notas.push(
+    `**Mecânica dos ganchos**\n${c.mecanicaGanchos
+      .map((m, i) => {
+        const mecanismo = nomeDoMecanismo(c.mecanismosGanchos?.[i]);
+        return `H${i + 1}${mecanismo ? ` (${mecanismo})` : ""}: ${m}`;
+      })
+      .join("\n")}`,
+  );
   const palavrasCorpo = falasDepoisDosGanchos(c).reduce((s, f) => s + contarPalavras(f), 0);
   notas.push(
     `**Contagem de palavras**\n${c.ganchos.map((g, i) => `H${i + 1}: ${contarPalavras(g)}`).join(" · ")} · Depois dos ganchos: ${palavrasCorpo}`,
@@ -187,6 +201,18 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     ok: travessoes === 0,
     detalhe: travessoes ? `${travessoes} travessão(ões) no texto que vai ao ar.` : "Nenhum.",
   });
+
+  // Os 3 ganchos com mecanismos diferentes (D62), para o teste em campo dizer qual mecanismo prende.
+  // Roteiros anteriores não trazem o mecanismo: a regra só aparece quando ele veio.
+  if (c.mecanismosGanchos?.length) {
+    const lidos = c.ganchos.map((_, i) => normalizarMecanismo(c.mecanismosGanchos[i]));
+    const validos = lidos.filter((m): m is Mecanismo => Boolean(m));
+    itens.push({
+      regra: "Ganchos com mecanismos diferentes",
+      ok: lidos.length === 3 && validos.length === 3 && new Set(validos).size === 3,
+      detalhe: lidos.map((m, i) => `H${i + 1}: ${m ? MECANISMOS[m].nome : "fora da lista"}`).join(" · ") + ".",
+    });
+  }
 
   itens.push({
     regra: "Três ganchos",

@@ -35,6 +35,12 @@ export const clientes = pgTable("clientes", {
   metaConta: jsonb("meta_conta"),
   // Endereços e termos das fontes de fala do público, guardados para coletar de novo sem digitar (D45).
   fontesColeta: jsonb("fontes_coleta").$type<FontesColeta>(),
+  // Sigla do cliente no código do anúncio (D62, ex.: UOL em UOL-L3-C07-v2-H1). Única entre os clientes, contando as
+  // anteriores. Trava depois do primeiro roteiro; trocar guarda a antiga em siglasAnteriores, que a leitura aceita.
+  sigla: text("sigla").unique(),
+  siglasAnteriores: jsonb("siglas_anteriores").$type<string[]>().notNull().default([]),
+  // Último número de lote dado neste cliente: o próximo lote é este + 1, e um número nunca volta (D62).
+  ultimoLote: integer("ultimo_lote").notNull().default(0),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -222,22 +228,28 @@ export const referencias = pgTable("referencias", {
 });
 
 // Um lote de criativos: primeiro os conceitos (aprovados pelo Breno), depois os roteiros.
-export const lotes = pgTable("lotes", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  clienteId: uuid("cliente_id")
-    .notNull()
-    .references(() => clientes.id, { onDelete: "cascade" }),
-  execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
-  analiseId: uuid("analise_id").references(() => analises.id, { onDelete: "set null" }),
-  // Campanha do lote (nula = criativos da base, sem campanha).
-  campanhaId: uuid("campanha_id").references(() => campanhas.id, { onDelete: "set null" }),
-  // Versões do método usadas, para saber depois com que regras o lote foi feito.
-  metodoGlobalId: uuid("metodo_global_id").references(() => metodos.id, { onDelete: "set null" }),
-  metodoClienteId: uuid("metodo_cliente_id").references(() => metodos.id, { onDelete: "set null" }),
-  // quantidade, midias, formatosAnuncio, durações, estruturas (só lotes antigos), observação do Breno
-  pedido: jsonb("pedido").notNull(),
-  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
-});
+export const lotes = pgTable(
+  "lotes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clienteId: uuid("cliente_id")
+      .notNull()
+      .references(() => clientes.id, { onDelete: "cascade" }),
+    execucaoId: uuid("execucao_id").references(() => execucoes.id, { onDelete: "set null" }),
+    analiseId: uuid("analise_id").references(() => analises.id, { onDelete: "set null" }),
+    // Campanha do lote (nula = criativos da base, sem campanha).
+    campanhaId: uuid("campanha_id").references(() => campanhas.id, { onDelete: "set null" }),
+    // Versões do método usadas, para saber depois com que regras o lote foi feito.
+    metodoGlobalId: uuid("metodo_global_id").references(() => metodos.id, { onDelete: "set null" }),
+    metodoClienteId: uuid("metodo_cliente_id").references(() => metodos.id, { onDelete: "set null" }),
+    // quantidade, midias, formatosAnuncio, durações, estruturas (só lotes antigos), observação do Breno
+    pedido: jsonb("pedido").notNull(),
+    // Número do lote dentro do cliente (L1, L2...), dado pela ordem de criação (D62). Vai no código do anúncio.
+    numero: integer("numero"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("lotes_cliente_numero").on(t.clienteId, t.numero)],
+);
 
 // Conceito de um criativo: o que será escrito, antes de escrever (nome antigo na D60).
 export const conceitos = pgTable("conceitos", {

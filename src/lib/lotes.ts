@@ -11,6 +11,8 @@ type Roteiro = typeof roteiros.$inferSelect;
 export type LoteCompleto = {
   id: string;
   titulo: string;
+  // Número do lote no cliente (L1, L2...); nulo só se a migração da D62 não rodou.
+  numero: number | null;
   criadoEm: Date;
   campanha: string | null;
   pedido: PedidoLote;
@@ -29,9 +31,10 @@ export type LoteCompleto = {
   roteirosReprovados: number;
 };
 
-// Nome do lote na tela: a campanha (ou "Oferta padrão") e o dia em que foi pedido.
-export function tituloDoLote(campanha: string | null, criadoEm: Date): string {
-  return `${campanha ?? "Oferta padrão"} · ${dataHora(criadoEm).slice(0, 5)}`;
+// Nome do lote na tela: o número do lote no cliente (o mesmo do código do anúncio, D62), a campanha (ou
+// "Oferta padrão") e o dia em que foi pedido.
+export function tituloDoLote(numero: number | null, campanha: string | null, criadoEm: Date): string {
+  return `${numero ? `L${numero} · ` : ""}${campanha ?? "Oferta padrão"} · ${dataHora(criadoEm).slice(0, 5)}`;
 }
 
 // As mídias pedidas no lote, por extenso.
@@ -74,7 +77,8 @@ export async function lotesDoCliente(clienteId: string): Promise<LoteCompleto[]>
     const campanha = l.campanhaId ? (nomes.get(l.campanhaId) ?? null) : null;
     return {
       id: l.id,
-      titulo: tituloDoLote(campanha, l.criadoEm),
+      titulo: tituloDoLote(l.numero, campanha, l.criadoEm),
+      numero: l.numero,
       criadoEm: l.criadoEm,
       campanha,
       pedido: l.pedido as PedidoLote,

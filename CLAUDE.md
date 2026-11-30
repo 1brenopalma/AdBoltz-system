@@ -74,6 +74,7 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - Regra de fatos (D58): só o fato da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido) precisa sair das evidências. Quem fala e a cena são livres, inclusive cliente encenado; a checagem não conta isso como falta.
 - A escrita usa sempre o método atual; a execução guarda `metodoGlobalId` e `metodoClienteId` em `parametros`.
 - O método global não cita exemplos de nicho (D24). Compliance é por cliente (`clientes.compliance`, pasta Regras da tela Estudo, D40): quando preenchido, entra na criação de conceitos e na escrita como obrigatório e vira regra da checagem; vazio, não há regra de compliance.
+- Mecanismo de cada gancho (D62): a saída do roteiro traz `mecanismosGanchos` (chaves de `src/lib/mecanismos.ts`), que entra no nome do anúncio; a checagem por código confere que os 3 ganchos têm mecanismos diferentes (roteiros antigos, sem o campo, não têm essa regra).
 - Exclusão (D44): `excluirLote`, `excluirConceito` e `excluirRoteiro` em `src/app/acoes-criativos.ts` apagam de verdade, sem desfazer, e recusam com execução rodando no cliente. Na tela, `BotaoExcluir` (`src/components/botao-excluir.tsx`), discreto, no fim de cada item aberto, sempre com confirmação que diz o que some.
 - A fazer: transformar motivos de reprovação em regras sugeridas para o método. Lista de formatos de estático (o Breno vai enviar; hoje só 3 formatos servem a estático).
 
@@ -95,7 +96,7 @@ Um trecho só é marcado `verificado` quando o código o encontra no texto da p�
 - Tabelas: `meta_campanhas` (campanhas da conta, id da Meta; não confundir com `campanhas`, as ofertas pontuais da Copy) e `meta_metricas` (uma linha por anúncio e dia, com `acoes` e `valores` inteiros da Meta para escolher o resultado de cada campanha na leitura).
 - Ações em `src/app/acoes-desempenho.ts`. Estado: conexão e lista de campanhas construídas, não testadas com conta real; sincronização diária dos números a fazer.
 - Dashboard (D21): leitura e contas em `src/lib/desempenho.ts` (`resumir`, `TIPOS` de resultado por objetivo, `exemplo` enquanto não há números), gráfico em `src/components/grafico-diario.tsx`. Sem números da conta, a tela usa o exemplo com aviso; o exemplo nunca vai para o banco.
-- Cada roteiro vai ganhar um código no nome do anúncio, para ligar o desempenho ao roteiro e ao conceito (D18).
+- Código do anúncio (D62, primeira parte da D18): `src/lib/codigo-anuncio.ts` (montar, nomear e ler de volta, sem banco) e `src/lib/codigo-anuncio-banco.ts` (número do lote, regras da sigla, `acharPeloNome`). Código `SIGLA-L<lote>-C<ordem>-v<versão>`, com `-H1` a `-H3` por gancho; o nome sugerido é o código do gancho mais etiquetas (força da dor, formato, mecanismo do gancho), até 200 caracteres, cortando etiquetas do fim. `clientes.sigla` é única contando `siglas_anteriores`; trava quando o cliente tem roteiro e a troca guarda a antiga, que a leitura aceita (`FormSigla` na pasta Cliente, aba Dados). `lotes.numero` vem do contador `clientes.ultimo_lote`, que só sobe (lote excluído não devolve o número). O documento do roteiro mostra os 3 nomes com botão de copiar. A sincronização dos números da Meta ainda não existe.
 
 ## Segurança
 

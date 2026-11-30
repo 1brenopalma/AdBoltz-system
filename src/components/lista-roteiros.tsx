@@ -18,6 +18,8 @@ export type RoteiroTela = {
   motivo: string | null;
   custoUsd: number;
   criadoEm: string;
+  // Nome sugerido do anúncio de cada gancho (D62): código mais etiquetas. Vazio se o cliente não tem sigla.
+  nomesAnuncio: string[];
 };
 
 export type ItemRoteiros = {
@@ -330,6 +332,20 @@ function Documento({
             </section>
 
             <section className="space-y-2 border-t border-zinc-200 pt-4">
+              <h3 className="font-semibold text-zinc-900">Nome do anúncio</h3>
+              {vista.nomesAnuncio.length ? (
+                <ul className="space-y-1.5">
+                  {vista.nomesAnuncio.map((nome) => (
+                    <NomeDoAnuncio key={nome} nome={nome} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-zinc-500">Defina a sigla do cliente no Estudo (pasta Cliente, aba Dados) para gerar o código.</p>
+              )}
+              <p className="text-xs text-zinc-500">Um anúncio por gancho. O código no começo liga o desempenho na Meta a este roteiro.</p>
+            </section>
+
+            <section className="space-y-2 border-t border-zinc-200 pt-4">
               <h3 className="font-semibold text-zinc-900">
                 Checagem de regras{" "}
                 <span className="font-normal text-zinc-500">
@@ -401,5 +417,30 @@ function Documento({
       </div>
     </div>,
     document.body,
+  );
+}
+
+// Um nome de anúncio com o botão de copiar ao lado.
+function NomeDoAnuncio({ nome }: { nome: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <li className="flex items-start gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
+      <code className="min-w-0 flex-1 font-mono text-xs leading-5 break-all text-zinc-800">{nome}</code>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard
+            .writeText(nome)
+            .then(() => {
+              setCopiado(true);
+              setTimeout(() => setCopiado(false), 1500);
+            })
+            .catch(() => {});
+        }}
+        className="shrink-0 rounded-full border border-zinc-300 px-2.5 py-0.5 text-xs text-zinc-700 hover:bg-zinc-100"
+      >
+        {copiado ? "Copiado" : "Copiar"}
+      </button>
+    </li>
   );
 }

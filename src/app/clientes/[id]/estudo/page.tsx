@@ -21,6 +21,7 @@ import { EditorMetodo } from "@/components/editor-metodo";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { FormCompliance } from "@/components/form-compliance";
 import { FormFoto } from "@/components/form-foto";
+import { FormSigla } from "@/components/form-sigla";
 import { RankingAnunciantes } from "@/components/ranking-anunciantes";
 import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { ListaEvidencias } from "@/components/lista-evidencias";
@@ -36,6 +37,7 @@ import { COLETA_META, DESCOBERTA_META, paginaDoAnunciante, type ResultadoDescobe
 import { dataHora } from "@/lib/formato";
 import { custoMaximoExtracao, PRECO_EXTRACAO } from "@/lib/material";
 import { metodoAtual } from "@/lib/metodo";
+import { siglaTravada } from "@/lib/codigo-anuncio-banco";
 import { formatarUsd } from "@/lib/precos";
 
 const NOME_FONTE: Record<string, string> = {
@@ -83,6 +85,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = await getDb();
   const cliente = await carregarCliente(id);
+  const siglaFixa = await siglaTravada(id);
   const { rodando, temChave, temApify, temYoutube } = await situacao(id);
   const regras = await metodoAtual(id);
   const compliance = cliente.compliance?.trim() ?? "";
@@ -545,6 +548,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                             <Linha rotulo="Público imaginado" valor={cliente.publico} />
                           </dl>
                         </div>
+                        <FormSigla clienteId={cliente.id} sigla={cliente.sigla} travada={Boolean(cliente.sigla) && siglaFixa} anteriores={cliente.siglasAnteriores ?? []} />
                         <details className="rounded-xl border border-zinc-200" open={!cliente.descricao}>
                           <summary className="cursor-pointer rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-900 hover:bg-zinc-100/60">Editar dados</summary>
                           <form action={atualizarCliente.bind(null, cliente.id)} className="grid gap-3 border-t border-zinc-200 p-3 sm:grid-cols-2">

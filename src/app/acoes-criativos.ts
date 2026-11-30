@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
+import { proximoNumeroDeLote } from "@/lib/codigo-anuncio-banco";
 import { analises, campanhas, clientes, conceitos, execucoes, formatosAnuncio, lotes, materiais, referencias, roteiros } from "@/db/schema";
 import { validarReferencia } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
@@ -135,6 +136,7 @@ export async function iniciarConceitos(clienteId: string, pedidoBruto: PedidoLot
       metodoClienteId: doCliente?.id ?? null,
       campanhaId: pedido.campanhaId ?? null,
       pedido,
+      numero: await proximoNumeroDeLote(db, clienteId),
     })
     .returning({ id: lotes.id });
   await db

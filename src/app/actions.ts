@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
+import { definirSigla } from "@/lib/codigo-anuncio-banco";
 import { analises, clientes, evidencias, execucoes } from "@/db/schema";
 import { abrirExtracao, executarExtracaoMaterial, substituirColetasAnteriores } from "@/lib/material";
 import { COLETA_WEB, executarColetaWeb } from "@/lib/coleta-web";
@@ -67,6 +68,17 @@ export async function atualizarCliente(clienteId: string, form: FormData) {
     .where(eq(clientes.id, clienteId));
   revalidatePath("/", "layout");
   redirect(`/clientes/${clienteId}/estudo`);
+}
+
+// Sigla do cliente no código do anúncio (D62). Devolve o erro em vez de lançar, para o formulário mostrar.
+export async function salvarSigla(clienteId: string, sigla: string, trocar: boolean): Promise<{ erro?: string; sigla?: string }> {
+  try {
+    const nova = await definirSigla(clienteId, sigla, trocar);
+    revalidatePath("/clientes/[id]", "layout");
+    return { sigla: nova };
+  } catch (erro) {
+    return { erro: erro instanceof Error ? erro.message : String(erro) };
+  }
 }
 
 export async function iniciarColetaWeb(clienteId: string) {
