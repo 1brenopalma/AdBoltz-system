@@ -10,10 +10,12 @@ import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { gravarPersonas, personasAtuais, personasComApoio } from "@/lib/personas";
 import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
+import { montarEntradaConceitos } from "@/lib/conceitos";
 
 // "Refazer personas" (D68, P3, caminho B): uma chamada só de personas, mais barata que a análise inteira. Lê os itens e
 // as frases da última análise e as evidências de quem fala ou de quem vende (público, material do cliente, site do
-// cliente), sem os anúncios dos concorrentes, que são a maior parte da entrada da análise. Usa as regras da P4.
+// cliente). Dos anúncios dos concorrentes, que são a maior parte da entrada da análise, vai só um resumo dos 15 há mais
+// tempo no ar (os mesmos da criação de conceitos): mostram quem os concorrentes tentam atrair. Usa as regras da P4.
 
 export const REFAZER = {
   modelo: "claude-opus-5-5",
@@ -39,6 +41,7 @@ Regras:
 ${REGRAS_PERSONAS}
 - Material do cliente é a visão de dentro sobre quem compra (call de onboarding, briefing): dê peso a ele. O site do cliente mostra a oferta e para quem ela é anunciada, não quem compra.
 - Reclamações contra o próprio cliente mostram quem já é cliente, mas não viram a motivação da persona.
+- O resumo dos anúncios dos concorrentes há mais tempo no ar (sem código) mostra quem eles tentam atrair: é sinal de possível cliente e ajuda a achar motivação e gatilho, mas sozinho não cria persona nem sustenta força alta.
 - Lacunas: diga com franqueza o que faltou para confirmar as personas.`;
 
 export type EntradaRefazer = {
@@ -93,6 +96,18 @@ export async function montarEntradaRefazer(clienteId: string): Promise<EntradaRe
   ];
   for (const e of lista) {
     linhas.push("", `[${codigoDoId.get(e.id)}] fonte: ${e.fonte} | ${e.titulo ?? ""}`, e.observacao ? `nota: ${e.observacao}` : "", `trecho: ${e.trecho}`);
+  }
+  // Resumo dos anúncios dos concorrentes há mais tempo no ar: anunciante, dias no ar e o começo da fala ou da legenda.
+  const { maisAntigos } = await montarEntradaConceitos(clienteId);
+  if (maisAntigos.length) {
+    linhas.push("", `# ANÚNCIOS DOS CONCORRENTES HÁ MAIS TEMPO NO AR (${maisAntigos.length}, resumo, sem código)`);
+    for (const a of maisAntigos) {
+      const m = (a.metadados ?? {}) as { anunciante?: string; diasNoAr?: number | null };
+      const texto = a.trecho.replace(/\s+/g, " ");
+      const i = texto.indexOf("Fala do vídeo:");
+      const comeco = (i >= 0 ? texto.slice(i + "Fala do vídeo:".length) : texto).trim().slice(0, 200);
+      linhas.push(`- [${[m.anunciante ?? a.titulo, m.diasNoAr != null ? `${m.diasNoAr} dias no ar` : null].filter(Boolean).join(" · ")}] ${comeco}`);
+    }
   }
   return { analiseId: analise.id, texto: linhas.filter((l) => l !== "").join("\n"), codigos, evidencias: lista.length, novas };
 }
