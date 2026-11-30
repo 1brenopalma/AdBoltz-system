@@ -205,7 +205,7 @@ function Refazer({
       </div>
       <p className="text-xs text-zinc-500">
         {refazer.desabilitado ??
-          `Uma chamada ao Claude, só das personas, com as regras de motivação, sinal e gatilho de compra. Lê os itens da análise e ${refazer.evidencias} evidências de público, material e site do cliente, sem os anúncios dos concorrentes. As personas atuais vão para Arquivadas${editadas ? `, inclusive as ${editadas} que você editou` : ""}.`}
+          `Uma chamada ao Claude, só das personas, com as regras de motivação, sinal e gatilho de compra. Lê os itens da análise e ${refazer.evidencias} evidências de público, material e site do cliente, mais um resumo dos 15 anúncios de concorrentes há mais tempo no ar. As personas atuais vão para Arquivadas${editadas ? `, inclusive as ${editadas} que você editou` : ""}.`}
       </p>
     </div>
   );

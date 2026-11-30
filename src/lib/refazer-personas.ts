@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { analises, clientes, evidencias, execucoes } from "@/db/schema";
-import { limparPersonas, Persona, REGRAS_PERSONAS, type AnaliseGuardada } from "@/lib/analise";
+import { codigosContraCliente, limparPersonas, Persona, REGRAS_PERSONAS, type AnaliseGuardada } from "@/lib/analise";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { gravarPersonas, personasAtuais, personasComApoio } from "@/lib/personas";
@@ -51,6 +51,8 @@ export type EntradaRefazer = {
   codigos: Record<string, string>;
   evidencias: number;
   novas: number;
+  // Códigos citados nas reclamações contra o cliente da análise: não contam como fala de compra.
+  contraCliente: Set<string>;
 };
 
 // Monta o pedido: a análise (sem personas, concorrentes, saturação e anúncios) e as evidências das três fontes.
@@ -109,7 +111,14 @@ export async function montarEntradaRefazer(clienteId: string): Promise<EntradaRe
       linhas.push(`- [${[m.anunciante ?? a.titulo, m.diasNoAr != null ? `${m.diasNoAr} dias no ar` : null].filter(Boolean).join(" · ")}] ${comeco}`);
     }
   }
-  return { analiseId: analise.id, texto: linhas.filter((l) => l !== "").join("\n"), codigos, evidencias: lista.length, novas };
+  return {
+    analiseId: analise.id,
+    texto: linhas.filter((l) => l !== "").join("\n"),
+    codigos,
+    evidencias: lista.length,
+    novas,
+    contraCliente: codigosContraCliente(conteudo.reclamacoesContraCliente, conteudo.frases),
+  };
 }
 
 export function custoMaximoRefazer(entrada: Pick<EntradaRefazer, "texto">): number {
@@ -177,7 +186,7 @@ export async function executarRefazerPersonas(execucaoId: string): Promise<void>
     if (!lida.success) throw new Error("As personas vieram num formato inesperado. Nada foi trocado.");
     if (lida.data.personas.length === 0) throw new Error("O Claude não devolveu nenhuma persona. Nada foi trocado.");
 
-    const { personas, avisos } = limparPersonas(lida.data.personas, (c) => c in entrada.codigos);
+    const { personas, avisos } = limparPersonas(lida.data.personas, (c) => c in entrada.codigos, entrada.contraCliente);
     for (const a of avisos) registrar("aviso", a);
     const editadas = (await personasAtuais(clienteId)).filter((p) => p.editada).length;
     await gravarPersonas(clienteId, entrada.analiseId, personas, entrada.codigos);

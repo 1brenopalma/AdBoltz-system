@@ -164,6 +164,8 @@ export type AnaliseGuardada = Omit<Saida, "frases" | "reclamacoesContraCliente" 
 export const REGRAS_PERSONAS = `- Personas: grupos de quem compra que se diferenciam pela situação e pela motivação central, não por idade ou gênero inventados. Cada uma precisa aparecer nas evidências (de preferência em falas de quem compra ou no que o cliente contou sobre quem compra). Não invente persona para completar a quantidade.
 - Motivação central: o que move a pessoa a comprar. Pode ser uma dor, um desejo, um momento de vida (abrir um negócio, conseguir o primeiro cliente, trocar de fornecedor, uma mudança no trabalho) ou status. Diga o tipo. Duas personas não podem ter a mesma motivação central, e as personas não podem ter todas o mesmo tipo de motivação quando as evidências mostrarem mais de um.
 - Sinal de compra: separe as falas de quem comprou ou usa ("contratei", "migrei", "uso há dois anos", "pagava X por mês") das falas de quem só tem dúvida ou reclama. Comentário embaixo de tutorial e reclamação mostram quem comenta, não necessariamente quem compra. Em evidenciasCompra vão só as falas de compra, uso ou intenção explícita de comprar ("vou contratar", "estou vendo de contratar").
+- Fala de compra mostra pagamento ou uso pago desta categoria de produto. Quem fez sozinho ou de graça (ferramenta gratuita, seguindo um tutorial) é "só dúvida ou reclamação", não compra.
+- Fala de quem deixou o próprio cliente, e qualquer evidência citada numa reclamação contra o cliente, não é fala de compra: fica fora de evidenciasCompra.
 - Força da persona: alta exige sinal de compra (comprou ou usa) ou intenção explícita. Persona sustentada só por dúvida ou reclamação não passa de média, por mais falas que tenha.
 - Gatilho de compra: o acontecimento que faz a pessoa comprar agora, como as evidências mostram.
 - Toda persona é uma hipótese até o resultado dos anúncios confirmar. Não esconda a fraqueza: se a persona só aparece em comentário, diga isso no "quem".`;
@@ -197,11 +199,16 @@ export function sinalCompraLimpo(t: string | null | undefined): SinalCompra | nu
 // Normaliza as personas que o Claude devolveu (D68, P4) e aplica por código as regras que dá para conferir:
 // sinal de compra sem fala de compra válida vira "só dúvida"; força alta sem sinal de compra cai para média.
 // Devolve também os avisos para os eventos. existe(codigo) diz se o código é de uma evidência enviada.
-export function limparPersonas(lista: z.infer<typeof Persona>[], existe: (codigo: string) => boolean) {
+// contraCliente: códigos citados em reclamações contra o próprio cliente (itens e frases); saem das falas de compra.
+export function limparPersonas(lista: z.infer<typeof Persona>[], existe: (codigo: string) => boolean, contraCliente: Set<string> = new Set()) {
   const avisos: string[] = [];
   const personas = lista.map((p) => {
     const consciencia = p.consciencia.trim().toLowerCase();
-    const evidenciasCompra = [...new Set(p.evidenciasCompra.map((c) => c.trim().toUpperCase()).filter(existe))];
+    const validas = [...new Set(p.evidenciasCompra.map((c) => c.trim().toUpperCase()).filter(existe))];
+    const evidenciasCompra = validas.filter((c) => !contraCliente.has(c));
+    if (evidenciasCompra.length < validas.length) {
+      avisos.push(`"${p.nome}": ${validas.length - evidenciasCompra.length} fala(s) de compra saíram por estarem numa reclamação contra o cliente.`);
+    }
     const declarado = sinalCompraLimpo(p.sinalCompra) ?? "duvida";
     const sinalCompra: SinalCompra = declarado !== "duvida" && evidenciasCompra.length === 0 ? "duvida" : declarado;
     let forca = forcaLimpa(p.forca);
@@ -223,6 +230,18 @@ export function limparPersonas(lista: z.infer<typeof Persona>[], existe: (codigo
   const tipos = new Set(personas.map((p) => p.tipoMotivacao));
   if (personas.length > 1 && tipos.size === 1) avisos.push(`Todas as personas vieram com o mesmo tipo de motivação (${TIPOS_MOTIVACAO[[...tipos][0]]}).`);
   return { personas, avisos };
+}
+
+// Códigos citados em reclamações contra o próprio cliente: os itens dessa lista e as frases marcadas contraCliente.
+export function codigosContraCliente(
+  reclamacoes: { evidencias: string[] }[] | undefined,
+  frases: { evidencia: string; contraCliente?: boolean }[],
+): Set<string> {
+  const norm = (c: string) => c.trim().toUpperCase();
+  return new Set([
+    ...(reclamacoes ?? []).flatMap((r) => r.evidencias.map(norm)),
+    ...frases.filter((f) => f.contraCliente).map((f) => norm(f.evidencia)),
+  ]);
 }
 
 const SISTEMA = `Você é estrategista de pesquisa de uma agência de criativos de anúncio no Brasil.
@@ -373,7 +392,11 @@ export async function executarAnalise(execucaoId: string): Promise<void> {
     });
     // Força e consciência vêm como texto; fora da lista, caem no valor do meio.
     const comForca = <T extends { forca: string }>(lista: T[]) => lista.map((i) => ({ ...i, forca: forcaLimpa(i.forca) }));
-    const { personas, avisos: avisosPersonas } = limparPersonas(saida.data.personas, (c) => porCodigo.has(c));
+    const { personas, avisos: avisosPersonas } = limparPersonas(
+      saida.data.personas,
+      (c) => porCodigo.has(c),
+      codigosContraCliente(saida.data.reclamacoesContraCliente, saida.data.frases),
+    );
     for (const a of avisosPersonas) registrar("aviso", a);
     const conteudo: AnaliseGuardada = {
       ...saida.data,
