@@ -88,7 +88,34 @@ export function textoDoHtml(html: string, base: string): { titulo: string; texto
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return { titulo, texto, links };
+  const faq = perguntasFrequentes(html);
+  return { titulo, texto: faq ? `${texto}\n\n${faq}` : texto, links };
+}
+
+// Respostas das perguntas frequentes que ficam só nos dados estruturados da página (JSON-LD do tipo FAQPage), fora do
+// texto visível: muitas vezes é onde estão as condições (D69, ficha do produto). Vão no fim do texto, para o código
+// conferir trechos delas como confere o resto da página.
+function perguntasFrequentes(html: string): string {
+  const linhas: string[] = [];
+  const visitar = (no: unknown) => {
+    if (Array.isArray(no)) return no.forEach(visitar);
+    if (!no || typeof no !== "object") return;
+    const o = no as Record<string, unknown>;
+    if (o["@type"] === "Question" && typeof o.name === "string") {
+      const resposta = (o.acceptedAnswer as { text?: unknown } | undefined)?.text;
+      if (typeof resposta === "string") linhas.push(`P: ${semMarcacao(o.name)}\nR: ${semMarcacao(resposta)}`);
+      return;
+    }
+    Object.values(o).forEach(visitar);
+  };
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      visitar(JSON.parse(m[1]));
+    } catch {
+      // JSON-LD quebrado: ignora o bloco.
+    }
+  }
+  return linhas.length ? `Perguntas frequentes da página:\n${linhas.join("\n")}` : "";
 }
 
 // Só endereços públicos da web: nada de arquivo local nem de máquina da rede interna.

@@ -1,10 +1,14 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, max } from "drizzle-orm";
 import { getDb } from "@/db";
-import { execucoes, itensFicha, produtos } from "@/db/schema";
-import { confirmavelEmBloco, hojeLocal, ORIGENS_ITEM, SITUACOES_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
+import { clientes, execucoes, itensFicha, produtos } from "@/db/schema";
+import { executarRascunhoFicha, prepararRascunho, RASCUNHO_FICHA, type PaginaPrevista } from "@/lib/rascunho-ficha";
+
+export type PreviaRascunho = { paginas: PaginaPrevista[]; esperado: number; maximo: number; navegador: number };
+import { confirmavelEmBloco, hojeLocal, SITUACOES_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
 
 // Ficha do produto (D69), parte 2: produtos e itens editados pelo Breno na aba Produto da pasta Cliente. Sem custo.
 
@@ -12,6 +16,7 @@ const revalidar = () => revalidatePath("/clientes/[id]", "layout");
 
 const texto = (form: FormData, campo: string, limite = 2000) => String(form.get(campo) ?? "").trim().slice(0, limite);
 const dataOuNulo = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const ORIGENS_MANUAIS: string[] = ["breno", "cliente"];
 
 async function semExecucaoRodando(clienteId: string) {
   const db = await getDb();
@@ -80,20 +85,29 @@ export async function salvarItem(clienteId: string, itemId: string | null, form:
     url: texto(form, "url", 500) || null,
     atualizadoEm: new Date(),
   };
+  // Origem escolhida na tela: "você" ou "o cliente disse". Página lida e evidência só vêm do sistema, nunca à mão.
+  const origemEscolhida = texto(form, "origem", 20);
   if (itemId) {
-    const [antes] = await db.select({ situacao: itensFicha.situacao }).from(itensFicha).where(and(eq(itensFicha.id, itemId), eq(itensFicha.clienteId, clienteId)));
+    const [antes] = await db.select().from(itensFicha).where(and(eq(itensFicha.id, itemId), eq(itensFicha.clienteId, clienteId)));
     if (!antes) throw new Error("Item não encontrado.");
+    const origem = ORIGENS_MANUAIS.includes(origemEscolhida) ? origemEscolhida : antes.origem;
+    // Item de página com texto ou URL mudados: o trecho conferido não garante mais o item; sai do confirmar em bloco.
+    const perdeuConferencia = antes.origem === "pagina" && (campos.texto !== antes.texto || campos.url !== antes.url);
     await db
       .update(itensFicha)
-      .set({ ...campos, ...(situacao !== antes.situacao ? { confirmadoEm: situacao === "confirmado" ? new Date() : null } : {}) })
+      .set({
+        ...campos,
+        origem,
+        ...(perdeuConferencia || origem !== "pagina" ? { verificado: false } : {}),
+        ...(situacao !== antes.situacao ? { confirmadoEm: situacao === "confirmado" ? new Date() : null } : {}),
+      })
       .where(eq(itensFicha.id, itemId));
   } else {
-    const origem = texto(form, "origem", 20);
     const [ultimo] = await db.select({ ordem: max(itensFicha.ordem) }).from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
     await db.insert(itensFicha).values({
       clienteId,
       ...campos,
-      origem: origem === "cliente" ? "cliente" : origem in ORIGENS_ITEM && origem !== "pagina" ? origem : "breno",
+      origem: ORIGENS_MANUAIS.includes(origemEscolhida) ? origemEscolhida : "breno",
       confirmadoEm: situacao === "confirmado" ? new Date() : null,
       ordem: (ultimo?.ordem ?? -1) + 1,
     });
@@ -130,5 +144,43 @@ export async function confirmarItensDoSiteDeHoje(clienteId: string) {
     .update(itensFicha)
     .set({ situacao: "confirmado", confirmadoEm: new Date(), atualizadoEm: new Date() })
     .where(inArray(itensFicha.id, ids));
+  revalidar();
+}
+
+// Rascunho da ficha pelo Claude (D69, parte 3). Preparar é grátis: lê o site só pela leitura direta e mostra as
+// páginas e o custo. Rodar é pago, com teto de RASCUNHO_FICHA.tetoUsd.
+export async function prepararRascunhoFicha(clienteId: string): Promise<PreviaRascunho> {
+  return prepararRascunho(clienteId);
+}
+
+export async function iniciarRascunhoFicha(clienteId: string, urls: string[]) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  await semExecucaoRodando(clienteId);
+  const db = await getDb();
+  const [cliente] = await db.select({ site: clientes.site }).from(clientes).where(eq(clientes.id, clienteId));
+  if (!cliente?.site) throw new Error("Preencha o site do cliente (pasta Cliente, aba Dados).");
+  // Só páginas do próprio site do cliente.
+  const dominio = new URL(/^https?:\/\//i.test(cliente.site) ? cliente.site : `https://${cliente.site}`).hostname.replace(/^www\./, "");
+  const validas = [...new Set(urls)]
+    .filter((u) => {
+      try {
+        return new URL(u).hostname.replace(/^www\./, "") === dominio;
+      } catch {
+        return false;
+      }
+    })
+    .slice(0, RASCUNHO_FICHA.maxPaginas + 1);
+  if (validas.length === 0) throw new Error("Nenhuma página do site do cliente para ler.");
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({
+      clienteId,
+      tipo: "rascunho_ficha",
+      status: "rodando",
+      modelo: RASCUNHO_FICHA.modelo,
+      parametros: { urls: validas, tetoUsd: RASCUNHO_FICHA.tetoUsd },
+    })
+    .returning({ id: execucoes.id });
+  after(() => executarRascunhoFicha(execucao.id));
   revalidar();
 }

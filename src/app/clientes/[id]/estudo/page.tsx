@@ -55,6 +55,8 @@ import {
   definirSituacaoItem,
   excluirItem,
   excluirProduto,
+  iniciarRascunhoFicha,
+  prepararRascunhoFicha,
   salvarItem,
   salvarProduto,
 } from "@/app/acoes-ficha";
@@ -656,7 +658,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                             situacaoItem: definirSituacaoItem,
                             excluirItem,
                             confirmarDoSiteDeHoje: confirmarItensDoSiteDeHoje.bind(null, id),
+                            prepararRascunho: prepararRascunhoFicha.bind(null, id),
+                            rodarRascunho: iniciarRascunhoFicha.bind(null, id),
                           }}
+                          rascunhoBloqueado={!temChave ? SEM_CHAVE : !cliente.site ? "Preencha o site do cliente na aba Dados." : rodando ? AGUARDE : null}
                         />
                       </>
                     ),

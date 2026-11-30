@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { Lista } from "@/components/lista";
-import { Selo } from "@/components/bloco";
+import { Pago, Selo } from "@/components/bloco";
+import type { PreviaRascunho } from "@/app/acoes-ficha";
 import { BotaoExcluir } from "@/components/botao-excluir";
 import { confirmavelEmBloco, motivoDeFora, ORIGENS_ITEM, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
 import type { ItemNaTela, ProdutoNaTela } from "@/lib/ficha";
@@ -18,6 +19,8 @@ type Acoes = {
   situacaoItem: (itemId: string, situacao: "confirmado" | "a_confirmar") => Promise<void>;
   excluirItem: (itemId: string) => Promise<void>;
   confirmarDoSiteDeHoje: () => Promise<void>;
+  prepararRascunho: () => Promise<PreviaRascunho>;
+  rodarRascunho: (urls: string[]) => Promise<void>;
 };
 
 type Rodar = (f: () => Promise<void>) => void;
@@ -26,7 +29,20 @@ const ORDEM_TIPOS = Object.keys(TIPOS_ITEM) as TipoItem[];
 const dataBr = (d: string) => d.split("-").reverse().join("/");
 const nomeTipo = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
 
-export function FichaProduto({ produtos, itens, hoje, acoes }: { produtos: ProdutoNaTela[]; itens: ItemNaTela[]; hoje: string; acoes: Acoes }) {
+export function FichaProduto({
+  produtos,
+  itens,
+  hoje,
+  acoes,
+  rascunhoBloqueado,
+}: {
+  produtos: ProdutoNaTela[];
+  itens: ItemNaTela[];
+  hoje: string;
+  acoes: Acoes;
+  // Motivo para não rodar o rascunho (sem chave, sem site, execução rodando); nulo se pode.
+  rascunhoBloqueado: string | null;
+}) {
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
   const rodar: Rodar = (f) =>
@@ -49,6 +65,7 @@ export function FichaProduto({ produtos, itens, hoje, acoes }: { produtos: Produ
   return (
     <div className="space-y-3">
       {erro && <p className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-800">{erro}</p>}
+      <Rascunho bloqueado={rascunhoBloqueado} pendente={pendente} rodar={rodar} acoes={acoes} />
       {doSiteHoje > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 px-3 py-2.5">
           <button
@@ -86,6 +103,66 @@ export function FichaProduto({ produtos, itens, hoje, acoes }: { produtos: Produ
             <FormItem item={null} produtoId="" produtos={produtos} pendente={pendente} rodar={rodar} acoes={acoes} />
           </div>
         </details>
+      )}
+    </div>
+  );
+}
+
+// Rascunho pelo Claude (parte 3): primeiro mostra, sem custo, as páginas que serão lidas e o custo; depois roda.
+function Rascunho({ bloqueado, pendente, rodar, acoes }: { bloqueado: string | null; pendente: boolean; rodar: Rodar; acoes: Acoes }) {
+  const [previa, setPrevia] = useState<PreviaRascunho | null>(null);
+  const valor = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
+  return (
+    <div className="space-y-2 rounded-xl border border-zinc-200 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3">
+        {previa ? (
+          <>
+            <button
+              disabled={pendente || Boolean(bloqueado)}
+              onClick={() =>
+                rodar(async () => {
+                  await acoes.rodarRascunho(previa.paginas.map((p) => p.url));
+                  setPrevia(null);
+                })
+              }
+              className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+            >
+              Confirmar e montar o rascunho
+            </button>
+            <Pago rotulo={`no máximo ${valor(previa.maximo)}`} />
+            <button onClick={() => setPrevia(null)} className="text-sm text-zinc-600 hover:underline">
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <button
+            disabled={pendente || Boolean(bloqueado)}
+            onClick={() => rodar(async () => setPrevia(await acoes.prepararRascunho()))}
+            className="rounded-full border border-zinc-300 px-3 py-1 text-sm font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-50"
+          >
+            {pendente ? "Lendo o site..." : "Rascunho pelo Claude: ver páginas e custo"}
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-zinc-500">
+        {bloqueado ??
+          (previa
+            ? `Custo esperado ${valor(previa.esperado)}. ${previa.navegador ? `${previa.navegador} página(s) bloquearam a leitura direta e serão lidas pelo navegador da Apify, só enquanto couber no teto.` : "Todas as páginas abriram pela leitura direta, sem custo de leitura."} O Claude preenche os itens que a página responde e cria os que faltam, sem repetir; tudo sai a confirmar.`
+            : "Lê a home do site e as páginas de produto, preço e oferta. Ver as páginas e o custo não gasta nada.")}
+      </p>
+      {previa && (
+        <ul className="space-y-0.5 text-sm">
+          {previa.paginas.map((p) => (
+            <li key={p.url} className="flex flex-wrap gap-2">
+              <a href={p.url} target="_blank" rel="noreferrer" className="truncate text-sky-700 hover:underline">
+                {p.url}
+              </a>
+              <span className="text-xs text-zinc-500">
+                {p.lida ? `${Math.round(p.caracteres / 100) / 10} mil caracteres` : `bloqueou a leitura direta (${p.motivo})`}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -362,19 +439,24 @@ function FormItem({
       )}
       <Campo rotulo={tipo === "destino" ? "Link da página" : "Link de onde veio (opcional)"} name="url" valor={item?.url ?? ""} />
       <Campo rotulo="Pergunta ao cliente, enquanto estiver a confirmar" name="pergunta" valor={item?.pergunta ?? ""} />
-      {!item && (
-        <label className="block space-y-1">
-          <span className="text-xs text-zinc-500">De onde veio</span>
-          <Lista
-            name="origem"
-            defaultValue="breno"
-            opcoes={[
-              { valor: "breno", nome: "Eu (Breno)" },
-              { valor: "cliente", nome: "O cliente disse" },
-            ]}
-          />
-        </label>
-      )}
+      <label className="block space-y-1">
+        <span className="text-xs text-zinc-500">De onde veio</span>
+        <Lista
+          name="origem"
+          defaultValue={item?.origem ?? "breno"}
+          opcoes={[
+            // Página lida e evidência vêm do sistema: dá para manter ou trocar por "você" ou "o cliente disse", nunca escolher à mão.
+            ...(item && !["breno", "cliente"].includes(item.origem)
+              ? [{ valor: item.origem, nome: `Manter: ${ORIGENS_ITEM[item.origem as keyof typeof ORIGENS_ITEM] ?? item.origem}` }]
+              : []),
+            { valor: "breno", nome: "Eu (Breno)" },
+            { valor: "cliente", nome: "O cliente disse" },
+          ]}
+        />
+        {item?.origem === "pagina" && (
+          <span className="block text-xs text-zinc-500">Mudar o texto ou o link tira a marca de trecho conferido, e o item sai do confirmar em bloco.</span>
+        )}
+      </label>
       <Botoes pendente={pendente} cancelar={fechar} rotulo={item ? "Salvar" : "Adicionar item"} />
     </form>
   );
