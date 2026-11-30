@@ -131,7 +131,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           { rotulo: "Lote", valor: l.titulo },
           { rotulo: "Formato", valor: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome ?? "" },
           { rotulo: "Persona", valor: d.persona ?? "" },
-          { rotulo: "Dor", valor: d.dor ? `${d.dor}${d.forcaDor ? ` (força ${d.forcaDor})` : ""}` : "" },
+          { rotulo: "Motivo", valor: d.motivo ? `${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo})` : ""}` : "" },
           { rotulo: "Promessa", valor: d.promessa },
           { rotulo: "Consciência", valor: d.consciencia },
         ].filter((p) => p.valor),
@@ -156,8 +156,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     {
                       estrutura: estruturasDaLista.find((e) => e.id === d.estruturaId)?.nome,
                       rotuloPersona: d.rotuloPersona,
-                      rotuloDor: d.rotuloDor,
-                      forcaDor: d.forcaDor,
+                      rotuloDor: d.rotuloMotivo,
+                      forcaDor: d.forcaMotivo,
                       exploracao: d.exploracao,
                       formato: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome,
                       formaCta: d.formaCta,
@@ -430,8 +430,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           editado: d.editado,
                           estruturaId: d.estruturaId,
                           persona: d.persona,
-                          dor: d.dor,
-                          forcaDor: d.forcaDor,
+                          dor: d.motivo,
+                          forcaDor: d.forcaMotivo,
                           falasPublico: d.falasPublico,
                           formatoAnuncioId: d.formatoAnuncioId,
                           formatoSugeridoId: d.formatoSugeridoId,
@@ -445,7 +445,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           formaCta: d.formaCta,
                           exploracao: d.exploracao,
                           rotuloPersona: d.rotuloPersona,
-                          rotuloDor: d.rotuloDor,
+                          rotuloDor: d.rotuloMotivo,
                         }))}
                       />
                     )}

@@ -399,7 +399,7 @@ function pedidoDoRoteiro(
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
     d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
-    d.dor ? `Dor que o conceito ataca: ${d.dor}${d.forcaDor ? ` (força ${d.forcaDor} na pesquisa)` : ""}` : "",
+    d.motivo ? `Dor que o conceito ataca: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}` : "",
     `Ângulo: ${d.angulo}`,
     d.situacao ? `Situação real que a persona vive: ${d.situacao}` : "",
     d.provaAMostrar ? `O que se vê ou se prova: ${d.provaAMostrar}` : "",

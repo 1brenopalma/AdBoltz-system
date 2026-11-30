@@ -1,0 +1,1006 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a0e08129-0f9f-49de-847d-1b95de4d561d",
+  "prevIds": [
+    "293052e2-fec2-4e06-b253-ce47ebe65fc1"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_ficha"
+      ],
+      "writes": [
+        "s|tbl|public.itens_ficha",
+        "n|tbl|public.itens_ficha",
+        "e|tbl|public.itens_ficha",
+        "n|rel|public.itens_ficha",
+        "n|type|public.itens_ficha",
+        "n|rel|public.itens_ficha_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "produtos"
+      ],
+      "writes": [
+        "s|tbl|public.produtos",
+        "n|tbl|public.produtos",
+        "e|tbl|public.produtos",
+        "n|rel|public.produtos",
+        "n|type|public.produtos",
+        "n|rel|public.produtos_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "dor"
+      ],
+      "writes": [
+        "s|col|public.conceitos.dor",
+        "n|col|public.conceitos.dor",
+        "s|col|public.conceitos.motivo",
+        "n|col|public.conceitos.motivo"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "rotulo_dor"
+      ],
+      "writes": [
+        "s|col|public.conceitos.rotulo_dor",
+        "n|col|public.conceitos.rotulo_dor",
+        "s|col|public.conceitos.forca_motivo",
+        "n|col|public.conceitos.forca_motivo"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "forca_dor"
+      ],
+      "writes": [
+        "s|col|public.conceitos.forca_dor",
+        "n|col|public.conceitos.forca_dor",
+        "s|col|public.conceitos.tipo_motivo",
+        "n|col|public.conceitos.tipo_motivo"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "motivo_origem"
+      ],
+      "writes": [
+        "s|col|public.conceitos.motivo_origem",
+        "n|col|public.conceitos.motivo_origem",
+        "e|col|public.conceitos.motivo_origem"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "produto_id"
+      ],
+      "writes": [
+        "s|col|public.conceitos.produto_id",
+        "n|col|public.conceitos.produto_id",
+        "e|col|public.conceitos.produto_id"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "ligacao"
+      ],
+      "writes": [
+        "s|col|public.conceitos.ligacao",
+        "n|col|public.conceitos.ligacao",
+        "e|col|public.conceitos.ligacao"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "ligacao_itens"
+      ],
+      "writes": [
+        "s|col|public.conceitos.ligacao_itens",
+        "n|col|public.conceitos.ligacao_itens",
+        "e|col|public.conceitos.ligacao_itens"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conceitos",
+        "rotulo_motivo"
+      ],
+      "writes": [
+        "s|col|public.conceitos.rotulo_motivo",
+        "n|col|public.conceitos.rotulo_motivo",
+        "e|col|public.conceitos.rotulo_motivo"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "conceitos"
+      ],
+      "writes": [
+        "s|fk|public.conceitos.conceitos_produto_id_produtos_id_fkey",
+        "n|fk|public.conceitos.conceitos_produto_id_produtos_id_fkey",
+        "e|fk|public.conceitos.conceitos_produto_id_produtos_id_fkey",
+        "n|con|public.conceitos.conceitos_produto_id_produtos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.conceitos",
+        "n|sch|public",
+        "n|tbl|public.produtos",
+        "n|sch|public",
+        "n|col|public.conceitos.produto_id",
+        "n|col|public.produtos.id",
+        "e|uniqueness|public.produtos.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_ficha"
+      ],
+      "writes": [
+        "s|fk|public.itens_ficha.itens_ficha_cliente_id_clientes_id_fkey",
+        "n|fk|public.itens_ficha.itens_ficha_cliente_id_clientes_id_fkey",
+        "e|fk|public.itens_ficha.itens_ficha_cliente_id_clientes_id_fkey",
+        "n|con|public.itens_ficha.itens_ficha_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_ficha",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.itens_ficha.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_ficha"
+      ],
+      "writes": [
+        "s|fk|public.itens_ficha.itens_ficha_produto_id_produtos_id_fkey",
+        "n|fk|public.itens_ficha.itens_ficha_produto_id_produtos_id_fkey",
+        "e|fk|public.itens_ficha.itens_ficha_produto_id_produtos_id_fkey",
+        "n|con|public.itens_ficha.itens_ficha_produto_id_produtos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_ficha",
+        "n|sch|public",
+        "n|tbl|public.produtos",
+        "n|sch|public",
+        "n|col|public.itens_ficha.produto_id",
+        "n|col|public.produtos.id",
+        "e|uniqueness|public.produtos.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_ficha"
+      ],
+      "writes": [
+        "s|fk|public.itens_ficha.itens_ficha_evidencia_id_evidencias_id_fkey",
+        "n|fk|public.itens_ficha.itens_ficha_evidencia_id_evidencias_id_fkey",
+        "e|fk|public.itens_ficha.itens_ficha_evidencia_id_evidencias_id_fkey",
+        "n|con|public.itens_ficha.itens_ficha_evidencia_id_evidencias_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_ficha",
+        "n|sch|public",
+        "n|tbl|public.evidencias",
+        "n|sch|public",
+        "n|col|public.itens_ficha.evidencia_id",
+        "n|col|public.evidencias.id",
+        "e|uniqueness|public.evidencias.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "produtos"
+      ],
+      "writes": [
+        "s|fk|public.produtos.produtos_cliente_id_clientes_id_fkey",
+        "n|fk|public.produtos.produtos_cliente_id_clientes_id_fkey",
+        "e|fk|public.produtos.produtos_cliente_id_clientes_id_fkey",
+        "n|con|public.produtos.produtos_cliente_id_clientes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.produtos",
+        "n|sch|public",
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|col|public.produtos.cliente_id",
+        "n|col|public.clientes.id",
+        "e|uniqueness|public.clientes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"dor\"]",
+      "set": {
+        "name": "motivo"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"rotulo_dor\"]",
+      "set": {
+        "name": "forca_motivo"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"conceitos\",\"forca_dor\"]",
+      "set": {
+        "name": "tipo_motivo"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "itens_ficha",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "produtos",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "motivo_origem",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "produto_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "ligacao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "ligacao_itens",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "rotulo_motivo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "produto_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "tipo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "texto",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "prova",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "origem",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'breno'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "evidencia_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "trecho",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "verificado",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "lido_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "situacao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'a_confirmar'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "confirmado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "visto_em",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "valido_ate",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "pergunta",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "ordem",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "cliente_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "nome",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "descricao",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "ordem",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "ativo",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "atualizado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conceitos",
+        "name": "conceitos_produto_id_produtos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "produto_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "produtos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "itens_ficha_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "itens_ficha_produto_id_produtos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "produto_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "produtos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "itens_ficha_evidencia_id_evidencias_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "evidencia_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "evidencias",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "produtos_cliente_id_clientes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "cliente_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "clientes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_ficha",
+        "name": "itens_ficha_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "produtos",
+        "name": "produtos_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -295,6 +295,53 @@ export const personas = pgTable("personas", {
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Ficha do produto (D69): os produtos e planos de cada cliente. O conceito aponta para um (produtoId).
+export const produtos = pgTable("produtos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  nome: text("nome").notNull(),
+  descricao: text("descricao"),
+  ordem: integer("ordem").notNull().default(0),
+  ativo: boolean("ativo").notNull().default(true),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Cada fato da ficha (D69). Tipos em TIPOS_ITEM (src/lib/ficha.ts). Só item confirmado pode ser prometido; oferta
+// precisa também de validade conhecida e vigente. Sem produto = vale para todos os produtos do cliente.
+export const itensFicha = pgTable("itens_ficha", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  produtoId: uuid("produto_id").references(() => produtos.id, { onDelete: "cascade" }),
+  tipo: text("tipo").notNull(),
+  texto: text("texto").notNull(),
+  // Diferencial: a prova (print, número, certificação). Prova social: a fonte do número.
+  prova: text("prova"),
+  // De onde veio: pagina (lida pelo rascunho) | evidencia | cliente | breno.
+  origem: text("origem").notNull().default("breno"),
+  evidenciaId: uuid("evidencia_id").references(() => evidencias.id, { onDelete: "set null" }),
+  // Item tirado de página lida: a URL, o trecho literal e se o código achou o trecho no texto da página.
+  url: text("url"),
+  trecho: text("trecho"),
+  verificado: boolean("verificado").notNull().default(false),
+  lidoEm: timestamp("lido_em", { withTimezone: true }),
+  // confirmado | a_confirmar
+  situacao: text("situacao").notNull().default("a_confirmar"),
+  confirmadoEm: timestamp("confirmado_em", { withTimezone: true }),
+  // Oferta: quando foi vista e até quando vale (nulo = validade desconhecida).
+  vistoEm: date("visto_em", { mode: "string" }),
+  validoAte: date("valido_ate", { mode: "string" }),
+  // O que perguntar ao cliente enquanto está a confirmar.
+  pergunta: text("pergunta"),
+  ordem: integer("ordem").notNull().default(0),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Conceito de um criativo: o que será escrito, antes de escrever (nome antigo na D60).
 export const conceitos = pgTable("conceitos", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -318,10 +365,18 @@ export const conceitos = pgTable("conceitos", {
   // A persona da tabela personas (D68): a leitura por persona continua certa depois de renomear. Nula em conceitos
   // anteriores cuja persona não estava nas personas do cliente.
   personaId: uuid("persona_id").references(() => personas.id, { onDelete: "set null" }),
-  // A dor, o desejo ou a objeção da análise que o conceito ataca, e a força dela na análise: alta | media | baixa (D38).
-  // Nulos em conceitos anteriores à D38.
-  dor: text("dor"),
-  forcaDor: text("forca_dor"),
+  // O motivo do conceito (D69, era "dor" na D38): um item da análise (dor, desejo, objeção) ou a motivação e o
+  // gatilho de uma persona, e a força dele: alta | media | baixa. Nulos em conceitos anteriores à D38.
+  motivo: text("motivo"),
+  forcaMotivo: text("forca_motivo"),
+  // dor | desejo | momento | status | objecao. Nulo em conceitos anteriores à D69.
+  tipoMotivo: text("tipo_motivo"),
+  // De onde saiu o motivo: { tipo: "analise", item } ou { tipo: "persona", personaId }. Nulo antes da D69.
+  motivoOrigem: jsonb("motivo_origem"),
+  // O produto da ficha que o conceito vende e por que ele atende o motivo, com os itens da ficha que provam (D69).
+  produtoId: uuid("produto_id").references(() => produtos.id, { onDelete: "set null" }),
+  ligacao: text("ligacao"),
+  ligacaoItens: jsonb("ligacao_itens").notNull().default([]),
   // Quantas das evidências do conceito são fala do público (fonte "publico"). Contado pelo código, não pelo Claude.
   falasPublico: integer("falas_publico"),
   duracao: text("duracao"), // ex.: "20 a 30 s"; nulo para estático e carrossel
@@ -348,9 +403,9 @@ export const conceitos = pgTable("conceitos", {
   formaCta: text("forma_cta"),
   // Conceito de exploração (Fatia 6, D38 superada em parte): testa uma dor de força média.
   exploracao: boolean("exploracao").notNull().default(false),
-  // Rótulos curtos (até 3 palavras) da persona e da dor, para o nome do anúncio.
+  // Rótulos curtos (até 3 palavras) da persona e do motivo, para o nome do anúncio.
   rotuloPersona: text("rotulo_persona"),
-  rotuloDor: text("rotulo_dor"),
+  rotuloMotivo: text("rotulo_motivo"),
   // Estrutura do vídeo (nula em estático e carrossel; nula em vídeo antigo = estrutura clássica).
   estruturaId: uuid("estrutura_id").references(() => estruturas.id, { onDelete: "set null" }),
   // proposto | aprovado | descartado

@@ -220,7 +220,7 @@ export async function montarEntradaConceitos(clienteId: string) {
 export async function doresJaUsadas(clienteId: string, excetoLoteId?: string): Promise<string[]> {
   const db = await getDb();
   const linhas = await db
-    .select({ dor: conceitos.dor, loteId: conceitos.loteId })
+    .select({ dor: conceitos.motivo, loteId: conceitos.loteId })
     .from(conceitos)
     .innerJoin(lotes, eq(lotes.id, conceitos.loteId))
     .where(eq(lotes.clienteId, clienteId));
@@ -567,8 +567,8 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           // Só vale a persona que existe na análise (comparação sem diferença de maiúsculas e espaços).
           persona: personas.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.nome ?? null,
           personaId: personasAtuais.find((p) => p.nome.trim().toLowerCase() === d.persona.trim().toLowerCase())?.id ?? null,
-          dor: d.dor.trim() || null,
-          forcaDor: forcaLimpa(d.forcaDaDor),
+          motivo: d.dor.trim() || null,
+          forcaMotivo: forcaLimpa(d.forcaDaDor),
           falasPublico: d.evidencias.filter((c) => codigosDePublico.has(c.trim().toUpperCase())).length,
           duracao: d.duracao.trim() || null,
           publico: d.publico,
@@ -588,7 +588,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           portaVoz: d.portaVoz.trim() || null,
           formaCta: formaCta ?? (d.formaCta.trim() || null),
           rotuloPersona: d.rotuloPersona.trim() || null,
-          rotuloDor: d.rotuloDor.trim() || null,
+          rotuloMotivo: d.rotuloDor.trim() || null,
           exploracao: d.exploracao,
           // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
           estruturaId: estrutura?.id ?? null,

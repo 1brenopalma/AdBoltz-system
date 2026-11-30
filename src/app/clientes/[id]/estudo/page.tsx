@@ -46,6 +46,18 @@ import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
 import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { formatarUsd } from "@/lib/precos";
+import { FichaProduto } from "@/components/ficha-produto";
+import { fichaDoCliente } from "@/lib/ficha";
+import { hojeLocal } from "@/lib/ficha-tipos";
+import {
+  confirmarItensDoSiteDeHoje,
+  definirProdutoAtivo,
+  definirSituacaoItem,
+  excluirItem,
+  excluirProduto,
+  salvarItem,
+  salvarProduto,
+} from "@/app/acoes-ficha";
 
 const NOME_FONTE: Record<string, string> = {
   site_cliente: "Site do cliente",
@@ -176,6 +188,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const pedirAoCliente = temMaterialProprio ? null : await pedidosQuemCompra();
   // "Refazer personas" (P3): custo máximo calculado do próprio pedido, antes de rodar.
   const entradaRefazer = await montarEntradaRefazer(id);
+  // Ficha do produto (D69): aba Produto da pasta Cliente.
+  const ficha = await fichaDoCliente(id);
+  const itensAConfirmar = ficha.itens.filter((i) => i.situacao === "a_confirmar" && i.tipo !== "nao_prometer").length;
   const evPorId = new Map(lista.map((ev) => [ev.id, ev]));
   const codigoDoId = new Map(Object.entries(daAnalise?.codigos ?? {}).map(([codigo, idEv]) => [idEv, codigo]));
   const evidenciasDe = (ids: string[]) =>
@@ -555,10 +570,15 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 : semExtrair > 0
                   ? `${semExtrair} arquivos sem extrair`
                   : "dados, regras e arquivos",
-            estado: "Dados, regras e arquivos do cliente",
+            estado: "Dados, produto, regras e arquivos do cliente",
             ajuda: (
               <>
                 <p>Dados: o que o cliente vende, o site, os concorrentes e o público. Alimentam as coletas.</p>
+                <p>
+                  Produto: a ficha do produto. Cada fato da oferta (preço, cobrança, renovação, garantia, oferta...) com a fonte e a situação.
+                  Só item confirmado pode entrar em conceito; oferta precisa também de validade conhecida. O que está a confirmar vira
+                  pergunta para o cliente.
+                </p>
                 <p>
                   Regras e compliance: entram em todo conceito e em todo roteiro deste cliente, e viram itens da checagem. Cada vez que você salva
                   as regras, uma versão nova é guardada.
@@ -607,6 +627,37 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                             </div>
                           </form>
                         </details>
+                      </>
+                    ),
+                  },
+                  {
+                    nome: "Produto",
+                    chave: "produto",
+                    contagem: ficha.itens.length,
+                    conteudo: (
+                      <>
+                        <Numeros
+                          itens={[
+                            { rotulo: "produtos e planos", valor: ficha.produtos.length },
+                            { rotulo: "itens", valor: ficha.itens.length },
+                            { rotulo: "confirmados", valor: ficha.itens.filter((i) => i.situacao === "confirmado").length },
+                            { rotulo: "a confirmar", valor: itensAConfirmar, alerta: itensAConfirmar > 0 },
+                          ]}
+                        />
+                        <FichaProduto
+                          produtos={ficha.produtos}
+                          itens={ficha.itens}
+                          hoje={hojeLocal()}
+                          acoes={{
+                            salvarProduto: salvarProduto.bind(null, id),
+                            ativarProduto: definirProdutoAtivo,
+                            excluirProduto,
+                            salvarItem: salvarItem.bind(null, id),
+                            situacaoItem: definirSituacaoItem,
+                            excluirItem,
+                            confirmarDoSiteDeHoje: confirmarItensDoSiteDeHoje.bind(null, id),
+                          }}
+                        />
                       </>
                     ),
                   },
