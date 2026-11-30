@@ -16,6 +16,7 @@ import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type Bloc
 import {
   codigosDasEstruturas,
   custoMaximoConceitos,
+  doresJaUsadas,
   DURACOES,
   executarConceitos,
   MIDIAS,
@@ -71,8 +72,11 @@ function validarPedido(p: PedidoLote): PedidoLote {
   if (temVideo && duracoes.length === 0) throw new Error("Escolha pelo menos uma duração para os vídeos.");
   const formatosPedidos = (p.formatosAnuncio ?? []).filter((id) => typeof id === "string").slice(0, 200);
   const campanhaId = typeof p.campanhaId === "string" && p.campanhaId ? p.campanhaId : null;
+  // Exploração (D66): padrão de 2 em 10; no máximo metade do lote, para a maior parte continuar nas dores fortes.
+  const exploracao = Math.min(Math.floor(quantidade / 2), Math.max(0, Math.round(Number(p.exploracao ?? quantidade / 5)) || 0));
   return {
     quantidade,
+    exploracao,
     midias,
     formatosAnuncio: formatosPedidos,
     duracoes,
@@ -98,6 +102,7 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
     estruturas: codigosDasEstruturas(await listarEstruturas(true)),
     aprendizado: blocoAprendizado(await escolhasDeFormato(clienteId)),
     campanha: await blocoCampanha(pedido.campanhaId),
+    doresUsadas: await doresJaUsadas(clienteId),
   });
   return custoMaximoConceitos(tokensDoTexto(texto));
 }

@@ -178,6 +178,8 @@ export function ListaConceitos({
           <span className="flex shrink-0 items-center gap-2">
             {/* A força da dor aparece sempre: conceito anterior à regra da dor (D38) não tem a dor registrada. */}
             {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">dor não registrada</Selo>}
+            {/* Conceito de exploração (D66): testa uma dor de força média que ainda não tinha conceito no cliente. */}
+            {d.exploracao && <Selo tom="azul">exploração</Selo>}
             {/* "A decidir" é o estado padrão: já aparece na linha do lote. Só aprovado e descartado ganham selo. */}
             {d.status !== "proposto" && (
               <Selo tom={st.tom} icone={st.icone}>

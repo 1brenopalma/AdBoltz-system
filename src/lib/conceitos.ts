@@ -64,6 +64,9 @@ export type PedidoLote = {
   estruturas?: string[];
   // Campanha do lote (Black Friday...). Vazio = criativos da base.
   campanhaId?: string | null;
+  // Conceitos de exploração (D66): testam dores, desejos ou objeções de força média que ainda não tiveram conceito
+  // neste cliente. Padrão: 2 em 10. Lotes anteriores não têm (nenhum).
+  exploracao?: number;
   observacao: string;
 };
 
@@ -110,6 +113,7 @@ const ConceitoProposto = z.object({
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que dor, desejo ou objeção ataca e como foge da saturação."),
+      exploracao: z.boolean().describe("true só nos conceitos de exploração: dor de força média que ainda não teve conceito neste cliente."),
 });
 const SaidaConceitos = z.object({ conceitos: z.array(ConceitoProposto) });
 
@@ -120,8 +124,9 @@ Entregue exatamente a quantidade pedida, distribuindo entre as mídias e duraç�
 Você propõe o CONCEITO de cada criativo (persona, ângulo, gancho, promessa) e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso o conceito e o começo do gancho têm que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
 A dor vem antes da variedade. Cada criativo parte de UMA dor, desejo ou objeção da análise, e a força dela decide se o conceito existe:
 - Comece pelas dores, desejos e objeções de força alta e pelas personas de força alta. Elas recebem a maior parte do lote.
-- Item de força média só entra depois que os de força alta já têm criativo, e no máximo em um quarto do lote (arredondado para baixo; num lote de até 3, nenhum).
-- Item de força baixa não vira criativo. Persona de força baixa também não.
+- Fora os conceitos de exploração, item de força média só entra depois que os de força alta já têm criativo, e no máximo em um quarto do lote (arredondado para baixo; num lote de até 3, nenhum).
+- Conceitos de exploração: o pedido diz quantos. Cada um parte de uma dor, desejo ou objeção de força MÉDIA que ainda não teve conceito neste cliente (o pedido lista as que já tiveram) e vai com exploracao = true. Servem para o resultado na Meta dizer se a dor média também vende. Todos os outros vão com exploracao = false.
+- Item de força baixa não vira criativo, nem como exploração. Persona de força baixa também não.
 - Prefira o item sustentado por fala do público (evidências de fonte "publico") ao sustentado só por notícia, mercado ou site.
 - É melhor repetir uma persona forte com outra dor, outro ângulo e outro gancho do que trocar para uma persona fraca só para variar. Nunca troque uma dor forte por uma fraca em nome da diversidade.
 - Em cada criativo, diga qual é o item (campo dor) e a força dele na análise (campo forcaDaDor), sem inflar.
@@ -207,6 +212,18 @@ export async function montarEntradaConceitos(clienteId: string) {
   return { cliente, analise, maisAntigos };
 }
 
+// Dores, desejos e objeções que já tiveram conceito neste cliente, fora o lote indicado (D66). A exploração vai
+// para os itens de força média que ainda não estão aqui.
+export async function doresJaUsadas(clienteId: string, excetoLoteId?: string): Promise<string[]> {
+  const db = await getDb();
+  const linhas = await db
+    .select({ dor: conceitos.dor, loteId: conceitos.loteId })
+    .from(conceitos)
+    .innerJoin(lotes, eq(lotes.id, conceitos.loteId))
+    .where(eq(lotes.clienteId, clienteId));
+  return [...new Set(linhas.filter((l) => l.dor && l.loteId !== excetoLoteId).map((l) => l.dor!.trim()))];
+}
+
 export function textoDoPedido(args: {
   metodoGlobal: string;
   metodoCliente: string | null;
@@ -220,6 +237,8 @@ export function textoDoPedido(args: {
   // Bloco com as escolhas de formato do Breno em conceitos anteriores (vazio se não houver).
   aprendizado: string;
   campanha: string | null;
+  // Dores, desejos e objeções que já tiveram conceito neste cliente (a exploração vai para as que ainda não tiveram).
+  doresUsadas?: string[];
 }): string {
   const { codigos: _codigos, ...analiseSemCodigos } = args.analise;
   void _codigos;
@@ -260,8 +279,12 @@ export function textoDoPedido(args: {
     "",
     args.aprendizado,
     args.campanha ?? "",
+    (args.pedido.exploracao ?? 0) > 0
+      ? `# DORES QUE JÁ TIVERAM CONCEITO NESTE CLIENTE (a exploração vai para outras)\n${(args.doresUsadas ?? []).map((d) => `- ${d}`).join("\n") || "Nenhuma ainda."}\n`
+      : "",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos.`,
+    `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (dor, desejo ou objeção de força média que ainda não teve conceito neste cliente, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelas regras da dor forte.`,
     `Mídias permitidas: ${midias}.`,
     `Durações de vídeo permitidas: ${args.pedido.duracoes.join(", ") || "qualquer"}.`,
     textoDosLimites(limitesDeVariedade(args.pedido.quantidade)),
@@ -283,11 +306,25 @@ export function limitesDeVariedade(quantidade: number) {
   };
 }
 
-// Conferência por código do lote pronto (D64): conta estruturas, formas de CTA e mecanismos e devolve avisos
-// quando o lote fica concentrado. Não reescreve nada: só avisa nos eventos.
+// O que a conferência por código do lote precisa de cada conceito.
+export type ConferidoNoLote = {
+  estrutura: string | null;
+  formaCta: string | null;
+  mecanismo: string | null;
+  dor: string;
+  situacao: string;
+  falaOk: boolean | null;
+  video: boolean;
+  exploracao: boolean;
+  forca: string | null;
+};
+
+// Conferência por código do lote pronto (D64, D66): conta estruturas, formas de CTA, mecanismos e exploração e
+// devolve avisos quando o lote fica concentrado ou foge do pedido. Não reescreve nada: só avisa nos eventos.
 export function conferirLote(
-  lista: { estrutura: string | null; formaCta: string | null; mecanismo: string | null; dor: string; situacao: string; falaOk: boolean | null; video: boolean }[],
+  lista: ConferidoNoLote[],
   l: ReturnType<typeof limitesDeVariedade>,
+  exploracao: { pedidos: number; doresUsadas: string[] } = { pedidos: 0, doresUsadas: [] },
 ): string[] {
   const avisos: string[] = [];
   const contar = (valores: (string | null)[]) => {
@@ -317,6 +354,16 @@ export function conferirLote(
   if (repetidas.length) avisos.push(`${repetidas.length} par(es) de conceitos com a mesma dor e a mesma estrutura ou situação.`);
   const falasErradas = lista.filter((c) => c.falaOk === false).length;
   if (falasErradas) avisos.push(`${falasErradas} fala(s) que abrem o conceito não foram encontradas no trecho da evidência citada: confira no cartão.`);
+  // Exploração (D66): quantos vieram, se são de força média e se a dor ainda não tinha conceito neste cliente.
+  const explorando = lista.filter((c) => c.exploracao);
+  if (explorando.length !== exploracao.pedidos) avisos.push(`Exploração: o pedido era ${exploracao.pedidos} conceito(s), vieram ${explorando.length}.`);
+  const naoMedia = explorando.filter((c) => c.forca !== "media").length;
+  if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de dor de força média.`);
+  const usadas = new Set(exploracao.doresUsadas.map((d) => d.trim().toLowerCase()));
+  const repetidaDeAntes = explorando.filter((c) => usadas.has(c.dor)).length;
+  if (repetidaDeAntes) avisos.push(`${repetidaDeAntes} conceito(s) de exploração repetem uma dor que já teve conceito neste cliente.`);
+  const fracas = lista.filter((c) => c.forca === "baixa").length;
+  if (fracas) avisos.push(`${fracas} conceito(s) partem de dor de força baixa, que não deveria virar conceito.`);
   return avisos;
 }
 
@@ -387,6 +434,8 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     registrar("nota", `O Claude está lendo a análise e ${maisAntigos.length} anúncios de concorrentes. Leva de 1 a 3 minutos.`);
 
     const formatosPermitidos = codigosDosFormatos(await formatosDoPedido(pedido));
+    const doresUsadas = await doresJaUsadas(lote.clienteId, lote.id);
+    if ((pedido.exploracao ?? 0) > 0) registrar("nota", `${pedido.exploracao} conceito(s) de exploração: dores de força média fora das ${doresUsadas.length} que já tiveram conceito neste cliente.`);
     const escolhas = await escolhasDeFormato(lote.clienteId);
     if (escolhas.length) {
       registrar(
@@ -428,6 +477,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       estruturas: estruturasAtivas,
       aprendizado: blocoAprendizado(escolhas),
       campanha: await blocoCampanha(lote.campanhaId),
+      doresUsadas,
     });
 
     // Quais códigos de evidência da análise são fala do público, para contar em cada conceito (D38).
@@ -451,7 +501,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       return f.length >= 8 && limpo(trechoPorCodigo.get(codigo.trim().toUpperCase()) ?? "").includes(f);
     };
     // O que a conferência por código do lote precisa de cada conceito (D64).
-    const doLote: { estrutura: string | null; formaCta: string | null; mecanismo: string | null; dor: string; situacao: string; falaOk: boolean | null; video: boolean }[] = [];
+    const doLote: ConferidoNoLote[] = [];
     const codigosDePublico = new Set(Object.entries(codigosDaAnalise).filter(([, id]) => doPublico.has(id)).map(([codigo]) => codigo.toUpperCase()));
     const forcaLimpa = (t: string) => {
       const f = t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -479,7 +529,17 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       const formaCta = normalizarFormaCta(d.formaCta);
       const fala = d.falaQueAbre.trim();
       const falaOk = fala ? falaConferida(fala, d.falaQueAbreEvidencia) : null;
-      doLote.push({ estrutura: estrutura?.nome ?? null, formaCta, mecanismo, dor: d.dor.trim().toLowerCase(), situacao: d.situacao.trim().toLowerCase(), falaOk, video: d.midia === "video" });
+      doLote.push({
+        estrutura: estrutura?.nome ?? null,
+        formaCta,
+        mecanismo,
+        dor: d.dor.trim().toLowerCase(),
+        situacao: d.situacao.trim().toLowerCase(),
+        falaOk,
+        video: d.midia === "video",
+        exploracao: d.exploracao,
+        forca: forcaLimpa(d.forcaDaDor),
+      });
       gravacoes = gravacoes.then(async () => {
         await db.insert(conceitos).values({
           loteId: lote.id,
@@ -513,6 +573,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           formaCta: formaCta ?? (d.formaCta.trim() || null),
           rotuloPersona: d.rotuloPersona.trim() || null,
           rotuloDor: d.rotuloDor.trim() || null,
+          exploracao: d.exploracao,
           // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
           estruturaId: estrutura?.id ?? null,
         });
@@ -548,7 +609,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     if (cortada) registrar("aviso", `A resposta passou do limite de saída e veio cortada: ficaram ${salvas} de ${pedido.quantidade} conceitos.`);
     if (ilegiveis) registrar("aviso", `${ilegiveis} conceito(s) vieram num formato inesperado e não foram guardados.`);
     if (descombinados) registrar("aviso", `${descombinados} sugestão(ões) de formato não combinavam com a estrutura do conceito e foram tiradas.`);
-    for (const aviso of conferirLote(doLote, limitesDeVariedade(salvas))) registrar("aviso", aviso);
+    for (const aviso of conferirLote(doLote, limitesDeVariedade(salvas), { pedidos: pedido.exploracao ?? 0, doresUsadas })) registrar("aviso", aviso);
     const resumo = `${salvas} conceitos propostos. Escolha o formato de cada um e aprove.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(CONCEITOS.modelo, consumo))}.`);
     await aguardar();

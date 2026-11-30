@@ -30,6 +30,9 @@ export function FormConceitos({
   acao: (p: Pedido) => Promise<void>;
 }) {
   const [quantidade, setQuantidade] = useState(8);
+  // Conceitos de exploração (D66): padrão de 2 em 10, até metade do lote. Nulo = segue o padrão da quantidade.
+  const [exploracaoEscolhida, setExploracaoEscolhida] = useState<number | null>(null);
+  const exploracao = Math.min(Math.floor(quantidade / 2), exploracaoEscolhida ?? Math.round(quantidade / 5));
   const [fmts, setFmts] = useState<Pedido["midias"]>(Object.keys(midias) as Pedido["midias"]);
   // Formatos de anúncio marcados; começa com todos.
   const [fas, setFas] = useState<string[]>(formatosAnuncio.map((f) => f.id));
@@ -42,6 +45,7 @@ export function FormConceitos({
   const usd = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
   const pedido = (): Pedido => ({
     quantidade,
+    exploracao,
     midias: fmts,
     formatosAnuncio: fas,
     duracoes: durs,
@@ -103,6 +107,22 @@ export function FormConceitos({
             <span>Cada conceito aprovado vira um roteiro</span>
             <span>10</span>
           </div>
+          <label className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-zinc-700">Conceitos de exploração</span>
+            <input
+              type="number"
+              min={0}
+              max={Math.floor(quantidade / 2)}
+              value={exploracao}
+              onChange={(e) => setExploracaoEscolhida(Math.max(0, Number(e.target.value) || 0))}
+              aria-label="Conceitos de exploração"
+              className="w-16 rounded-lg border border-zinc-300 bg-white px-2 py-1 tabular-nums"
+            />
+            <span className="basis-full text-xs leading-5 text-zinc-500">
+              Testam dores de força média que ainda não tiveram conceito neste cliente, para o resultado na Meta dizer se elas também vendem.
+              Os outros seguem as dores fortes.
+            </span>
+          </label>
         </div>
 
         <label className="block space-y-2">

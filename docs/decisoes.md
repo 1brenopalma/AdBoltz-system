@@ -490,6 +490,7 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 **Descartado:** só repetir o teste numa pauta forte que já existia. Mostraria se o problema era a pauta, mas o lote seguinte voltaria a trazer pauta fraca.
 **Consequência aceita:** menos variedade de persona por lote.
 **Limite conhecido:** a força vem da análise, que é julgamento do Claude sobre as evidências. Se a análise errar a força, a direção herda o erro; a contagem de falas do público é o contrapeso que não depende do modelo.
+**Superada em parte pela D66 (2026-11-30):** a dor média passa a ter conceitos de exploração marcados (padrão de 2 em 10), para o resultado na Meta dizer se ela também vende. Dor fraca continua de fora e a maior parte do lote continua na dor forte.
 
 ## D39. Novo visual: preto e azul, menu com marcador que desliza e pastas de vidro (2026-11-27)
 
@@ -1010,3 +1011,17 @@ Junto com isso:
 - **O que não mudou:** as mesmas 2 personas (5 e 5; no L1, 6 e 4), 9 dores fortes e 1 média, a mesma divisão de consciência (5 e 5), 10 dores diferentes.
 - **Efeito colateral:** a sugestão de formato concentrou em Falando para câmera (8 de 10; no L1, 5 e 5), porque, com o pedido limitado a dois formatos, a Caixinha só combina com a estrutura Pergunta do público.
 **Custo:** US$ 0,458 (lote de validação).
+
+
+## D66. Conceitos de exploração: testar se dor média também vende (supera em parte a D38) (2026-11-30)
+
+**Contexto:** sexta fatia da tarefa dos conceitos (D60). A força da dor é o julgamento da análise sobre quanto e com que intensidade o público fala dela (`SISTEMA` de `src/lib/analise.ts`), não sobre o que converte. Pela D38, dor média entrava no máximo em um quarto do lote, e nunca se sabia se ela também vende.
+**Decisão:**
+- **A base da D38 continua:** dor fraca não vira conceito (nem como exploração), e a maior parte do lote vai para dor forte.
+- **Conceitos de exploração no pedido do lote** (`pedido.exploracao`): padrão de 2 em 10 (arredondado: um lote de 8 também tem 2), editável no formulário "Criar conceitos", no máximo metade do lote. Eles vão para dores, desejos ou objeções de força média que ainda não tiveram conceito neste cliente: o pedido traz a lista das que já tiveram (`doresJaUsadas`). Os outros conceitos seguem a D38.
+- **Marca no conceito** (`conceitos.exploracao`, criada na D64): sai da criação de conceitos, aparece como selo "exploração" no cartão e entra como etiqueta no nome do anúncio, junto da força.
+- **Conferência por código:** avisa nos eventos quando vieram mais ou menos conceitos de exploração que o pedido, quando um deles não parte de dor média, quando repete uma dor que já teve conceito no cliente e quando algum conceito parte de dor fraca.
+- **Sem dado da Meta não há conclusão:** a leitura do resultado por força e exploração é da Fatia 7.
+**Supera:** na D38, a regra de que dor média só entra até um quarto do lote e nunca como teste marcado.
+**Conferido:** typecheck e lint limpos; conferência testada com um lote bom (nenhum aviso) e um lote montado com todos os problemas (os 8 avisos esperados); campo novo conferido na tela, com o padrão 2 num lote de 8. O chat (`iniciar_conceitos`) recebe o padrão sem mudar a definição da ferramenta. **Não conferido:** um lote real com exploração (pago).
+**Custo:** zero.
