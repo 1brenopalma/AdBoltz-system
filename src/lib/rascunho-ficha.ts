@@ -31,6 +31,16 @@ const SaidaRascunho = z.object({
       pergunta: z.string().describe("O que perguntar ao cliente para confirmar, quando a página deixa dúvida; senão vazio."),
     }),
   ),
+  contradicoes: z
+    .array(
+      z.object({
+        item: z.string().describe("Código do item confirmado ou nao_prometer que a página contradiz (ex.: I4)."),
+        trecho: z.string().describe("Trecho copiado literalmente da página que contradiz o item."),
+        pagina: z.string().describe("Código da página (ex.: P3)."),
+        condicao: z.string().describe("A condição que a página dá para o que diz (o que vale, por quanto tempo, o que exige), só com o que a página diz; vazio se não der nenhuma."),
+      }),
+    )
+    .describe("Cada ponto em que uma página contradiz um item confirmado ou um item nao_prometer."),
   lacunas: z.array(z.string()).describe("O que a ficha precisa e as páginas não dizem (ex.: preço de renovação, período mínimo)."),
 });
 
@@ -42,7 +52,7 @@ Regras:
 - Use só o que as páginas dizem. Não traga conhecimento de fora, não compare com concorrente, não complete com o que é comum no mercado.
 - Cada item é um fato só, curto, escrito como pode ser dito num anúncio, com um trecho copiado literalmente da página (o código confere o trecho no texto; trecho que não está na página é descartado) e o código da página.
 - Item que já existe: se uma página responde um item da lista, devolva o fato com item = código dele. Não crie item novo para o que já está na lista.
-- Item confirmado e item "nao_prometer" valem mais que a página: não crie item que os contradiga. Se a página contradiz um deles, diga isso em lacunas.
+- Item confirmado e item "nao_prometer" valem mais que a página: não crie item que os contradiga. Se a página contradiz um deles, ponha em contradicoes: o código do item, o trecho literal, a página e a condição que a página dá para o que diz (o que vale exatamente, por quanto tempo, o que exige; por exemplo, quais opções, qual prazo, se exige um plano ou período), tudo só com o que a página diz.
 - Leia as condições: asterisco, notas de rodapé, letras miúdas, "total de", "no plano anual", "no primeiro ano", "a partir de", perguntas frequentes. Para cada preço promocional, diga o que ele exige (pagamento anual, período mínimo, só no primeiro período, só para cliente novo) e o preço de renovação, quando a página disser. Se a página não disser o preço de renovação ou o período mínimo, não invente: ponha em lacunas.
 - Preço ou oferta: preço que aparece junto de nome de campanha, data, "de/por", contagem regressiva ou selo de desconto é "oferta" (com validoAte se a página disser a data), nunca "preco". Preço com condição fixa ("no plano anual", "total de R$ X por ano") é "preco", com a condição no texto.
 - Preço: diga o valor, o período e como é cobrado, se a página disser (por exemplo, valor por mês no plano anual e o total cobrado no ano). Um item por plano.
@@ -213,7 +223,7 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
         model: RASCUNHO_FICHA.modelo,
         max_tokens: RASCUNHO_FICHA.maxTokensSaida,
         system: SISTEMA,
-        output_config: { format: zodOutputFormat(SaidaRascunho) },
+        output_config: { effort: RASCUNHO_FICHA.esforco, format: zodOutputFormat(SaidaRascunho) },
         messages: [{ role: "user", content: pedido }],
       },
       { signal: controle.signal },
@@ -325,6 +335,18 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
     if (conta.invalidos) registrar("aviso", `${conta.invalidos} item(ns) descartados (sem página lida, tipo fora da lista ou sem trecho).`);
     if (conta.repetidos) registrar("nota", `${conta.repetidos} item(ns) repetidos não foram gravados.`);
     if (conta.jaConfirmados) registrar("nota", `${conta.jaConfirmados} item(ns) já confirmados por você não foram mexidos.`);
+    // Contradições com item confirmado ou "não prometer": cada uma com o trecho e o link, para o Breno conferir.
+    for (const c of lida.data.contradicoes) {
+      const item = porCodigo.get(c.item.trim().toUpperCase());
+      const pagina = paginaDe.get(c.pagina.trim().toUpperCase());
+      if (!item || !pagina || !c.trecho.trim()) continue;
+      const conferido = normalizar(pagina.texto).includes(normalizar(c.trecho.trim()));
+      registrar(
+        "aviso",
+        `Contradição com "${item.texto}" (${item.tipo === "nao_prometer" ? "não prometer" : "confirmado"}): a página diz "${c.trecho.trim()}"${conferido ? "" : " (trecho não achado no texto da página)"}.${c.condicao.trim() ? ` Condição na página: ${c.condicao.trim()}` : ""}`,
+        pagina.url,
+      );
+    }
     for (const l of lida.data.lacunas) registrar("nota", `Lacuna: ${l}`);
 
     const resumo = `${conta.preenchidos} itens preenchidos e ${conta.novos} novos, todos a confirmar; ${conta.conferidos} com o trecho conferido na página. ${lidas.length} páginas lidas.`;
@@ -335,7 +357,13 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
     const parcial = streamAtual?.currentMessage;
     if (parcial?.usage) somarUso(parcial.usage);
     const parada = controle.signal.aborted;
-    const mensagem = parada ? "Parada por você. Nada foi gravado." : mensagemDeErro(erro);
+    // O SDK tenta ler o JSON antes de devolver a resposta: cortada no limite de saída, o erro vem dele, em inglês.
+    const cortada = parcial?.stop_reason === "max_tokens";
+    const mensagem = parada
+      ? "Parada por você. Nada foi gravado."
+      : cortada
+        ? "A resposta passou do limite de saída e veio cortada. Nada foi gravado."
+        : mensagemDeErro(erro);
     registrar(parada ? "aviso" : "erro", mensagem);
     await aguardar();
     await salvarConsumo(parada ? { status: "interrompida", concluidoEm: new Date(), resumo: mensagem } : { status: "erro", concluidoEm: new Date(), erro: mensagem });
