@@ -3,6 +3,7 @@ import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 import { fichaDoCliente, type ItemNaTela, type ProdutoNaTela } from "@/lib/ficha";
 import { podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
 import { PALAVRAS_QUE_REPROVAM, palavrasInternas } from "@/lib/palavras-internas";
+import { conferirContas, lerResultado } from "@/lib/contas";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
@@ -68,18 +69,21 @@ export const SaidaRoteiro = z.object({
   fatosUsados: z
     .array(z.object({ fato: z.string(), evidencia: z.string() }))
     .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código de onde veio: o item do produto (IF1...) ou, sem produto no pedido, a evidência (E1...)."),
+  // Número calculado com os fatos (D70): o código refaz a conta e aceita o resultado como tendo fonte.
+  contas: z
+    .array(
+      z.object({
+        resultado: z.string().describe('O número como aparece no texto, ex.: "R$ 4,87".'),
+        conta: z.string().describe('A conta só com números dos fatos usados e os sinais + - × ÷ % e parênteses, vírgula como decimal, ex.: "4,47% × 100 + 0,40".'),
+      }),
+    )
+    .describe("Todo número do texto que não está escrito nos fatos e sai de uma conta com eles (soma, taxa sobre um valor, total, diferença). Lista vazia se não houver."),
   duvidas: z.array(z.string()).describe("O que faltou de fato da oferta ou precisa ser confirmado."),
 });
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
 
+// A regra "produto ou categoria no início do gancho" saiu na D70 (decisão do Breno).
 export const SaidaChecagem = z.object({
-  produtoNoInicio: z.array(
-    z.object({
-      gancho: z.number().describe("1, 2 ou 3"),
-      ok: z.boolean(),
-      explicacao: z.string(),
-    }),
-  ),
   // Gancho que começa pelo rótulo do assunto, sem verbo, com qualquer pontuação (D67).
   ganchoFalado: z.array(
     z.object({
@@ -92,7 +96,14 @@ export const SaidaChecagem = z.object({
   termoInterno: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ ok: z.boolean(), explicacao: z.string() }),
-  promessasSemFato: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
+  // Cada trecho apontado diz se é falta (D70): só falta = true reprova.
+  promessasSemFato: z.array(
+    z.object({
+      trecho: z.string(),
+      explicacao: z.string(),
+      falta: z.boolean().describe("true só se o trecho afirma ou sugere fato da oferta que os fatos não sustentam; false se, conferido, está sustentado ou não é fato da oferta."),
+    }),
+  ),
 });
 
 export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
@@ -100,11 +111,12 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
+Número calculado (taxa sobre um valor, soma, total, diferença) só com os números desses fatos, e cada um vai em contas: o resultado como aparece no texto e a conta que leva a ele.
 No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")} (nem no plural), nem "motivo", "ligação" ou "item" no sentido de termo da agência: são palavras nossas, não do anúncio. Como fala comum ("por esse motivo", "uma ligação resolve") elas podem aparecer.
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
 Quando o conceito traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
-O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
-Cada um dos 3 ganchos começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."), nem se o começo aprovado vier assim. O assunto continua no começo, dentro da frase falada ("Me cobraram caro pela [categoria]..."). Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras de um gancho.
+O começo do gancho aprovado é a ideia do gancho: mantenha a ideia, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
+Cada um dos 3 ganchos começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."), nem se o começo aprovado vier assim. Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras de um gancho.
 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
 - Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nos fatos do produto (ou, sem produto, nas evidências) é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
@@ -115,12 +127,11 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra cinco regras, sem opinar sobre gosto. Responda só o que se pede.
-1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
-2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
-3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.
-4. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
-5. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.`;
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra quatro regras, sem opinar sobre gosto. Responda só o que se pede.
+1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
+2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
+3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
+4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -266,30 +277,43 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     detalhe: longos.length ? longos.map((g) => `H${g.i} tem ${g.n}`).join(", ") : "Todos dentro do limite.",
   });
 
+  // Contas declaradas pelo redator (D70): o código refaz cada uma; os números da conta precisam estar nos fatos ou no
+  // próprio texto (aí a regra dos números abaixo julga cada um). Conta certa dá fonte ao resultado.
+  const contas = conferirContas(c.contas).map((k) => {
+    const foraDoTexto = k.numeros.filter((n) => !corpusFatos.includes(n) && !noAr.includes(n));
+    return { ...k, ok: k.certa && foraDoTexto.length === 0, foraDoTexto };
+  });
+  if (contas.length) {
+    itens.push({
+      regra: "Contas certas",
+      ok: contas.every((k) => k.ok),
+      detalhe: contas
+        .map((k) => `${k.resultado} = ${k.conta}: ${k.ok ? "certa" : k.certa ? `usa número que não está nos fatos nem no texto (${k.foraDoTexto.join(", ")})` : k.motivo}.`)
+        .join(" "),
+    });
+  }
+  const calculados = new Set(contas.filter((k) => k.ok).map((k) => lerResultado(k.resultado)?.escrito).filter(Boolean));
+
   // Todo número da oferta (preço, porcentagem, prazo) precisa aparecer nas evidências do cliente. O código não
   // separa número da oferta de número da cena encenada (idade, "três meses atrasado"): quem decide é o Breno.
   const numeros = [...new Set(noAr.match(/\d+(?:[.,]\d+)*/g) ?? [])].filter((n) => n.replace(/\D/g, "").length >= 2);
-  const semFonte = numeros.filter((n) => !corpusFatos.includes(n));
+  const semFonte = numeros.filter((n) => !corpusFatos.includes(n) && !calculados.has(n));
   itens.push({
     regra: "Números com fonte",
     ok: semFonte.length === 0,
     detalhe: semFonte.length
       ? `Não encontrados nas evidências: ${semFonte.join(", ")}. Se for número da cena, e não da oferta, pode ficar.`
       : numeros.length
-        ? `${numeros.length} número(s), todos nas evidências.`
+        ? `${numeros.length} número(s), todos nas evidências${calculados.size ? `, nos fatos ou em conta conferida` : ""}.`
         : "Nenhum número no texto.",
   });
   return itens;
 }
 
 function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean, comProduto = false): ItemChecagem[] {
-  const falhas = s.produtoNoInicio.filter((p) => !p.ok);
+  const faltas = s.promessasSemFato.filter((p) => p.falta);
+  const descartados = s.promessasSemFato.filter((p) => !p.falta);
   const itens: ItemChecagem[] = [
-    {
-      regra: "Produto ou categoria no início do gancho",
-      ok: falhas.length === 0,
-      detalhe: falhas.length ? falhas.map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ") : "Todos os ganchos começam pelo assunto.",
-    },
     {
       regra: "Gancho começa com frase falada, sem rótulo",
       ok: s.ganchoFalado.every((g) => g.ok),
@@ -304,15 +328,18 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
     },
     {
       regra: comProduto ? "Fatos da oferta sustentados pelos fatos do produto" : "Fatos da oferta sustentados pelas evidências",
-      ok: s.promessasSemFato.length === 0,
-      detalhe: s.promessasSemFato.length
-        ? s.promessasSemFato.map((p) => `"${p.trecho}": ${p.explicacao}`).join(" ")
-        : "Tudo sustentado.",
+      ok: faltas.length === 0,
+      detalhe: [
+        faltas.length ? faltas.map((p) => `"${p.trecho}": ${p.explicacao}`).join(" ") : "Tudo sustentado.",
+        descartados.length ? `Apontado e não é falta: ${descartados.map((p) => `"${p.trecho}" (${p.explicacao})`).join(" ")}` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     },
   ];
   // Compliance só é conferido quando o cliente tem regras cadastradas (D24).
   if (temCompliance) {
-    itens.splice(1, 0, { regra: "Compliance do cliente", ok: s.compliance.ok, detalhe: s.compliance.explicacao });
+    itens.splice(0, 0, { regra: "Compliance do cliente", ok: s.compliance.ok, detalhe: s.compliance.explicacao });
   }
   return itens;
 }
@@ -510,6 +537,11 @@ function paramsRoteiro(
 
 function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito): Anthropic.MessageCreateParamsNonStreaming {
   const fatos = fatosDoProduto(d, ctx.ficha);
+  // Só as contas que o código refez e deram certo (D70).
+  const contas = conferirContas(c.contas).filter((k) => k.certa);
+  const blocoContas = contas.length
+    ? `CONTAS DO REDATOR (a aritmética foi conferida pelo código):\n${contas.map((k) => `- ${k.resultado} = ${k.conta}`).join("\n")}\n\n`
+    : "";
   return {
     model: ESCRITA.modelo,
     max_tokens: ESCRITA.maxTokensChecagem,
@@ -518,7 +550,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito): Anthrop
     messages: [
       {
         role: "user",
-        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}EVIDÊNCIAS DO CLIENTE${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
@@ -633,7 +665,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
     {
       regra: "Escrito no chat",
       ok: false,
-      detalhe: "Produto no início do gancho, gancho falado sem rótulo, compliance e promessas com fato não passaram pela conferência automática. Confira antes de aprovar.",
+      detalhe: "Gancho falado sem rótulo, compliance, promessas com fato e termo interno não passaram pela conferência automática. Confira antes de aprovar.",
     },
   ];
   const versao = await proximaVersao(conceitoId);
@@ -732,8 +764,8 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       registrar(
         "nota",
         contexto.compliance
-          ? "Conferindo regras (produto no início, compliance do cliente, promessas com fato)."
-          : "Conferindo regras (produto no início, promessas com fato).",
+          ? "Conferindo regras (gancho falado, compliance do cliente, promessas com fato, termo interno)."
+          : "Conferindo regras (gancho falado, promessas com fato, termo interno).",
       );
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);

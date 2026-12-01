@@ -19,7 +19,7 @@ export const BLOCOS_METODO: Record<keyof BlocosMetodo, { titulo: string; nome: s
 };
 const ORDEM: (keyof BlocosMetodo)[] = ["comum", "conceito", "escrita"];
 
-// Rascunho inicial (versão 6 do Breno, D64): usado só num banco sem método salvo.
+// Rascunho inicial (versão 6 do Breno, D64, com o gancho da v8, D70): usado só num banco sem método salvo.
 export const METODO_GLOBAL_INICIAL_BLOCOS: BlocosMetodo = {
   comum: `## O que é um bom criativo aqui
 - Nasce de uma dor, desejo ou objeção real da pesquisa, dita com as palavras do público.
@@ -29,11 +29,11 @@ export const METODO_GLOBAL_INICIAL_BLOCOS: BlocosMetodo = {
 - O anúncio só faz duas coisas: gerar interesse e levar a pessoa ao próximo passo. Quebrar objeções e explicar o produto a fundo é trabalho da página ou do vídeo de vendas.
 - Tem que parecer conteúdo da rede social, não propaganda. Por isso, quando o formato tem alguém falando, essa pessoa fala da própria experiência ou do próprio trabalho, em primeira pessoa, como num vídeo comum do feed.
 
-## Gancho: o assunto no começo
-- A primeira palavra ou o primeiro segundo já diz do que se trata: o produto ou a categoria aparece no começo da frase, não no meio nem no fim. Teste: lido em voz alta, em 1 segundo o ouvinte já sabe o assunto? Se não, refaça. Motivo: a Meta entrega para públicos amplos; sem o assunto no primeiro segundo, o público certo não para e o errado não se filtra.
-- O assunto vem dito como alguém fala, numa frase com verbo, nunca como rótulo seguido de dois-pontos ("[categoria]: ..."): isso não é como alguém fala.
-- Aberturas de conversa de rede social funcionam (aviso de utilidade pública, "ninguém vai gostar de ouvir isso", segredo de bastidor), desde que o produto ou a categoria venha colado no começo.
-- Comece pelo assunto, já dentro da conversa.
+## Gancho
+- O gancho é dito como alguém fala, numa frase com verbo, nunca como rótulo seguido de dois-pontos ("[categoria]: ..."): isso não é como alguém fala.
+- O gancho não precisa nomear o produto ou a categoria no começo: o gancho que parte da situação da persona já filtra o público.
+- Aberturas de conversa de rede social funcionam (aviso de utilidade pública, "ninguém vai gostar de ouvir isso", segredo de bastidor).
+- Comece já dentro da conversa.
 - Mecanismos de gancho: a frase literal do público, um número ou resultado concreto, uma demonstração ou cena que se vê na tela, o problema afirmado sem rodeio, a pergunta como o público pergunta, o filtro com promessa ("se você tem X e Y, precisa ver isso"), a objeção dita com descrença ("duvido que dá pra..."), o contrário do que a pessoa espera ouvir.
 
 ## Saturação
@@ -89,7 +89,7 @@ Nos hooks, uma frase por linha. Nas outras partes, uma frase por parágrafo.
 Depois de uma linha ---: direção de cena por fala (cena, texto na tela, som, com o gancho visual), legenda do anúncio (título e texto principal), mecânica de cada gancho, contagem de palavras, fatos usados com os códigos das evidências e dúvidas.
 
 ## Estático e carrossel
-- Estático: título da imagem (até 8 palavras, com o produto ou a categoria no começo), texto de apoio curto na imagem, legenda do anúncio (título e texto principal) e descrição da imagem.
+- Estático: título da imagem (até 8 palavras), texto de apoio curto na imagem, legenda do anúncio (título e texto principal) e descrição da imagem.
 - Carrossel: de 3 a 6 cartões, cada um com uma ideia; o primeiro funciona como gancho.`,
 };
 

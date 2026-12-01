@@ -115,7 +115,7 @@ const ConceitoProposto = z.object({
       tipoGancho: z.string().describe("A chave do mecanismo do gancho principal, da lista MECANISMOS DE GANCHO."),
       inicioGancho: z
         .string()
-        .describe("As primeiras palavras do gancho (até 15), já com o produto ou a categoria no começo, numa frase falada com verbo, nunca o rótulo do assunto seguido da frase. Não pode depender do formato: o Breno pode trocar o formato sugerido."),
+        .describe("As primeiras palavras do gancho (até 15), numa frase falada com verbo, nunca o rótulo do assunto seguido da frase. Não pode depender do formato: o Breno pode trocar o formato sugerido."),
       formaCta: z.string().describe("A chave da forma do CTA, da lista FORMAS DE CTA."),
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
@@ -148,7 +148,7 @@ Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e
 - Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Em vídeo, sugira só formatos compatíveis com a estrutura escolhida: os que usam a estrutura do conceito, ou os de forma própria que combinam com ela (a lista de formatos diz). Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
 - Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
-O gancho começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."): não é como alguém fala. O assunto continua no começo, dentro da frase falada ("Me cobraram caro pela [categoria]..."). Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras do gancho.
+O gancho começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."): não é como alguém fala. Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras do gancho.
 Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
 Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.`;
 

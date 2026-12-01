@@ -36,8 +36,7 @@ export function listaParaPedido(): string {
   return CHAVES_MECANISMO.map((c) => `- ${c}: ${MECANISMOS[c].nome} (${MECANISMOS[c].descricao})`).join("\n");
 }
 
-// Gancho que abre com rótulo seguido de dois-pontos ("Categoria: ..."), D67: não é como alguém fala. O assunto
-// fica no começo, dito como fala. Pela regra de código, conta como rótulo o texto antes dos primeiros dois-pontos
+// Gancho que abre com rótulo seguido de dois-pontos ("Categoria: ..."), D67: não é como alguém fala. Pela regra de código, conta como rótulo o texto antes dos primeiros dois-pontos
 // quando tem até 6 palavras, sem ponto, interrogação ou exclamação antes, e os dois-pontos não estão dentro de aspas.
 // Devolve o rótulo achado, ou null. Vale para o início do gancho do conceito e para os 3 ganchos do roteiro.
 export const PALAVRAS_MAX_ROTULO = 6;

@@ -96,7 +96,7 @@ Contexto: a AdBoltz ainda não tem clientes ativos (15 clientes e 200 roteiros p
 - Formatos: vídeo falado, vídeo narrado, estático e carrossel.
 - Durações de vídeo mais usadas: de 20 a 30 s e de 45 a 60 s.
 - O Breno aprova a direção de cada criativo (público, ângulo, primeiras palavras do gancho, promessa) antes de o texto ser escrito.
-- Regra global do Breno: o produto ou a categoria aparece no primeiro segundo do gancho.
+- Regra global do Breno: o produto ou a categoria aparece no primeiro segundo do gancho. **Superada pela D70 (2026-12-01): a regra saiu.**
 
 ## D10. Método de escrita editável na tela (2026-11-09)
 
@@ -889,7 +889,7 @@ Junto com isso:
 - "Cara de IA" ganhou o contraste montado: no máximo um por roteiro e nunca no gancho.
 - "Parecer conteúdo da rede social" passou a dizer que quem fala no anúncio fala em primeira pessoa (liga com a D58).
 - "Nunca abra com apresentação" virou "comece pelo assunto, já dentro da conversa"; a checagem por código "Sem apresentação no começo" passou a olhar só os ganchos e a primeira fala depois deles, porque com porta-voz em primeira pessoa "eu sou o..." no meio do texto é fala normal.
-**Mantido de propósito:** a regra do produto na primeira palavra ou no primeiro segundo (regra do Breno; o relatório sugere testar em campo antes de afrouxar); 3 ganchos; formato de entrega.
+**Mantido de propósito:** a regra do produto na primeira palavra ou no primeiro segundo (superada pela D70; regra do Breno; o relatório sugere testar em campo antes de afrouxar); 3 ganchos; formato de entrega.
 **Fora desta revisão (relatório, fatias 2 e 4):** fichas dos formatos com os moldes de contraste e da caixinha (são do Obsidian, revisão do Breno), ficha do produto e porta-vozes por cliente, campos novos na pauta, orçamento de palavras conferido pelo código.
 **Conferido:** typecheck e lint limpos; versão 5 lida de volta pela tela; métodos e compliance dos 6 clientes estão vazios, sem conflito. **Não conferido:** roteiro escrito com a versão 5 (pago).
 
@@ -1168,3 +1168,20 @@ Junto com isso:
 - Custo: cada checagem pelo Claude relê a lista inteira de evidências sem cache (cerca de 50 mil tokens, perto de US$ 0,20 por roteiro), mais que a própria escrita na fila. Com os fatos do produto como fonte da oferta, as evidências na checagem só servem de contexto: é o ponto do dossiê do conceito (item 5 desta decisão).
 - Fatos usados: só itens confirmados da ficha (IF), nenhum "a confirmar". Os redatores puseram nas dúvidas o que estava a confirmar (renovação, cobrança, cancelamento, cupons, templates do Crie você mesmo) e o #1 não usou o domínio grátis para não misturar com o preço do Crie você mesmo.
 - Checagem: #1 reprovado em fatos ("Você não instala nada", "você só troca nome, serviços e contato": como é usar não está confirmado). #5 reprovado em fatos por um falso alarme (a própria explicação diz que o preço está sustentado e manda desconsiderar). #8 reprovado em números (4,87 e 4,13, contas feitas a partir das taxas confirmadas numa venda de R$ 100), em produto no início (H2 e H3 só citam "loja virtual" no meio ou no fim) e em fatos ("Susto no extrato, zero"). Nenhuma palavra interna nem termo interno.
+- O Breno leu os 3 como bons: o problema do L2 (conceitos parecidos) está resolvido. Os ajustes que vieram da leitura estão na D70.
+**Busca sem custo nas páginas do rascunho (2026-12-01, pedido do Breno):** o texto das páginas lidas no rascunho não fica guardado; as 8 páginas foram relidas só pela leitura direta (grátis, sem Claude nem Apify) para achar (a) trechos de "como é usar" do Criador de Sites, da Loja Virtual e da Hospedagem e (b) menção a desconto só no primeiro período. Resultado: as páginas de Loja, Criador e Hospedagem mostram "DESCONTO 50 %", "33%" e "16%" na aba do plano anual, sem dizer se o preço vale só no primeiro ciclo nem o preço da renovação; "no primeiro ano" aparece só no registro de domínio (R$ 0,99 no 1º ano, contratando 2 anos ou mais) e no domínio grátis dos planos. Os trechos foram mostrados ao Breno, que decide o que entra na ficha.
+
+## D70. Checagem do roteiro: falta sim ou não, contas conferidas pelo código e o fim da regra do produto no começo do gancho (2026-12-01)
+
+**Contexto:** na leitura dos roteiros do L4 (D69), o #5 foi reprovado em fatos com a própria explicação mandando desconsiderar; o #8 foi reprovado em números por R$ 4,87 e R$ 4,13, contas certas feitas com as taxas confirmadas do PagSeguro numa venda de R$ 100; e o #8 foi reprovado porque H2 e H3 não diziam "loja virtual" no começo.
+
+**Decisão (Breno):**
+1. **Falta: sim ou não.** Cada trecho que a checagem pelo Claude aponta em "Fatos da oferta sustentados" traz `falta` (verdadeiro ou falso). Só a falta reprova; o que foi apontado e não é falta aparece no detalhe como "Apontado e não é falta". (`SaidaChecagem.promessasSemFato` em `src/lib/roteiro.ts`.)
+2. **Contas declaradas.** O roteiro declara cada número calculado em `contas`: o resultado como aparece no texto e a conta com os números dos fatos confirmados ("4,47% × 100 + 0,40"). O código refaz a conta (`src/lib/contas.ts`: + − × ÷, porcentagem, parênteses, vírgula decimal; a precisão é a do resultado escrito) e confere que os números da conta estão nos fatos ou no próprio texto. Conta certa: o resultado passa em "Números com fonte"; a regra nova "Contas certas" aparece quando há conta. A checagem pelo Claude recebe as contas certas e conta o resultado como sustentado. Roteiros anteriores não têm contas: nada muda neles.
+3. **A regra "produto ou categoria no início do gancho" sai de vez.** Saiu da checagem pelo Claude (era a pergunta 1, `produtoNoInicio`), do pedido do roteiro (`SISTEMA_ESCRITA`), do pedido de conceitos (`SISTEMA` e a descrição de `inicioGancho`), do chat (`SISTEMA_CHAT` e as ferramentas) e do método global: **versão 8**, com a v7 guardada. No método, a seção "Gancho: o assunto no começo" virou "Gancho" e diz que o gancho não precisa nomear o produto ou a categoria no começo; o título do estático perdeu "com o produto ou a categoria no começo". Nunca houve checagem por código desta regra. Continua a D67 (gancho falado, sem rótulo e dois-pontos) e as outras regras do gancho.
+
+**Motivo:** a regra estava dura demais: o gancho que parte da situação da persona já filtra o público. A falta sim ou não e as contas tiram dois alarmes falsos que faziam o Breno ler reprovação onde não havia erro.
+
+**Descartado:** aceitar qualquer número que esteja perto de um fato (sem a conta, o código não sabe de onde veio); deixar a regra do produto só como aviso (o Breno decidiu tirar de vez).
+
+**Fica igual:** roteiros e checagens já gravados (o item "Produto ou categoria no início do gancho" continua neles como histórico). A estrutura Revelação (`ESTRUTURAS_INICIAIS`) ainda pede, na primeira parte do corpo, "já com o assunto no começo": é do corpo, não do gancho, e não foi mexida.
