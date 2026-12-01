@@ -130,19 +130,20 @@ export async function excluirItem(itemId: string) {
 }
 
 // "Confirmar os itens do site lidos hoje": em bloco, só o que veio direto de página lida hoje, com o trecho conferido.
-// Preço e oferta ficam de fora (confirmavelEmBloco): o Breno confere um a um, olhando o site.
-export async function confirmarItensDoSiteDeHoje(clienteId: string) {
+// Preço, oferta e item com pergunta aberta ficam de fora (confirmavelEmBloco). Confirma só os ids que a tela mostrou
+// ao Breno, lado a lado com o trecho, e que ainda passam na regra.
+export async function confirmarItensDoSiteDeHoje(clienteId: string, ids: string[]) {
   const db = await getDb();
   const todos = await db.select().from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
   const hoje = hojeLocal();
-  const ids = todos
-    .filter((i) => confirmavelEmBloco({ ...i, lidoEm: i.lidoEm?.toISOString() ?? null }, hoje))
+  const validos = todos
+    .filter((i) => ids.includes(i.id) && confirmavelEmBloco({ ...i, lidoEm: i.lidoEm?.toISOString() ?? null }, hoje))
     .map((i) => i.id);
-  if (ids.length === 0) return;
+  if (validos.length === 0) return;
   await db
     .update(itensFicha)
     .set({ situacao: "confirmado", confirmadoEm: new Date(), atualizadoEm: new Date() })
-    .where(inArray(itensFicha.id, ids));
+    .where(inArray(itensFicha.id, validos));
   revalidar();
 }
 

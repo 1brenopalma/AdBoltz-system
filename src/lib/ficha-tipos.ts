@@ -53,10 +53,11 @@ export function motivoDeFora(item: ItemRegra, hoje: string = hojeLocal()): strin
 }
 
 // Itens que o botão "Confirmar os itens do site lidos hoje" confirma: tirados de página lida hoje, com o trecho
-// conferido no texto da página, ainda a confirmar e que não são preço nem oferta (esses o Breno confere um a um,
-// olhando o site).
+// conferido no texto da página, ainda a confirmar, que não são preço nem oferta (esses o Breno confere um a um,
+// olhando o site) e sem pergunta aberta (confirmar tira o item da lista de perguntas, e a parte em aberto nunca seria
+// perguntada).
 export function confirmavelEmBloco(
-  item: { origem: string; verificado: boolean; lidoEm: string | null; situacao: string; tipo: string },
+  item: { origem: string; verificado: boolean; lidoEm: string | null; situacao: string; tipo: string; pergunta: string | null },
   hoje: string = hojeLocal(),
 ): boolean {
   return (
@@ -65,6 +66,7 @@ export function confirmavelEmBloco(
     item.situacao === "a_confirmar" &&
     item.tipo !== "oferta" &&
     item.tipo !== "preco" &&
+    !item.pergunta?.trim() &&
     item.lidoEm !== null &&
     hojeLocal(new Date(item.lidoEm)) === hoje
   );

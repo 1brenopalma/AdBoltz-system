@@ -18,7 +18,7 @@ type Acoes = {
   salvarItem: (itemId: string | null, form: FormData) => Promise<void>;
   situacaoItem: (itemId: string, situacao: "confirmado" | "a_confirmar") => Promise<void>;
   excluirItem: (itemId: string) => Promise<void>;
-  confirmarDoSiteDeHoje: () => Promise<void>;
+  confirmarDoSiteDeHoje: (ids: string[]) => Promise<void>;
   prepararRascunho: () => Promise<PreviaRascunho>;
   rodarRascunho: (urls: string[], observacao: string) => Promise<void>;
 };
@@ -55,7 +55,7 @@ export function FichaProduto({
       }
     });
 
-  const doSiteHoje = itens.filter((i) => confirmavelEmBloco(i, hoje)).length;
+  const doSiteHoje = itens.filter((i) => confirmavelEmBloco(i, hoje));
   const aConfirmar = itens.filter((i) => i.situacao === "a_confirmar" && i.tipo !== "nao_prometer");
   const grupos: { produto: ProdutoNaTela | null; itens: ItemNaTela[] }[] = [
     ...produtos.map((p) => ({ produto: p, itens: itens.filter((i) => i.produtoId === p.id) })),
@@ -66,17 +66,8 @@ export function FichaProduto({
     <div className="space-y-3">
       {erro && <p className="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-800">{erro}</p>}
       <Rascunho bloqueado={rascunhoBloqueado} pendente={pendente} rodar={rodar} acoes={acoes} />
-      {doSiteHoje > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 px-3 py-2.5">
-          <button
-            disabled={pendente}
-            onClick={() => rodar(acoes.confirmarDoSiteDeHoje)}
-            className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
-          >
-            Confirmar os itens do site lidos hoje ({doSiteHoje})
-          </button>
-          <span className="text-xs text-zinc-500">Só os que vieram de página lida hoje, com o trecho conferido no texto. Preço e oferta ficam de fora: confira um a um, olhando o site.</span>
-        </div>
+      {doSiteHoje.length > 0 && (
+        <ConfirmarEmBloco itens={doSiteHoje} produtos={produtos} pendente={pendente} rodar={rodar} acoes={acoes} />
       )}
       {aConfirmar.length > 0 && <PerguntasAoCliente itens={aConfirmar} produtos={produtos} />}
       {grupos.map(({ produto, itens: doGrupo }) =>
@@ -103,6 +94,83 @@ export function FichaProduto({
             <FormItem item={null} produtoId="" produtos={produtos} pendente={pendente} rodar={rodar} acoes={acoes} />
           </div>
         </details>
+      )}
+    </div>
+  );
+}
+
+// Confirmar em bloco os itens do site lidos hoje: antes, a lista com o texto e o trecho lado a lado, para o Breno ler.
+// "Trecho conferido" só prova que a frase está na página, não que ela sustenta o item.
+function ConfirmarEmBloco({
+  itens,
+  produtos,
+  pendente,
+  rodar,
+  acoes,
+}: {
+  itens: ItemNaTela[];
+  produtos: ProdutoNaTela[];
+  pendente: boolean;
+  rodar: Rodar;
+  acoes: Acoes;
+}) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <div className="space-y-2 rounded-xl border border-zinc-200 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-3">
+        {aberto ? (
+          <>
+            <button
+              disabled={pendente}
+              onClick={() =>
+                rodar(async () => {
+                  await acoes.confirmarDoSiteDeHoje(itens.map((i) => i.id));
+                  setAberto(false);
+                })
+              }
+              className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+            >
+              Li e confirmo estes {itens.length}
+            </button>
+            <button onClick={() => setAberto(false)} className="text-sm text-zinc-600 hover:underline">
+              Cancelar
+            </button>
+          </>
+        ) : (
+          <button
+            onClick={() => setAberto(true)}
+            className="rounded-full border border-zinc-300 px-3 py-1 text-sm font-medium text-zinc-900 hover:bg-zinc-100"
+          >
+            Confirmar os itens do site lidos hoje ({itens.length})
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-zinc-500">
+        {aberto
+          ? "Leia cada item ao lado do trecho: o código só garante que a frase está na página, não que ela sustenta o item. Para tirar um item, confirme os outros um a um."
+          : "Só os que vieram de página lida hoje, com o trecho achado no texto da página e sem pergunta aberta. Preço e oferta ficam de fora: confira um a um, olhando o site."}
+      </p>
+      {aberto && (
+        <ul className="divide-y divide-zinc-200 text-sm">
+          {itens.map((i) => (
+            <li key={i.id} className="grid gap-2 py-2 sm:grid-cols-2">
+              <div>
+                <span className="text-xs text-zinc-500">
+                  {produtos.find((p) => p.id === i.produtoId)?.nome ?? "Todos os produtos"} · {nomeTipo(i.tipo)}
+                </span>
+                <p className="text-zinc-900">{i.texto}</p>
+              </div>
+              <div>
+                <p className="rounded-lg bg-zinc-100 px-2 py-1 text-zinc-700">{i.trecho}</p>
+                {i.url && (
+                  <a href={i.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-sky-700 hover:underline">
+                    {i.url}
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
