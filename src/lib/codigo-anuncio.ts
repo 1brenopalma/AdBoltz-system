@@ -41,15 +41,15 @@ export function etiqueta(texto: string | null | undefined, maximo = 24): string 
     .replace(/-+$/g, "");
 }
 
-const FORCA: Record<string, string> = { alta: "dor-forte", media: "dor-media", baixa: "dor-fraca" };
+const FORCA: Record<string, string> = { alta: "motivo-forte", media: "motivo-medio", baixa: "motivo-fraco" };
 
-// Etiquetas do conceito, na ordem em que entram no nome (D62, D64): estrutura, persona, dor, força, exploração,
+// Etiquetas do conceito, na ordem em que entram no nome (D62, D64): estrutura, persona, motivo, força, exploração,
 // formato, forma do CTA; o mecanismo do gancho vem no fim, por gancho. Campo vazio não entra.
 export type EtiquetasDoConceito = {
   estrutura?: string | null;
   rotuloPersona?: string | null;
-  rotuloDor?: string | null;
-  forcaDor?: string | null;
+  rotuloMotivo?: string | null;
+  forcaMotivo?: string | null;
   exploracao?: boolean;
   formato?: string | null;
   formaCta?: string | null;
@@ -60,8 +60,8 @@ export function nomesDosAnuncios(codigo: string, conceito: EtiquetasDoConceito, 
   const doConceito = [
     etiqueta(conceito.estrutura),
     etiqueta(conceito.rotuloPersona),
-    etiqueta(conceito.rotuloDor),
-    conceito.forcaDor ? (FORCA[conceito.forcaDor] ?? "") : "",
+    etiqueta(conceito.rotuloMotivo),
+    conceito.forcaMotivo ? (FORCA[conceito.forcaMotivo] ?? "") : "",
     conceito.exploracao ? "exploracao" : "",
     etiqueta(conceito.formato),
     etiqueta(conceito.formaCta),

@@ -37,6 +37,9 @@ import { metodoAtual } from "@/lib/metodo";
 import { personasComApoio } from "@/lib/personas";
 import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
 import { codigoDoRoteiro, nomesDosAnuncios } from "@/lib/codigo-anuncio";
+import { fichaDoCliente } from "@/lib/ficha";
+import { podePrometer } from "@/lib/ficha-tipos";
+import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 
 // Copy do cliente (D42): em cima, um cartão por ação (criar campanha, criar conceitos, criar roteiros); embaixo, as
 // pastas do que já foi produzido (conceitos, roteiros, arquivados). Tudo abre num painel por cima da tela.
@@ -57,6 +60,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const cliente = await carregarCliente(id);
   const compliance = cliente.compliance?.trim() ?? "";
   const todosFormatos = await listarFormatosAnuncio();
+  // Ficha do produto (D69): nome do produto e itens da ligação de cada conceito.
+  const ficha = await fichaDoCliente(id);
   const refsAtivas = await listarReferencias(true);
   const escolhas = await escolhasDeFormato(id);
   const personasDoPedido = await personasComApoio(id);
@@ -131,7 +136,13 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           { rotulo: "Lote", valor: l.titulo },
           { rotulo: "Formato", valor: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome ?? "" },
           { rotulo: "Persona", valor: d.persona ?? "" },
-          { rotulo: "Motivo", valor: d.motivo ? `${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo})` : ""}` : "" },
+          {
+            rotulo: "Motivo",
+            valor: d.motivo
+              ? `${d.motivo} (${[d.tipoMotivo ? (TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo) : null, d.forcaMotivo ? `força ${d.forcaMotivo}` : null].filter(Boolean).join(", ")})`.replace(" ()", "")
+              : "",
+          },
+          { rotulo: "Produto", valor: ficha.produtos.find((p) => p.id === d.produtoId)?.nome ?? "" },
           { rotulo: "Promessa", valor: d.promessa },
           { rotulo: "Consciência", valor: d.consciencia },
         ].filter((p) => p.valor),
@@ -156,8 +167,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     {
                       estrutura: estruturasDaLista.find((e) => e.id === d.estruturaId)?.nome,
                       rotuloPersona: d.rotuloPersona,
-                      rotuloDor: d.rotuloMotivo,
-                      forcaDor: d.forcaMotivo,
+                      rotuloMotivo: d.rotuloMotivo,
+                      forcaMotivo: d.forcaMotivo,
                       exploracao: d.exploracao,
                       formato: todosFormatos.find((f) => f.id === d.formatoAnuncioId)?.nome,
                       formaCta: d.formaCta,
@@ -430,8 +441,17 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           editado: d.editado,
                           estruturaId: d.estruturaId,
                           persona: d.persona,
-                          dor: d.motivo,
-                          forcaDor: d.forcaMotivo,
+                          motivo: d.motivo,
+                          forcaMotivo: d.forcaMotivo,
+                          tipoMotivo: d.tipoMotivo,
+                          motivoDaPersona: (d.motivoOrigem as { tipo?: string } | null)?.tipo === "persona",
+                          produto: ficha.produtos.find((p) => p.id === d.produtoId)?.nome ?? null,
+                          ligacao: d.ligacao,
+                          // Itens da ligação: texto e se ainda podem ser prometidos (o Breno pode ter mudado a ficha depois).
+                          ligacaoItens: ((d.ligacaoItens as string[] | null) ?? []).map((idItem) => {
+                            const item = ficha.itens.find((i) => i.id === idItem);
+                            return { texto: item?.texto ?? "Item excluído da ficha", valido: Boolean(item && podePrometer(item)) };
+                          }),
                           falasPublico: d.falasPublico,
                           formatoAnuncioId: d.formatoAnuncioId,
                           formatoSugeridoId: d.formatoSugeridoId,
@@ -445,7 +465,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           formaCta: d.formaCta,
                           exploracao: d.exploracao,
                           rotuloPersona: d.rotuloPersona,
-                          rotuloDor: d.rotuloMotivo,
+                          rotuloMotivo: d.rotuloMotivo,
                         }))}
                       />
                     )}

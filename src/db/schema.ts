@@ -401,7 +401,7 @@ export const conceitos = pgTable("conceitos", {
   portaVoz: text("porta_voz"),
   // Forma do CTA, chave de src/lib/formas-cta.ts.
   formaCta: text("forma_cta"),
-  // Conceito de exploração (Fatia 6, D38 superada em parte): testa uma dor de força média.
+  // Conceito de exploração (Fatia 6, D38 superada em parte): testa um motivo de força média.
   exploracao: boolean("exploracao").notNull().default(false),
   // Rótulos curtos (até 3 palavras) da persona e do motivo, para o nome do anúncio.
   rotuloPersona: text("rotulo_persona"),

@@ -1,4 +1,5 @@
 import "server-only";
+import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
@@ -399,7 +400,9 @@ function pedidoDoRoteiro(
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
     d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
-    d.motivo ? `Dor que o conceito ataca: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}` : "",
+    d.motivo
+      ? `Motivo do conceito${d.tipoMotivo ? ` (${TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo})` : ""}: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}`
+      : "",
     `Ângulo: ${d.angulo}`,
     d.situacao ? `Situação real que a persona vive: ${d.situacao}` : "",
     d.provaAMostrar ? `O que se vê ou se prova: ${d.provaAMostrar}` : "",

@@ -16,6 +16,7 @@ import { BotaoExcluir } from "@/components/botao-excluir";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { CHAVES_MECANISMO, MECANISMOS } from "@/lib/mecanismos";
 import { CHAVES_FORMA_CTA, FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
+import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 
 export type ConceitoTela = {
   id: string;
@@ -34,10 +35,17 @@ export type ConceitoTela = {
   editado: boolean;
   estruturaId: string | null;
   persona: string | null;
-  // A dor que o conceito ataca, a força dela na análise e quantas falas do público a sustentam (nulos em conceitos antigos).
-  dor: string | null;
-  forcaDor: string | null;
+  // O motivo do conceito (D69; era a dor da D38), a força, o tipo e quantas falas do público o sustentam (nulos em
+  // conceitos antigos; o tipo é nulo antes da D69).
+  motivo: string | null;
+  forcaMotivo: string | null;
+  tipoMotivo: string | null;
+  motivoDaPersona: boolean;
   falasPublico: number | null;
+  // Produto da ficha e a ligação, com os itens que a provam (D69). Nulos antes da D69.
+  produto: string | null;
+  ligacao: string | null;
+  ligacaoItens: { texto: string; valido: boolean }[];
   // Formato escolhido por você (nulo = ainda não escolheu).
   formatoAnuncioId: string | null;
   // O que o Claude sugeriu, e até duas alternativas.
@@ -53,7 +61,7 @@ export type ConceitoTela = {
   formaCta: string | null;
   exploracao: boolean;
   rotuloPersona: string | null;
-  rotuloDor: string | null;
+  rotuloMotivo: string | null;
 };
 
 // Valor da opção "Sem estrutura" na lista (texto vazio faria a lista mostrar o título no lugar).
@@ -64,18 +72,19 @@ const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atenca
   aprovado: { nome: "aprovado", tom: "verde", icone: "feito" },
   descartado: { nome: "descartado", tom: "cinza" },
 };
-// Força da dor na análise (D38). A cor é a intensidade da dor, pedida pelo Breno: forte vermelha, média amarela, fraca cinza.
+// Força do motivo (D38, D69). A cor é a intensidade, pedida pelo Breno: forte vermelha, média amarela, fraca cinza.
 const FORCA: Record<string, { nome: string; tom: Tom }> = {
-  alta: { nome: "dor forte", tom: "vermelho" },
-  media: { nome: "dor média", tom: "ambar" },
-  baixa: { nome: "dor fraca", tom: "cinza" },
+  alta: { nome: "motivo forte", tom: "vermelho" },
+  media: { nome: "motivo médio", tom: "ambar" },
+  baixa: { nome: "motivo fraco", tom: "cinza" },
 };
+const chave = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 const BOTAO = "rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
 const CAMPO = "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2";
 
-// Os conceitos de um lote, um por linha, todos fechados. Abrir um mostra o gancho, a dor, a escolha do formato
-// e os botões de decisão.
+// Os conceitos de um lote, um por linha, todos fechados. Abrir um mostra o gancho, o motivo, o produto e a ligação,
+// a escolha do formato e os botões de decisão.
 export function ListaConceitos({
   loteId,
   itens,
@@ -113,6 +122,12 @@ export function ListaConceitos({
   const semFormato = itens.filter(precisaDeFormato).length;
   const comSugestao = itens.filter((d) => precisaDeFormato(d) && d.formatoSugeridoId).length;
   const aprovados = itens.filter((d) => d.status === "aprovado").length;
+  // Motivo repetido no lote (D69): o código avisa nos eventos e o cartão marca. Só conta conceito não descartado.
+  const vezesDoMotivo = new Map<string, number>();
+  for (const d of itens) if (d.motivo && d.status !== "descartado") vezesDoMotivo.set(chave(d.motivo), (vezesDoMotivo.get(chave(d.motivo)) ?? 0) + 1);
+  const repetido = (d: ConceitoTela) => Boolean(d.motivo && d.status !== "descartado" && (vezesDoMotivo.get(chave(d.motivo)) ?? 0) > 1);
+  // Sem ligação (D69): conceito com tipo de motivo (criado depois da D69) sem produto ou sem item válido que prove.
+  const semLigacao = (d: ConceitoTela) => d.tipoMotivo !== null && (!d.produto || !d.ligacaoItens.some((i) => i.valido));
   const propostos = itens.filter((d) => d.status === "proposto").length;
   const rodar = (f: () => Promise<void>) =>
     iniciar(async () => {
@@ -155,7 +170,7 @@ export function ListaConceitos({
   function cartao(d: ConceitoTela) {
     const estaAberta = aberta === d.id;
     const st = STATUS[d.status] ?? { nome: d.status, tom: "cinza" as Tom };
-    const forca = d.forcaDor ? FORCA[d.forcaDor] : null;
+    const forca = d.forcaMotivo ? FORCA[d.forcaMotivo] : null;
     const formato = nomeFormato(d.formatoAnuncioId);
     const midia = `${midias[d.midia] ?? d.midia}${d.duracao ? ` · ${d.duracao}` : ""}`;
     return (
@@ -176,9 +191,11 @@ export function ListaConceitos({
           <span className="shrink-0 font-mono text-xs text-zinc-400">#{d.ordem}</span>
           <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{d.angulo}</span>
           <span className="flex shrink-0 items-center gap-2">
-            {/* A força da dor aparece sempre: conceito anterior à regra da dor (D38) não tem a dor registrada. */}
-            {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">dor não registrada</Selo>}
-            {/* Conceito de exploração (D66): testa uma dor de força média que ainda não tinha conceito no cliente. */}
+            {/* A força do motivo aparece sempre: conceito anterior à D38 não tem o motivo registrado. */}
+            {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">motivo não registrado</Selo>}
+            {repetido(d) && <Selo tom="vermelho" icone="atencao">motivo repetido</Selo>}
+            {semLigacao(d) && <Selo tom="ambar" icone="atencao">sem ligação</Selo>}
+            {/* Conceito de exploração (D66): testa um motivo de força média que ainda não tinha conceito no cliente. */}
             {d.exploracao && <Selo tom="azul">exploração</Selo>}
             {/* "A decidir" é o estado padrão: já aparece na linha do lote. Só aprovado e descartado ganham selo. */}
             {d.status !== "proposto" && (
@@ -199,22 +216,48 @@ export function ListaConceitos({
                 <p className="text-base leading-7 font-medium text-zinc-900">{d.angulo}</p>
                 <blockquote className="border-l-2 border-acao pl-3 leading-7 text-zinc-900">“{d.inicioGancho}...”</blockquote>
 
-                {!d.dor && (
-                  <Parte rotulo="Dor que o conceito ataca">
+                {!d.motivo && (
+                  <Parte rotulo="Motivo do conceito">
                     <p className="text-zinc-500">
-                      Não registrada: este conceito foi criado antes de o sistema guardar a dor e a força dela. Os conceitos dos próximos lotes
+                      Não registrado: este conceito foi criado antes de o sistema guardar o motivo e a força dele. Os conceitos dos próximos lotes
                       trazem os dois.
                     </p>
                   </Parte>
                 )}
-                {d.dor && (
-                  <Parte rotulo="Dor que o conceito ataca">
-                    <p className="text-zinc-900">{d.dor}</p>
+                {d.motivo && (
+                  <Parte rotulo="Motivo do conceito">
+                    <p className="text-zinc-900">{d.motivo}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-zinc-500">
                       {forca && <Selo tom={forca.tom}>{forca.nome}</Selo>}
+                      {d.tipoMotivo && <Selo tom="cinza">{TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo}</Selo>}
+                      {d.motivoDaPersona && <span>da motivação da persona</span>}
+                      {repetido(d) && <Selo tom="vermelho" icone="atencao">outro conceito do lote usa este motivo</Selo>}
                       {d.falasPublico != null &&
                         (d.falasPublico === 0 ? "nenhuma fala do público sustenta" : d.falasPublico === 1 ? "1 fala do público sustenta" : `${d.falasPublico} falas do público sustentam`)}
                     </p>
+                  </Parte>
+                )}
+
+                {d.tipoMotivo !== null && (
+                  <Parte rotulo="Produto e ligação">
+                    {d.produto ? <p className="font-medium text-zinc-900">{d.produto}</p> : <p className="text-zinc-500">Sem produto da ficha.</p>}
+                    {d.ligacao && <p className="mt-1 text-zinc-900">{d.ligacao}</p>}
+                    {d.ligacaoItens.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-zinc-600">
+                        {d.ligacaoItens.map((i, n) => (
+                          <li key={n} className={i.valido ? "" : "text-amber-700"}>
+                            · {i.texto}
+                            {!i.valido && " (não está mais confirmado na ficha)"}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {semLigacao(d) && (
+                      <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                        Sem ligação: nenhum item confirmado da ficha prova por que este produto atende o motivo. Confirme o item na ficha ou descarte o
+                        conceito.
+                      </p>
+                    )}
                   </Parte>
                 )}
 

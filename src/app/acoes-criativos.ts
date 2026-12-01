@@ -16,8 +16,8 @@ import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type Bloc
 import {
   codigosDasEstruturas,
   custoMaximoConceitos,
-  doresJaUsadas,
   DURACOES,
+  motivosEFicha,
   executarConceitos,
   MIDIAS,
   montarEntradaConceitos,
@@ -92,18 +92,21 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
   if (!cliente || !analise) return null;
   const global = await metodoGlobal();
   const doCliente = await metodoAtual(clienteId);
+  const analiseDoPedido = await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada);
+  const { motivos, ficha } = await motivosEFicha(clienteId, analiseDoPedido);
   const texto = textoDoPedido({
     metodoGlobal: metodoParaConceitos(global),
     metodoCliente: doCliente?.texto ?? null,
     cliente,
-    analise: await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada),
+    analise: analiseDoPedido,
     anuncios: maisAntigos.map((a) => a.trecho.slice(0, 300)).join("\n"),
     pedido,
     formatosAnuncio: codigosDosFormatos(await formatosDoPedido(pedido)),
     estruturas: codigosDasEstruturas(await listarEstruturas(true)),
     aprendizado: blocoAprendizado(await escolhasDeFormato(clienteId)),
     campanha: await blocoCampanha(pedido.campanhaId),
-    doresUsadas: await doresJaUsadas(clienteId),
+    motivos,
+    ficha,
   });
   return custoMaximoConceitos(tokensDoTexto(texto));
 }

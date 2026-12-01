@@ -30,7 +30,7 @@ export type ItemRoteiros = {
   inicioGancho: string;
   // Título do documento (o ângulo do conceito). Sem ele, usa o início do gancho.
   titulo?: string;
-  // Propriedades mostradas no topo do documento: lote, formato, persona, dor...
+  // Propriedades mostradas no topo do documento: lote, formato, persona, motivo...
   propriedades?: { rotulo: string; valor: string }[];
   versoes: RoteiroTela[]; // mais nova primeiro
 };
