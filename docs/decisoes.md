@@ -1176,6 +1176,7 @@ Junto com isso:
 - #5: fatos passou (o falso alarme virou "apontado e não é falta"). Novo falso alarme em "gancho falado": H1 marcado como rótulo com a própria explicação dizendo que não é (o "ok" vem antes da explicação no esquema).
 - #8: fatos passou; as contas 4,87 e 4,13 foram conferidas pela própria checagem e "Susto no extrato, zero" foi lido como veredito, não falta (hoje era falta). A checagem por código dos números não rodou de novo: o roteiro foi escrito antes das contas.
 - Sem diferença de veredito que dependa das evidências que saíram: as faltas de hoje e as do dossiê vêm dos fatos do produto.
+**Dossiê como padrão e explicação antes do veredito (Breno, 2026-12-01):** a checagem pelo Claude passa a receber o dossiê do conceito (`evidenciasDaChecagem` em `src/lib/roteiro.ts`) em vez de todas as evidências. Conceito sem produto continua com todas, porque nele as evidências são a fonte dos fatos da oferta. A estimativa da escrita usa o maior dossiê do lote. O redator continua lendo todas, que ficam em cache entre os roteiros do lote. Em todos os itens da checagem pelo Claude (`SaidaChecagem`: gancho falado, compliance e fatos; termo interno não tem veredito), a explicação vem antes do veredito, porque o modelo escreve na ordem do esquema. O esquema da checagem e o do roteiro (contas, D70) mudaram: antes da próxima escrita, uma conferência do esquema de cerca de US$ 0,01.
 
 ## D70. Checagem do roteiro: falta sim ou não, contas conferidas pelo código e o fim da regra do produto no começo do gancho (2026-12-01)
 

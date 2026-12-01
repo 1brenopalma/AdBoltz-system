@@ -83,19 +83,21 @@ export const SaidaRoteiro = z.object({
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
 
 // A regra "produto ou categoria no início do gancho" saiu na D70 (decisão do Breno).
+// Em todo item, a explicação vem antes do veredito (D69, pedido do Breno): o modelo escreve na ordem do esquema e,
+// com o veredito primeiro, chegou a reprovar com a explicação dizendo o contrário.
 export const SaidaChecagem = z.object({
   // Gancho que começa pelo rótulo do assunto, sem verbo, com qualquer pontuação (D67).
   ganchoFalado: z.array(
     z.object({
       gancho: z.number().describe("1, 2 ou 3"),
-      ok: z.boolean(),
       explicacao: z.string(),
+      ok: z.boolean(),
     }),
   ),
   // Palavras que soam como termo interno do sistema, e não como fala do anúncio (D69).
   termoInterno: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
-  compliance: z.object({ ok: z.boolean(), explicacao: z.string() }),
+  compliance: z.object({ explicacao: z.string(), ok: z.boolean() }),
   // Cada trecho apontado diz se é falta (D70): só falta = true reprova.
   promessasSemFato: z.array(
     z.object({
@@ -552,9 +554,18 @@ function dossieDoConceito(ctx: Contexto, d: Conceito): string {
   return [...codigos.map((k) => ctx.evidenciaPorCodigo.get(k)).filter(Boolean), ctx.campanha].filter(Boolean).join("\n\n");
 }
 
-function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito, dossie = false): Anthropic.MessageCreateParamsNonStreaming {
+// Evidências que a checagem pelo Claude recebe. Padrão desde 2026-12-01 (D69): o dossiê do conceito, porque os fatos
+// da oferta vêm dos fatos do produto e as evidências são só contexto. Conceito sem produto (anterior à D69 ou cliente
+// sem ficha) recebe todas: lá as evidências são a fonte dos fatos e o redator pode ter citado qualquer uma.
+// `todas` força a lista inteira (comparação).
+function evidenciasDaChecagem(ctx: Contexto, d: Conceito, todas = false): { texto: string; dossie: boolean } {
+  const dossie = !todas && Boolean(fatosDoProduto(d, ctx.ficha));
+  return { texto: dossie ? dossieDoConceito(ctx, d) : ctx.textoEvidencias, dossie };
+}
+
+function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito, todas = false): Anthropic.MessageCreateParamsNonStreaming {
   const fatos = fatosDoProduto(d, ctx.ficha);
-  const textoEvidencias = dossie ? dossieDoConceito(ctx, d) : ctx.textoEvidencias;
+  const { texto: textoEvidencias, dossie } = evidenciasDaChecagem(ctx, d, todas);
   // Só as contas que o código refez e deram certo (D70).
   const contas = conferirContas(c.contas).filter((k) => k.certa);
   const blocoContas = contas.length
@@ -622,8 +633,12 @@ export async function estimarEscrita(loteId: string, quantidade: number, usados:
   const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
   const tokensSistema = tokensDe(contexto.sistema.map((b) => b.text).join("").length);
+  // Evidências da checagem: o maior dossiê do lote (ou todas, se algum conceito não tem produto).
+  const db = await getDb();
+  const doLote = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId));
+  const maiorEvidencias = Math.max(0, ...doLote.map((d) => evidenciasDaChecagem(contexto, d).texto.length));
   // Mais o bloco dos fatos do produto (D69), que entra no pedido de cada roteiro e na checagem: até 1.000 tokens.
-  const tokensChecagem = tokensDe(contexto.textoEvidencias.length) + 2500;
+  const tokensChecagem = tokensDe(maiorEvidencias) + 2500;
   // Máximo por roteiro: entrada sem cache + saída máxima; mais a checagem com saída máxima.
   // 600 do pedido, mais até 3 referências de 3.500 caracteres cada (cerca de 3.000 tokens).
   const roteiroMax = (p.entrada * (tokensSistema + 6300) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;
@@ -671,8 +686,9 @@ export async function escreverRascunhoDeComparacao(conceitoId: string, opcoes: {
 
 // Roda de novo só a checagem pelo Claude de um roteiro já escrito, sem gravar nada no roteiro, para comparar jeitos
 // de conferir (D69, item 5: o dossiê do conceito no lugar de todas as evidências). Paga: quem chama avisa o custo.
-// `contarTodas` conta, sem custo, os tokens de entrada da checagem com todas as evidências.
-export async function rechecarRoteiro(roteiroId: string, opcoes: { dossie: boolean; contarTodas?: boolean }) {
+// Sem opção, usa as mesmas evidências da escrita (o dossiê, quando o conceito tem produto); `todas` força a lista
+// inteira. `contarTodas` conta, sem custo, os tokens de entrada da checagem com todas as evidências.
+export async function rechecarRoteiro(roteiroId: string, opcoes: { todas?: boolean; contarTodas?: boolean }) {
   const db = await getDb();
   const [r] = await db.select().from(roteiros).where(eq(roteiros.id, roteiroId));
   if (!r) throw new Error("Roteiro não encontrado.");
@@ -683,10 +699,10 @@ export async function rechecarRoteiro(roteiroId: string, opcoes: { dossie: boole
   const anthropic = new Anthropic();
   let tokensTodas: number | null = null;
   if (opcoes.contarTodas) {
-    const p = paramsChecagem(contexto, conteudo, d, false);
+    const p = paramsChecagem(contexto, conteudo, d, true);
     tokensTodas = (await anthropic.messages.countTokens({ model: p.model, system: p.system, messages: p.messages, output_config: p.output_config })).input_tokens;
   }
-  const resposta = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d, opcoes.dossie));
+  const resposta = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d, opcoes.todas));
   const { consumo, somar } = criarConsumo();
   somar(resposta.usage);
   return {
