@@ -72,7 +72,7 @@ export const SaidaRoteiro = z.object({
 });
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
 
-const SaidaChecagem = z.object({
+export const SaidaChecagem = z.object({
   produtoNoInicio: z.array(
     z.object({
       gancho: z.number().describe("1, 2 ou 3"),
