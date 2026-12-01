@@ -4,8 +4,8 @@ import { PRECOS, tokensDe } from "@/lib/precos";
 export const RASCUNHO_FICHA = {
   modelo: "claude-sonnet-5-5",
   // O Sonnet 5.5 raciocina por padrão (esforço "high") e o raciocínio conta neste limite: na primeira execução
-  // (2026-11-30) ele gastou quase 10 mil dos 12 mil tokens pensando e o JSON veio cortado. Esforço "low" e mais folga.
-  esforco: "low" as const,
+  // (2026-11-30) ele gastou quase 10 mil dos 12 mil tokens pensando e o JSON veio cortado. Esforço "low" e mais folga; o Breno subiu para "medium" (separar preço de oferta, ler condições e achar contradição pedem raciocínio que o código não confere).
+  esforco: "medium" as const,
   maxTokensSaida: 16000,
   tetoUsd: 0.3,
   // Páginas lidas além da home.
