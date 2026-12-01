@@ -5,9 +5,8 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, max } from "drizzle-orm";
 import { getDb } from "@/db";
 import { clientes, execucoes, itensFicha, produtos } from "@/db/schema";
-import { executarRascunhoFicha, prepararRascunho, RASCUNHO_FICHA, type PaginaPrevista } from "@/lib/rascunho-ficha";
-
-export type PreviaRascunho = { paginas: PaginaPrevista[]; esperado: number; maximo: number; navegador: number };
+import { executarRascunhoFicha, prepararRascunho } from "@/lib/rascunho-ficha";
+import { RASCUNHO_FICHA, type PreviaRascunho } from "@/lib/rascunho-custo";
 import { confirmavelEmBloco, hojeLocal, SITUACOES_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
 
 // Ficha do produto (D69), parte 2: produtos e itens editados pelo Breno na aba Produto da pasta Cliente. Sem custo.
@@ -131,7 +130,7 @@ export async function excluirItem(itemId: string) {
 }
 
 // "Confirmar os itens do site lidos hoje": em bloco, só o que veio direto de página lida hoje, com o trecho conferido.
-// Ofertas ficam de fora: cada uma é conferida à mão, por causa da validade.
+// Preço e oferta ficam de fora (confirmavelEmBloco): o Breno confere um a um, olhando o site.
 export async function confirmarItensDoSiteDeHoje(clienteId: string) {
   const db = await getDb();
   const todos = await db.select().from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
@@ -153,7 +152,7 @@ export async function prepararRascunhoFicha(clienteId: string): Promise<PreviaRa
   return prepararRascunho(clienteId);
 }
 
-export async function iniciarRascunhoFicha(clienteId: string, urls: string[]) {
+export async function iniciarRascunhoFicha(clienteId: string, urls: string[], observacao = "") {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
   await semExecucaoRodando(clienteId);
   const db = await getDb();
@@ -178,7 +177,7 @@ export async function iniciarRascunhoFicha(clienteId: string, urls: string[]) {
       tipo: "rascunho_ficha",
       status: "rodando",
       modelo: RASCUNHO_FICHA.modelo,
-      parametros: { urls: validas, tetoUsd: RASCUNHO_FICHA.tetoUsd },
+      parametros: { urls: validas, tetoUsd: RASCUNHO_FICHA.tetoUsd, observacao: observacao.trim().slice(0, 1000) },
     })
     .returning({ id: execucoes.id });
   after(() => executarRascunhoFicha(execucao.id));

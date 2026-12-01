@@ -9,23 +9,14 @@ import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-u
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { hojeLocal, TIPOS_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
 import { LEITOR, lerPagina, type LinkDaPagina } from "@/lib/leitor-site";
-import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
+import { custoUsd, type Consumo } from "@/lib/precos";
+import { custoMaximoClaude, RASCUNHO_FICHA, type PaginaPrevista, type PreviaRascunho } from "@/lib/rascunho-custo";
 
 // Rascunho da ficha do produto pelo Claude (D69, parte 3). O código lê a home do site do cliente, escolhe as páginas
 // de produto, preço e oferta pelos links e lê cada uma (leitura direta, grátis; se bloquear, o navegador da Apify,
 // pago, só enquanto couber no teto). Uma chamada ao Sonnet devolve os itens com o trecho literal de cada um; o
 // código confere o trecho no texto da página. Item que já existe na ficha é preenchido, não repetido. Tudo sai
 // "a confirmar".
-
-export const RASCUNHO_FICHA = {
-  modelo: "claude-sonnet-5-5",
-  maxTokensSaida: 12000,
-  tetoUsd: 0.3,
-  // Páginas lidas além da home.
-  maxPaginas: 10,
-  // Corte por página no pedido (as de produto do UOL Host têm de 4 a 10 mil caracteres).
-  caracteresPorPagina: 16000,
-};
 
 const SaidaRascunho = z.object({
   itens: z.array(
@@ -51,9 +42,12 @@ Regras:
 - Use só o que as páginas dizem. Não traga conhecimento de fora, não compare com concorrente, não complete com o que é comum no mercado.
 - Cada item é um fato só, curto, escrito como pode ser dito num anúncio, com um trecho copiado literalmente da página (o código confere o trecho no texto; trecho que não está na página é descartado) e o código da página.
 - Item que já existe: se uma página responde um item da lista, devolva o fato com item = código dele. Não crie item novo para o que já está na lista.
+- Item confirmado e item "nao_prometer" valem mais que a página: não crie item que os contradiga. Se a página contradiz um deles, diga isso em lacunas.
 - Leia as condições: asterisco, notas de rodapé, letras miúdas, "total de", "no plano anual", "no primeiro ano", "a partir de", perguntas frequentes. Para cada preço promocional, diga o que ele exige (pagamento anual, período mínimo, só no primeiro período, só para cliente novo) e o preço de renovação, quando a página disser. Se a página não disser o preço de renovação ou o período mínimo, não invente: ponha em lacunas.
+- Preço ou oferta: preço que aparece junto de nome de campanha, data, "de/por", contagem regressiva ou selo de desconto é "oferta" (com validoAte se a página disser a data), nunca "preco". Preço com condição fixa ("no plano anual", "total de R$ X por ano") é "preco", com a condição no texto.
 - Preço: diga o valor, o período e como é cobrado, se a página disser (por exemplo, valor por mês no plano anual e o total cobrado no ano). Um item por plano.
-- Oferta (promoção, cupom, campanha com data): tipo "oferta"; validoAte só se a página disser a data.
+- Oferta (promoção, cupom, campanha): tipo "oferta"; validoAte só se a página disser a data.
+- Se o pedido trouxer uma observação do Breno, siga-a (por exemplo, o que deixar de fora da ficha).
 - Produto: use o nome exato da lista. Planos diferentes do mesmo produto vão no produto da lista que mais se aproxima, com o nome do plano no texto. Produto novo só se a página vende algo que não está na lista e que pode virar anúncio. Vazio se o fato vale para todos os produtos.
 - "nao_prometer": só quando a página diz uma restrição que o anúncio não pode contrariar.
 - Tipos: ${Object.entries(TIPOS_ITEM)
@@ -97,17 +91,9 @@ export function escolherPaginas(home: string, links: LinkDaPagina[], nomesProdut
   return [...pontos].sort((a, b) => b[1] - a[1]).slice(0, RASCUNHO_FICHA.maxPaginas).map(([u]) => u);
 }
 
-export type PaginaPrevista = { url: string; titulo: string; caracteres: number; lida: boolean; motivo?: string };
-
-// Custo máximo do Claude para um pedido com tantos caracteres de páginas, mais a ficha atual.
-function custoMaximoClaude(caracteres: number): number {
-  const p = PRECOS[RASCUNHO_FICHA.modelo];
-  return (p.entrada * (tokensDe(caracteres + SISTEMA.length) + 1500) + p.saida * RASCUNHO_FICHA.maxTokensSaida) / 1_000_000;
-}
-
 // Preparação, sem custo: lê a home e as páginas escolhidas só pela leitura direta, para mostrar quais são, o tamanho
 // e o custo antes de rodar. Página que bloquear a leitura direta será lida pelo navegador na execução, se couber no teto.
-export async function prepararRascunho(clienteId: string): Promise<{ paginas: PaginaPrevista[]; esperado: number; maximo: number; navegador: number }> {
+export async function prepararRascunho(clienteId: string): Promise<PreviaRascunho> {
   const db = await getDb();
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   if (!cliente?.site) throw new Error("Preencha o site do cliente (pasta Cliente, aba Dados).");
@@ -124,13 +110,13 @@ export async function prepararRascunho(clienteId: string): Promise<{ paginas: Pa
       paginas.push({ url, titulo: url, caracteres: 0, lida: false, motivo: mensagemDeErro(erro) });
     }
   }
-  const caracteres = paginas.reduce((s, p) => s + Math.min(p.caracteres || RASCUNHO_FICHA.caracteresPorPagina, RASCUNHO_FICHA.caracteresPorPagina), 0);
-  const claude = custoMaximoClaude(caracteres);
-  const navegador = paginas.filter((p) => !p.lida).length;
-  const p = PRECOS[RASCUNHO_FICHA.modelo];
-  // Esperado: a entrada inteira e um terço da saída máxima, mais as leituras pelo navegador pela estimativa média.
-  const esperado = (p.entrada * tokensDe(caracteres + SISTEMA.length) + (p.saida * RASCUNHO_FICHA.maxTokensSaida) / 3) / 1_000_000 + navegador * LEITOR.custoEstimadoNavegadorUsd;
-  return { paginas, esperado, maximo: Math.min(RASCUNHO_FICHA.tetoUsd, claude + navegador * LEITOR.tetoNavegadorUsd), navegador };
+  // Parte fixa do pedido: o texto de sistema e a ficha atual (cerca de 200 caracteres por item).
+  const itens = await db.select({ id: itensFicha.id }).from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
+  return {
+    paginas,
+    fixoCaracteres: SISTEMA.length + 500 + itens.length * 200,
+    navegador: { estimado: LEITOR.custoEstimadoNavegadorUsd, teto: LEITOR.tetoNavegadorUsd },
+  };
 }
 
 export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
@@ -138,7 +124,7 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
   const [execucao] = await db.select().from(execucoes).where(eq(execucoes.id, execucaoId));
   if (!execucao) return;
   const clienteId = execucao.clienteId;
-  const { urls, tetoUsd } = execucao.parametros as { urls: string[]; tetoUsd: number };
+  const { urls, tetoUsd, observacao } = execucao.parametros as { urls: string[]; tetoUsd: number; observacao?: string };
   const controle = registrarExecucao(execucaoId);
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const consumo: Consumo = { entrada: 0, saida: 0, cacheEscrita: 0, cacheLeitura: 0, buscas: 0 };
@@ -171,7 +157,7 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
     registrar("inicio", `Lendo ${urls.length} páginas do site de ${cliente.nome} para o rascunho da ficha do produto.`);
 
     // 1. Leitura das páginas. O navegador pago só entra se, no pior caso, ainda couber no teto com o Claude.
-    const reservaClaude = custoMaximoClaude(urls.length * RASCUNHO_FICHA.caracteresPorPagina);
+    const reservaClaude = custoMaximoClaude(SISTEMA.length + urls.length * RASCUNHO_FICHA.caracteresPorPagina);
     const lidas: { codigo: string; url: string; titulo: string; texto: string }[] = [];
     for (const url of urls) {
       if (controle.signal.aborted) throw new Error("parada");
@@ -216,6 +202,7 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
       "",
       "# PÁGINAS LIDAS",
       ...lidas.flatMap((p) => ["", `[${p.codigo}] ${p.titulo} | ${p.url}`, p.texto]),
+      ...(observacao ? ["", "# OBSERVAÇÃO DO BRENO", observacao] : []),
     ];
     const pedido = linhas.filter((l, n) => l !== "" || linhas[n - 1] !== "").join("\n");
 

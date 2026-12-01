@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Lista } from "@/components/lista";
 import { Pago, Selo } from "@/components/bloco";
-import type { PreviaRascunho } from "@/app/acoes-ficha";
+import { estimarRascunho, type PreviaRascunho } from "@/lib/rascunho-custo";
 import { BotaoExcluir } from "@/components/botao-excluir";
 import { confirmavelEmBloco, motivoDeFora, ORIGENS_ITEM, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
 import type { ItemNaTela, ProdutoNaTela } from "@/lib/ficha";
@@ -20,7 +20,7 @@ type Acoes = {
   excluirItem: (itemId: string) => Promise<void>;
   confirmarDoSiteDeHoje: () => Promise<void>;
   prepararRascunho: () => Promise<PreviaRascunho>;
-  rodarRascunho: (urls: string[]) => Promise<void>;
+  rodarRascunho: (urls: string[], observacao: string) => Promise<void>;
 };
 
 type Rodar = (f: () => Promise<void>) => void;
@@ -75,7 +75,7 @@ export function FichaProduto({
           >
             Confirmar os itens do site lidos hoje ({doSiteHoje})
           </button>
-          <span className="text-xs text-zinc-500">Só os que vieram de página lida hoje, com o trecho conferido no texto. Ofertas ficam de fora.</span>
+          <span className="text-xs text-zinc-500">Só os que vieram de página lida hoje, com o trecho conferido no texto. Preço e oferta ficam de fora: confira um a um, olhando o site.</span>
         </div>
       )}
       {aConfirmar.length > 0 && <PerguntasAoCliente itens={aConfirmar} produtos={produtos} />}
@@ -111,33 +111,46 @@ export function FichaProduto({
 // Rascunho pelo Claude (parte 3): primeiro mostra, sem custo, as páginas que serão lidas e o custo; depois roda.
 function Rascunho({ bloqueado, pendente, rodar, acoes }: { bloqueado: string | null; pendente: boolean; rodar: Rodar; acoes: Acoes }) {
   const [previa, setPrevia] = useState<PreviaRascunho | null>(null);
+  const [marcadas, setMarcadas] = useState<string[]>([]);
+  const [observacao, setObservacao] = useState("");
   const valor = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
+  const custo = previa ? estimarRascunho(previa, marcadas) : null;
+  const fechar = () => {
+    setPrevia(null);
+    setObservacao("");
+  };
   return (
     <div className="space-y-2 rounded-xl border border-zinc-200 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-3">
-        {previa ? (
+        {previa && custo ? (
           <>
             <button
-              disabled={pendente || Boolean(bloqueado)}
+              disabled={pendente || Boolean(bloqueado) || marcadas.length === 0}
               onClick={() =>
                 rodar(async () => {
-                  await acoes.rodarRascunho(previa.paginas.map((p) => p.url));
-                  setPrevia(null);
+                  await acoes.rodarRascunho(marcadas, observacao);
+                  fechar();
                 })
               }
               className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               Confirmar e montar o rascunho
             </button>
-            <Pago rotulo={`no máximo ${valor(previa.maximo)}`} />
-            <button onClick={() => setPrevia(null)} className="text-sm text-zinc-600 hover:underline">
+            <Pago rotulo={`no máximo ${valor(custo.maximo)}`} />
+            <button onClick={fechar} className="text-sm text-zinc-600 hover:underline">
               Cancelar
             </button>
           </>
         ) : (
           <button
             disabled={pendente || Boolean(bloqueado)}
-            onClick={() => rodar(async () => setPrevia(await acoes.prepararRascunho()))}
+            onClick={() =>
+              rodar(async () => {
+                const nova = await acoes.prepararRascunho();
+                setPrevia(nova);
+                setMarcadas(nova.paginas.map((p) => p.url));
+              })
+            }
             className="rounded-full border border-zinc-300 px-3 py-1 text-sm font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-50"
           >
             {pendente ? "Lendo o site..." : "Rascunho pelo Claude: ver páginas e custo"}
@@ -146,23 +159,40 @@ function Rascunho({ bloqueado, pendente, rodar, acoes }: { bloqueado: string | n
       </div>
       <p className="text-xs text-zinc-500">
         {bloqueado ??
-          (previa
-            ? `Custo esperado ${valor(previa.esperado)}. ${previa.navegador ? `${previa.navegador} página(s) bloquearam a leitura direta e serão lidas pelo navegador da Apify, só enquanto couber no teto.` : "Todas as páginas abriram pela leitura direta, sem custo de leitura."} O Claude preenche os itens que a página responde e cria os que faltam, sem repetir; tudo sai a confirmar.`
+          (custo
+            ? `${marcadas.length} páginas marcadas. Custo esperado ${valor(custo.esperado)}. ${custo.bloqueadas ? `${custo.bloqueadas} página(s) bloquearam a leitura direta e serão lidas pelo navegador da Apify, só enquanto couber no teto.` : "Todas abriram pela leitura direta, sem custo de leitura."} O Claude preenche os itens que a página responde e cria os que faltam, sem repetir; tudo sai a confirmar.`
             : "Lê a home do site e as páginas de produto, preço e oferta. Ver as páginas e o custo não gasta nada.")}
       </p>
       {previa && (
-        <ul className="space-y-0.5 text-sm">
-          {previa.paginas.map((p) => (
-            <li key={p.url} className="flex flex-wrap gap-2">
-              <a href={p.url} target="_blank" rel="noreferrer" className="truncate text-sky-700 hover:underline">
-                {p.url}
-              </a>
-              <span className="text-xs text-zinc-500">
-                {p.lida ? `${Math.round(p.caracteres / 100) / 10} mil caracteres` : `bloqueou a leitura direta (${p.motivo})`}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-0.5 text-sm">
+            {previa.paginas.map((p) => (
+              <li key={p.url} className="flex flex-wrap items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={marcadas.includes(p.url)}
+                  onChange={(e) => setMarcadas((m) => (e.target.checked ? [...m, p.url] : m.filter((u) => u !== p.url)))}
+                  aria-label={`Ler ${p.url}`}
+                />
+                <a href={p.url} target="_blank" rel="noreferrer" className={`truncate hover:underline ${marcadas.includes(p.url) ? "text-sky-700" : "text-zinc-500 line-through"}`}>
+                  {p.url}
+                </a>
+                <span className="text-xs text-zinc-500">
+                  {p.lida ? `${Math.round(p.caracteres / 100) / 10} mil caracteres` : `bloqueou a leitura direta (${p.motivo})`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <label className="block space-y-1">
+            <span className="text-xs text-zinc-500">Observação para este rascunho (opcional; ex.: o que deixar de fora)</span>
+            <textarea
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              rows={2}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-sm"
+            />
+          </label>
+        </>
       )}
     </div>
   );
