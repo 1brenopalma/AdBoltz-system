@@ -119,14 +119,20 @@ export async function pendenciaDePersonas(clienteId: string): Promise<PendenciaP
 // As personas ativas no formato da análise, com as evidências nos códigos da análise usada no pedido (E1, E2...).
 // Evidência que não está nessa análise fica de fora do pedido. Nulo se o cliente nunca teve personas na tabela:
 // quem chama usa as personas da própria análise.
-export async function personasParaPedido(clienteId: string, codigosDaAnalise: Record<string, string>): Promise<PersonaDaAnalise[] | null> {
+// `hipotese` (só quando é): sem fala de compra nem dado do cliente (ehHipotese). No lote automático, persona hipótese só
+// entra em conceito de exploração (src/lib/conceitos.ts).
+export type PersonaDoPedido = PersonaDaAnalise & { hipotese?: true };
+
+export async function personasParaPedido(clienteId: string, codigosDaAnalise: Record<string, string>): Promise<PersonaDoPedido[] | null> {
   const db = await getDb();
   const [alguma] = await db.select({ id: personas.id }).from(personas).where(eq(personas.clienteId, clienteId)).limit(1);
   if (!alguma) return null;
   const codigoDoId = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [id, codigo]));
   const codigosDe = (ids: string[]) => ids.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c));
+  const ativas = await personasAtivas(clienteId);
+  const fontes = await fontesDasEvidencias(ativas);
   // Campos da P4 por extenso no pedido; personas anteriores à P4 não os têm.
-  return (await personasAtivas(clienteId)).map((p) => ({
+  return ativas.map((p) => ({
     nome: p.nome,
     quem: p.quem,
     ...(p.motivacao ? { motivacao: p.motivacao } : {}),
@@ -139,7 +145,15 @@ export async function personasParaPedido(clienteId: string, codigosDaAnalise: Re
     forca: p.forca as PersonaDaAnalise["forca"],
     consciencia: p.consciencia,
     evidencias: codigosDe(p.evidenciaIds),
+    ...(ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id))) ? { hipotese: true as const } : {}),
   }));
+}
+
+// Ids das personas ativas que são hipótese (sem fala de compra nem dado do cliente).
+export async function idsDePersonasHipotese(clienteId: string): Promise<Set<string>> {
+  const ativas = await personasAtivas(clienteId);
+  const fontes = await fontesDasEvidencias(ativas);
+  return new Set(ativas.filter((p) => ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id)))).map((p) => p.id));
 }
 
 // O id da persona atual (não arquivada) com esse nome, sem diferença de maiúsculas e espaços.

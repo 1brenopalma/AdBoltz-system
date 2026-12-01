@@ -24,7 +24,9 @@ export type ParteTela =
 export type MensagemTela = { id: number; papel: "user" | "assistant"; partes: ParteTela[]; modelo: string | null; custoUsd: number };
 
 // Ação paga à espera do "sim" do Breno.
-export type Confirmacao = { id: string; rotulo: string; estimativa: string };
+// `pago`: ação que gasta dinheiro (a estimativa é o custo). Sem `pago`: ação grátis que muda dados e só roda com o
+// ok do Breno (confirmar item da ficha, substituir personas, limpar o aprendizado, trocar a sigla); a estimativa é o que muda.
+export type Confirmacao = { id: string; rotulo: string; estimativa: string; pago: boolean };
 
 // Eventos que a rota /api/chat manda para a tela, um JSON por linha.
 export type EventoChat =

@@ -569,11 +569,19 @@ export function TelaChat({
                   {!enviando && aConfirmar.length > 0 && (
                     <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-4">
                       <p className="font-medium text-amber-950">
-                        {aConfirmar.length === 1 ? "Esta ação gasta dinheiro. Confirma?" : "Estas ações gastam dinheiro. Confirma?"}
+                        {aConfirmar.every((c) => c.pago)
+                          ? aConfirmar.length === 1
+                            ? "Esta ação gasta dinheiro. Confirma?"
+                            : "Estas ações gastam dinheiro. Confirma?"
+                          : aConfirmar.some((c) => c.pago)
+                            ? "Estas ações gastam dinheiro ou mudam dados. Confirma?"
+                            : aConfirmar.length === 1
+                              ? "Esta ação muda dados. Confirma?"
+                              : "Estas ações mudam dados. Confirma?"}
                       </p>
                       <ul className="space-y-1 text-amber-950">
                         {aConfirmar.map((c) => (
-                          <li key={c.id}>
+                          <li key={c.id} className="whitespace-pre-line">
                             <span className="font-medium">{c.rotulo}.</span> {c.estimativa}
                           </li>
                         ))}

@@ -28,6 +28,23 @@ export function ehHipotese(sinalCompra: string | null | undefined, apoio: ApoioP
   return sinalCompra !== "compra" && sinalCompra !== "intencao" && apoio.nadaDoCliente;
 }
 
+// Força de uma persona criada pelo chat a partir das evidências ligadas, pela regra da análise (REGRAS_PERSONAS e o
+// SISTEMA de src/lib/analise.ts), aplicada pelo código: sem evidência, ou só uma, ou só notícia e mercado, é baixa
+// (menção isolada; contexto não sustenta persona); alta exige fala de compra ou intenção explícita e várias falas ou
+// fontes diferentes; o resto é média. `fontes`: a fonte de cada evidência ligada (undefined se não existe mais).
+export function forcaPelasEvidencias(fontes: (string | undefined)[], sinalCompra: SinalCompra | null): { forca: "alta" | "media" | "baixa"; porque: string } {
+  const achadas = fontes.filter((f): f is string => Boolean(f));
+  const relevantes = achadas.filter((f) => f !== "noticia" && f !== "mercado");
+  if (achadas.length === 0) return { forca: "baixa", porque: "nenhuma evidência ligada" };
+  if (relevantes.length === 0) return { forca: "baixa", porque: "só notícia ou dado de mercado, que são contexto" };
+  if (relevantes.length === 1) return { forca: "baixa", porque: "uma evidência só (menção isolada)" };
+  const comCompra = sinalCompra === "compra" || sinalCompra === "intencao";
+  const varias = relevantes.length >= 3 || new Set(relevantes).size >= 2;
+  if (comCompra && varias) return { forca: "alta", porque: `fala de compra ou intenção e ${relevantes.length} evidências de ${new Set(relevantes).size} fonte(s)` };
+  if (!comCompra) return { forca: "media", porque: "sem fala de compra ou intenção explícita, não passa de média" };
+  return { forca: "media", porque: "fala de compra, mas poucas evidências de uma fonte só" };
+}
+
 // Conta pelas evidências (ids). As personas guardam ids, não códigos E__ (D68, P2).
 export function apoioDaPersona(evidenciaIds: string[], fonteDaEvidencia: (id: string) => string | undefined): ApoioPersona {
   const a = { publico: 0, material: 0, site: 0, anuncio: 0, outros: 0, semFonte: 0 };

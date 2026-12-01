@@ -133,6 +133,15 @@ export async function prepararRascunho(clienteId: string): Promise<PreviaRascunh
   };
 }
 
+// Máximo do rascunho sem ler as páginas (o chat confirma sem reler o site): cada página no corte máximo, mais a
+// parte fixa do pedido, nunca acima do teto. Página bloqueada lida pelo navegador também fica dentro do teto.
+export async function maximoDoRascunhoSemLer(clienteId: string, paginas: number): Promise<number> {
+  const db = await getDb();
+  const itens = await db.select({ id: itensFicha.id }).from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
+  const caracteres = SISTEMA.length + 500 + itens.length * 200 + paginas * RASCUNHO_FICHA.caracteresPorPagina;
+  return Math.min(RASCUNHO_FICHA.tetoUsd, custoMaximoClaude(caracteres));
+}
+
 export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
   const db = await getDb();
   const [execucao] = await db.select().from(execucoes).where(eq(execucoes.id, execucaoId));

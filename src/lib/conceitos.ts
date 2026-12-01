@@ -19,7 +19,7 @@ import { listarEstruturas, type Parte } from "@/lib/estrutura";
 import { metodoParaConceitos } from "@/lib/metodo";
 import { aberturaComRotulo, listaParaPedido, normalizarMecanismo, PALAVRAS_MAX_ROTULO } from "@/lib/mecanismos";
 import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-cta";
-import { analiseComPersonasDoCliente, personasAtivas } from "@/lib/personas";
+import { analiseComPersonasDoCliente, idsDePersonasHipotese, personasAtivas, type PersonaDoPedido } from "@/lib/personas";
 import { blocoMotivos, montarMotivos, TIPOS_MOTIVO, type Motivo } from "@/lib/motivos";
 import { fichaParaPedido, type FichaDoPedido } from "@/lib/ficha";
 import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
@@ -133,7 +133,8 @@ O motivo vem antes da variedade. Cada criativo parte de UM motivo da lista MOTIV
 - Nenhum motivo se repete no lote. Comece pelos de força alta; quando eles acabarem, use os de força média em vez de repetir. Se nem assim houver motivos para a quantidade pedida, entregue menos criativos: nunca repita um motivo para completar.
 - O lote usa pelo menos 3 tipos de motivo (dor, desejo, momento de vida, status, objeção), quando a lista tiver.
 - Dois motivos diferentes que dizem quase a mesma coisa (um item da análise e a motivação de uma persona sobre o mesmo assunto) contam como o mesmo: use só um. A lista marca os que se apoiam nas mesmas evidências.
-- Conceitos de exploração: o pedido diz quantos. Cada um parte de um motivo de força MÉDIA que ainda não teve conceito neste cliente (a lista marca os que já tiveram), ou fala com uma persona de força MÉDIA, e vai com exploracao = true. Servem para o resultado na Meta dizer se o motivo médio, ou a persona média, também vende. Todos os outros vão com exploracao = false.
+- Conceitos de exploração: o pedido diz quantos. Cada um parte de um motivo de força MÉDIA que ainda não teve conceito neste cliente (a lista marca os que já tiveram), ou fala com uma persona de força MÉDIA ou marcada como hipótese, e vai com exploracao = true. Servem para o resultado na Meta dizer se o motivo médio, ou a persona média ou hipótese, também vende. Todos os outros vão com exploracao = false.
+- Persona marcada como hipótese (hipotese: true, sem fala de compra nem dado do cliente) só entra em conceito de exploração.
 - Motivo que vem de uma persona: o criativo fala com essa persona, e a situação nasce da motivação e do gatilho dela.
 - Prefira o motivo sustentado por fala do público (evidências de fonte "publico") ao sustentado só por notícia, mercado ou site.
 - Pode repetir uma persona forte com outro motivo, outro ângulo e outro gancho; não troque para uma persona fraca só para variar.
@@ -235,9 +236,16 @@ export async function motivosJaUsados(clienteId: string, excetoLoteId?: string):
 }
 
 // Motivos e ficha do pedido (D69, partes 4 e 5): os mesmos na estimativa e na execução.
-export async function motivosEFicha(clienteId: string, analise: AnaliseGuardada, excetoLoteId?: string): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
+// `semHipotese`: lote sem exploração, em que persona hipótese não entra; os motivos dela também ficam de fora.
+export async function motivosEFicha(
+  clienteId: string,
+  analise: AnaliseGuardada,
+  excetoLoteId?: string,
+  opcoes: { semHipotese?: boolean } = {},
+): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
   const codigoDoId = new Map(Object.entries(analise.codigos ?? {}).map(([codigo, id]) => [id, codigo]));
-  const personas = (await personasAtivas(clienteId)).map((p) => ({
+  const fora = opcoes.semHipotese ? await idsDePersonasHipotese(clienteId) : new Set<string>();
+  const personas = (await personasAtivas(clienteId)).filter((p) => !fora.has(p.id)).map((p) => ({
     id: p.id,
     nome: p.nome,
     forca: p.forca,
@@ -352,6 +360,8 @@ export type ConferidoNoLote = {
   forca: string | null;
   // Força da persona do conceito (D68): exploração também vale para persona de força média.
   personaForca?: string | null;
+  // Persona do conceito marcada como hipótese: no lote automático, só em conceito de exploração.
+  personaHipotese?: boolean;
   inicioGancho: string;
   // Sem produto ou sem item confirmado que prove a ligação (D69). Nulo quando o pedido não trouxe ficha.
   semLigacao?: boolean | null;
@@ -423,8 +433,10 @@ export function conferirLote(
   // ainda não tinha conceito neste cliente.
   const explorando = lista.filter((c) => c.exploracao);
   if (explorando.length !== exploracao.pedidos) avisos.push(`Exploração: o pedido era ${exploracao.pedidos} conceito(s), vieram ${explorando.length}.`);
-  const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media").length;
-  if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de motivo nem de persona de força média.`);
+  const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media" && !c.personaHipotese).length;
+  if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de motivo nem de persona de força média ou hipótese.`);
+  const hipoteseFora = lista.filter((c) => c.personaHipotese && !c.exploracao).length;
+  if (hipoteseFora) avisos.push(`${hipoteseFora} conceito(s) fora da exploração falam com persona marcada como hipótese, que só vai para exploração.`);
   const repetidoDeAntes = explorando.filter((c) => c.personaForca !== "media" && c.motivo && porCodigo.get(c.motivo)?.jaUsado).length;
   if (repetidoDeAntes) avisos.push(`${repetidoDeAntes} conceito(s) de exploração repetem um motivo que já teve conceito neste cliente.`);
   return avisos;
@@ -521,7 +533,14 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     };
     // Personas: as ativas da tabela, na versão editada pelo Breno (D68); sem tabela, as da análise.
     const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada);
-    const personas = analiseDoPedido.personas ?? [];
+    // Persona hipótese só entra em conceito de exploração: sem exploração no pedido, fica fora (com os motivos dela).
+    const semExploracao = (pedido.exploracao ?? 0) === 0;
+    const hipoteses = ((analiseDoPedido.personas ?? []) as PersonaDoPedido[]).filter((p) => p.hipotese);
+    if (semExploracao && hipoteses.length) {
+      analiseDoPedido.personas = ((analiseDoPedido.personas ?? []) as PersonaDoPedido[]).filter((p) => !p.hipotese);
+      registrar("nota", `Persona(s) hipótese fora do lote, que não tem exploração: ${hipoteses.map((p) => p.nome).join(", ")}.`);
+    }
+    const personas = (analiseDoPedido.personas ?? []) as PersonaDoPedido[];
     const personasAtuais = await personasAtivas(lote.clienteId);
     if (personas.length === 0) {
       registrar(
@@ -530,7 +549,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       );
     }
     // Motivos numerados e ficha do produto (D69).
-    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id);
+    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id, { semHipotese: semExploracao });
     const tiposNaLista = new Set(motivos.map((m) => m.tipo)).size;
     registrar(
       "nota",
@@ -625,6 +644,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
         exploracao: d.exploracao,
         forca: motivo?.forca ?? null,
         personaForca: personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.forca ?? null,
+        personaHipotese: Boolean(personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.hipotese),
         inicioGancho: d.inicioGancho,
         semLigacao: ficha.texto ? !produto || itensLigacao.length === 0 : null,
         palavrasInternas: palavrasInternas([d.angulo, d.situacao, d.provaAMostrar, d.falaQueAbre, d.promessa, d.inicioGancho, d.ligacao, d.porque].join("\n")),

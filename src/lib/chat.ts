@@ -50,7 +50,7 @@ Para cada cliente existe um Estudo (dados, materiais, evidências coletadas e a 
 - Antes de afirmar algo sobre um cliente, leia com as ferramentas. Não responda de memória nem invente dado, número, fala ou nome. Se a informação não está no sistema, diga que não está.
 - Cada mensagem do Breno pode trazer uma linha "${MARCA_CONTEXTO}" com a data e o cliente em foco. Use esse cliente quando ele não disser outro.
 - Faça o que foi pedido e pare. Não crie, altere nem aprove nada que ele não pediu. Para mudar método, compliance, formato, conceito ou status, só com pedido claro.
-- Ações pagas (as ferramentas marcadas PAGA) gastam dinheiro do Breno. Diga em uma frase o que vai rodar e por quê e chame a ferramenta: a tela mostra a estimativa e pede a confirmação dele antes de executar. Nunca chame uma ação paga que ele não pediu ou não aceitou. Se ele recusar, não insista.
+- Ações pagas (as ferramentas marcadas PAGA) gastam dinheiro do Breno. Diga em uma frase o que vai rodar e por quê e chame a ferramenta: a tela mostra a estimativa e pede a confirmação dele antes de executar. Nunca chame uma ação paga que ele não pediu ou não aceitou. Se ele recusar, não insista. Algumas ações grátis que mudam dados importantes (confirmar item da ficha, por exemplo) também param e pedem o ok dele na tela, mostrando o que muda: chame só quando ele pedir na conversa.
 - Execuções pagas rodam em segundo plano e só começam quando a sua resposta termina. Depois de iniciar uma, encerre a resposta; não fique consultando o andamento.
 - Se uma ferramenta falhar, leia o erro, corrija a entrada se o erro for seu e, se não der, explique ao Breno o que travou.
 
@@ -145,7 +145,8 @@ async function linhaDeContexto(clienteId: string | null): Promise<string> {
 // ---------- Ferramentas pendentes e confirmação ----------
 
 type Uso = { id: string; name: string; input: unknown };
-type Plano = { uso: Uso; f: Ferramenta | null; dados?: unknown; erro?: string; estimativa?: string };
+// `estimativa`: custo da ação paga. `mudanca`: o que muda numa ação grátis que precisa do ok do Breno.
+type Plano = { uso: Uso; f: Ferramenta | null; dados?: unknown; erro?: string; estimativa?: string; mudanca?: string };
 
 // Chamadas de ferramenta da última resposta que ainda não receberam resultado.
 function usosPendentes(mensagens: MensagemChat[]): Uso[] {
@@ -169,12 +170,12 @@ async function planejar(usos: Uso[]): Promise<Plano[]> {
       continue;
     }
     const plano: Plano = { uso, f, dados: v.dados };
-    if (f.estimar) {
-      try {
-        plano.estimativa = await f.estimar(v.dados);
-      } catch (erro) {
-        plano.erro = mensagemDeErro(erro);
-      }
+    try {
+      if (f.estimar) plano.estimativa = await f.estimar(v.dados);
+      const mudanca = f.confirmar ? await f.confirmar(v.dados) : null;
+      if (mudanca) plano.mudanca = mudanca;
+    } catch (erro) {
+      plano.erro = mensagemDeErro(erro);
     }
     planos.push(plano);
   }
@@ -190,7 +191,9 @@ function rotuloDe(p: { f: Ferramenta | null; dados?: unknown; uso: Uso }): strin
 }
 
 const confirmacoes = (planos: Plano[]): Confirmacao[] =>
-  planos.filter((p) => p.estimativa).map((p) => ({ id: p.uso.id, rotulo: rotuloDe(p), estimativa: p.estimativa as string }));
+  planos
+    .filter((p) => p.estimativa || p.mudanca)
+    .map((p) => ({ id: p.uso.id, rotulo: rotuloDe(p), estimativa: (p.estimativa ?? p.mudanca) as string, pago: Boolean(p.estimativa) }));
 
 // O que a tela precisa para mostrar o pedido de confirmação ao reabrir a conversa.
 export async function confirmacaoPendente(mensagens: MensagemChat[]): Promise<Confirmacao[]> {
@@ -208,7 +211,7 @@ async function executar(planos: Plano[], pagas: "rodar" | string, emitir: Emitir
     emitir({ t: "ferramenta", id: p.uso.id, rotulo: rotuloDe(p) });
     if (negarTudo) erro(negarTudo);
     else if (p.erro || !p.f) erro(p.erro ?? "Ferramenta desconhecida.");
-    else if (p.f.estimar && pagas !== "rodar") erro(pagas);
+    else if ((p.f.estimar || p.mudanca) && pagas !== "rodar") erro(pagas);
     else {
       try {
         resultados.push({ type: "tool_result", tool_use_id: p.uso.id, content: resultadoComoTexto(await p.f.executar(p.dados)) });

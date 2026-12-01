@@ -62,6 +62,15 @@ import { custoMaximoExtracao, limparTexto, MATERIAL } from "@/lib/material";
 import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import { listarReferencias } from "@/lib/referencia";
 import { estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
+import { personasAtuais } from "@/lib/personas";
+import { criarPersonaDoChat, editarPersonaDoChat, personasParaOChat } from "@/lib/persona-chat";
+import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona } from "@/app/acoes-personas";
+import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
+import { fichaDoCliente } from "@/lib/ficha";
+import { confirmavelEmBloco, hojeLocal, motivoDeFora, podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
+import { confirmarItensDoSiteDeHoje, iniciarRascunhoFicha, prepararRascunhoFicha, salvarItem } from "@/app/acoes-ficha";
+import { maximoDoRascunhoSemLer } from "@/lib/rascunho-ficha";
+import { estimarRascunho, RASCUNHO_FICHA } from "@/lib/rascunho-custo";
 
 // Ferramentas do chat (D33): o que o Claude consegue ler e fazer no sistema durante uma conversa.
 // Cada uma reaproveita as mesmas leituras e ações das telas. As que gastam dinheiro têm `estimar`:
@@ -76,6 +85,9 @@ type Definicao<T> = {
   rotulo: (e: T) => string;
   // Presente = ação paga. Devolve a estimativa mostrada ao Breno antes de confirmar.
   estimar?: (e: T) => Promise<string>;
+  // Ação grátis que só roda com o ok do Breno na tela: devolve o que muda (ou null quando, com esta entrada, não
+  // precisa de ok). O laço para e a tela pede a confirmação, como numa ação paga.
+  confirmar?: (e: T) => Promise<string | null>;
   executar: (e: T) => Promise<unknown>;
 };
 
@@ -124,6 +136,18 @@ async function execucaoIniciada(clienteId: string, tipos: string[]) {
     aviso:
       "A execução roda em segundo plano e só começa quando esta resposta terminar. Não consulte o andamento agora: encerre a resposta dizendo ao Breno que ela foi iniciada e que ele pode acompanhar na tela do cliente ou pedir o resultado aqui depois.",
   };
+}
+
+async function itemDaFicha(clienteId: string, itemId: string) {
+  const item = (await fichaDoCliente(clienteId)).itens.find((i) => i.id === itemId);
+  if (!item) throw new Error("Item da ficha não encontrado neste cliente. Use ver_ficha para ver os ids.");
+  return item;
+}
+
+// Itens que podem ser confirmados em bloco agora (todos, ou só os ids pedidos), com o trecho para o lado a lado.
+async function confirmaveisHoje(clienteId: string, ids?: string[]) {
+  const hoje = hojeLocal();
+  return (await fichaDoCliente(clienteId)).itens.filter((i) => (!ids?.length || ids.includes(i.id)) && confirmavelEmBloco(i, hoje));
 }
 
 const ConceitoEditavel = {
@@ -953,6 +977,233 @@ export const FERRAMENTAS: Ferramenta[] = [
       const { lote } = await conceitoComLote(conceitoId);
       await reescreverRoteiro(conceitoId, instrucao);
       return execucaoIniciada(lote.clienteId, ["escrita"]);
+    },
+  }),
+  // ---------- Personas (fatia "o chat faz tudo", item 2) ----------
+  definir({
+    nome: "ver_personas",
+    descricao:
+      "As personas do cliente: as atuais (ativas e desativadas), com força, se é hipótese, de onde veio, motivação, gatilho, sinal de compra e as evidências ligadas (id, fonte, trecho, se é fala de compra); e as arquivadas (nome e data).",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Abrindo as personas",
+    executar: async ({ clienteId }) => personasParaOChat(clienteId),
+  }),
+  definir({
+    nome: "criar_persona",
+    descricao:
+      "Cria uma persona a partir de uma ideia do Breno. Antes, procure com buscar_evidencias trechos que sustentem a persona (de preferência fala do público, material e site do cliente) e passe os ids em evidenciaIds; em evidenciasCompraIds vão só as falas de quem comprou, usa ou diz com todas as letras que vai comprar. O código calcula a força pelas evidências (mesma regra da análise: sem evidência, uma só, ou só notícia e mercado, é baixa; alta exige fala de compra e várias falas ou fontes) e marca 'hipótese' quando não há fala de compra nem dado do cliente. Mostre ao Breno a força, o porquê e os avisos que voltarem.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      nome: z.string().min(3).describe("Rótulo curto pela situação da pessoa, sem nome próprio inventado"),
+      quem: z.string().min(3).describe("Quem é e em que situação está"),
+      quer: z.string().min(3),
+      trava: z.string().min(3),
+      consciencia: z.enum(NIVEIS_CONSCIENCIA),
+      motivacao: z.string().describe("A motivação central, em uma frase"),
+      tipoMotivacao: z.enum(["dor", "desejo", "momento", "status"]),
+      gatilho: z.string().describe("O que faz a pessoa comprar agora; vazio se não souber"),
+      evidenciaIds: z.array(z.string()).describe("Ids das evidências que mostram a persona (vazio se nenhuma)"),
+      evidenciasCompraIds: z.array(z.string()).describe("Ids só das falas de compra, uso ou intenção explícita"),
+      sinalCompra: z.enum(["compra", "intencao"]).optional().describe("compra (comprou ou usa) ou intencao, quando houver fala de compra"),
+    }),
+    rotulo: (e) => `Criando a persona “${e.nome}”`,
+    executar: async ({ clienteId, evidenciaIds, evidenciasCompraIds, sinalCompra, ...dados }) => {
+      await nomeDoCliente(clienteId);
+      const r = await criarPersonaDoChat(
+        clienteId,
+        { ...dados, motivacao: dados.motivacao.trim() || null, gatilho: dados.gatilho.trim() || null },
+        evidenciaIds,
+        evidenciasCompraIds,
+        sinalCompra ?? null,
+      );
+      revalidatePath("/clientes/[id]", "layout");
+      return r;
+    },
+  }),
+  definir({
+    nome: "editar_persona",
+    descricao:
+      "Edita uma persona (qualquer origem). Só os campos enviados mudam. Mudando as evidências, as falas de compra ou o sinal, o código recalcula a força e a hipótese. Envie forca só se o Breno pedir uma força diferente da calculada.",
+    entrada: z.object({
+      personaId: id("da persona"),
+      nome: z.string().min(3).optional(),
+      quem: z.string().optional(),
+      quer: z.string().optional(),
+      trava: z.string().optional(),
+      consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
+      motivacao: z.string().optional(),
+      tipoMotivacao: z.enum(["dor", "desejo", "momento", "status"]).optional(),
+      gatilho: z.string().optional(),
+      evidenciaIds: z.array(z.string()).optional().describe("A lista inteira nova de evidências ligadas"),
+      evidenciasCompraIds: z.array(z.string()).optional().describe("A lista inteira nova de falas de compra"),
+      sinalCompra: z.enum(["compra", "intencao", "nenhum"]).optional(),
+      forca: z.enum(["alta", "media", "baixa"]).optional().describe("Só quando o Breno pedir"),
+    }),
+    rotulo: () => "Editando a persona",
+    executar: async ({ personaId, evidenciaIds, evidenciasCompraIds, sinalCompra, forca, ...campos }) => {
+      const r = await editarPersonaDoChat(
+        personaId,
+        campos,
+        { evidenciaIds, compraIds: evidenciasCompraIds, sinal: sinalCompra === undefined ? undefined : sinalCompra === "nenhum" ? null : sinalCompra },
+        forca,
+      );
+      revalidatePath("/clientes/[id]", "layout");
+      return r;
+    },
+  }),
+  definir({
+    nome: "definir_persona_ativa",
+    descricao: "Desativa (sai da criação de conceitos) ou ativa de novo uma persona atual.",
+    entrada: z.object({ personaId: id("da persona"), ativa: z.boolean() }),
+    rotulo: (e) => (e.ativa ? "Ativando a persona" : "Desativando a persona"),
+    executar: async ({ personaId, ativa }) => {
+      await definirPersonaAtiva(personaId, ativa);
+      return { ok: true, ativa };
+    },
+  }),
+  definir({
+    nome: "reativar_persona_arquivada",
+    descricao: "Traz de volta, ativa, uma persona arquivada (de uma análise anterior ou de um 'refazer personas'), junto das atuais.",
+    entrada: z.object({ personaId: id("da persona arquivada") }),
+    rotulo: () => "Reativando a persona arquivada",
+    executar: async ({ personaId }) => {
+      await reativarPersona(personaId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "refazer_personas",
+    descricao:
+      "PAGA. Refaz as personas do cliente numa chamada só (lê os itens da análise e as evidências de público, material e site do cliente). Todas as atuais vão para as arquivadas, inclusive as editadas e as criadas no chat.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Refazer as personas",
+    estimar: async ({ clienteId }) => {
+      const entrada = await montarEntradaRefazer(clienteId);
+      if (!entrada) throw new Error("Rode a análise antes de refazer as personas.");
+      const atuais = await personasAtuais(clienteId);
+      return `Refazer as personas de ${await nomeDoCliente(clienteId)} (${entrada.evidencias} evidências): até ${usd(custoMaximoRefazer(entrada))} (API do Claude). As ${atuais.length} personas atuais vão para as arquivadas.`;
+    },
+    executar: async ({ clienteId }) => {
+      await iniciarRefazerPersonas(clienteId);
+      return execucaoIniciada(clienteId, ["refazer_personas"]);
+    },
+  }),
+
+  // ---------- Ficha do produto (item 3) ----------
+  definir({
+    nome: "ver_ficha",
+    descricao:
+      "A ficha do produto do cliente: produtos (id, nome, ativo) e itens (id, produto, tipo, texto, situação, se pode ser prometido, origem, URL e trecho da página, se o trecho foi conferido, quando foi lido, validade, pergunta ao cliente, se pode ser confirmado em bloco hoje), mais a lista 'Perguntar ao cliente' pronta para copiar.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Abrindo a ficha do produto",
+    executar: async ({ clienteId }) => {
+      const { produtos: lista, itens } = await fichaDoCliente(clienteId);
+      const hoje = hojeLocal();
+      const nomeProduto = (pid: string | null) => (pid ? (lista.find((p) => p.id === pid)?.nome ?? "?") : "todos os produtos");
+      const perguntas = itens.filter((i) => i.situacao === "a_confirmar" && i.pergunta?.trim());
+      return {
+        produtos: lista,
+        itens: itens.map((i) => ({
+          ...i,
+          produto: nomeProduto(i.produtoId),
+          tipoNome: TIPOS_ITEM[i.tipo as TipoItem]?.nome ?? i.tipo,
+          podePrometer: podePrometer(i, hoje),
+          foraDoConceito: motivoDeFora(i, hoje),
+          confirmavelEmBloco: confirmavelEmBloco(i, hoje),
+        })),
+        perguntarAoCliente: perguntas.length ? perguntas.map((i) => `- ${nomeProduto(i.produtoId)}: ${i.pergunta!.trim()}`).join("\n") : "Nenhuma pergunta aberta.",
+      };
+    },
+  }),
+  definir({
+    nome: "salvar_item_ficha",
+    descricao:
+      "Cria (sem itemId) ou edita (com itemId) um item da ficha do produto. Na edição, os campos não enviados ficam como estão. Item novo do chat tem origem breno (o Breno disse) ou cliente (o cliente disse); página lida e evidência só vêm do sistema. Situação: a_confirmar por padrão; confirmado só quando o Breno pedir na conversa, e a tela ainda pede o ok dele antes de gravar. Editar texto ou URL de um item de página tira a marca de trecho conferido.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      itemId: z.string().optional().describe("Id do item para editar; vazio cria um novo"),
+      produtoId: z.string().optional().describe("Id do produto; texto vazio = vale para todos os produtos"),
+      tipo: z.enum(Object.keys(TIPOS_ITEM) as [TipoItem, ...TipoItem[]]).optional(),
+      texto: z.string().optional(),
+      situacao: z.enum(["confirmado", "a_confirmar"]).optional(),
+      prova: z.string().optional(),
+      vistoEm: z.string().optional().describe("AAAA-MM-DD, oferta"),
+      validoAte: z.string().optional().describe("AAAA-MM-DD, oferta: sem validade conhecida e vigente, oferta não entra em conceito"),
+      pergunta: z.string().optional().describe("O que perguntar ao cliente enquanto está a confirmar"),
+      url: z.string().optional(),
+      origem: z.enum(["breno", "cliente"]).optional(),
+    }),
+    rotulo: (e) => (e.itemId ? "Editando um item da ficha" : "Criando um item da ficha"),
+    confirmar: async (e) => {
+      if (e.situacao !== "confirmado") return null;
+      const antes = e.itemId ? await itemDaFicha(e.clienteId, e.itemId) : null;
+      if (antes?.situacao === "confirmado") return null;
+      const tipo = e.tipo ?? antes?.tipo ?? "";
+      return `Confirmar o item [${TIPOS_ITEM[tipo as TipoItem]?.nome ?? tipo}] "${e.texto ?? antes?.texto ?? ""}". Confirmado, ele pode ser afirmado nos anúncios.`;
+    },
+    executar: async ({ clienteId, itemId, ...e }) => {
+      const antes = itemId ? await itemDaFicha(clienteId, itemId) : null;
+      const valor = (novo: string | undefined, velho: string | null | undefined) => (novo !== undefined ? novo : (velho ?? ""));
+      const form = new FormData();
+      form.set("tipo", valor(e.tipo, antes?.tipo));
+      form.set("texto", valor(e.texto, antes?.texto));
+      form.set("situacao", valor(e.situacao, antes?.situacao ?? "a_confirmar"));
+      form.set("produtoId", valor(e.produtoId, antes ? antes.produtoId : null));
+      form.set("prova", valor(e.prova, antes?.prova));
+      form.set("vistoEm", valor(e.vistoEm, antes?.vistoEm));
+      form.set("validoAte", valor(e.validoAte, antes?.validoAte));
+      form.set("pergunta", valor(e.pergunta, antes?.pergunta));
+      form.set("url", valor(e.url, antes?.url));
+      if (e.origem) form.set("origem", e.origem);
+      await salvarItem(clienteId, itemId || null, form);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "confirmar_itens_do_site_de_hoje",
+    descricao:
+      "Confirma em bloco os itens da ficha tirados de página lida hoje, com o trecho conferido (os que ver_ficha marca confirmavelEmBloco: nunca preço, oferta nem item com pergunta aberta). Sem itemIds, todos os que podem. Só quando o Breno pedir: a tela mostra cada item lado a lado com o trecho da página e pede o ok dele.",
+    entrada: z.object({ clienteId: id("do cliente"), itemIds: z.array(z.string()).optional() }),
+    rotulo: () => "Confirmando os itens do site lidos hoje",
+    confirmar: async ({ clienteId, itemIds }) => {
+      const lista = await confirmaveisHoje(clienteId, itemIds);
+      if (lista.length === 0) throw new Error("Nenhum item pode ser confirmado em bloco agora (precisa ser de página lida hoje, com o trecho conferido, sem ser preço, oferta ou ter pergunta aberta).");
+      return `${lista.length} item(ns), o texto e o trecho da página lado a lado:\n${lista.map((i) => `• ${i.texto}\n   trecho: "${i.trecho}" (${i.url})`).join("\n")}`;
+    },
+    executar: async ({ clienteId, itemIds }) => {
+      const lista = await confirmaveisHoje(clienteId, itemIds);
+      await confirmarItensDoSiteDeHoje(clienteId, lista.map((i) => i.id));
+      return { confirmados: lista.length };
+    },
+  }),
+  definir({
+    nome: "ver_paginas_rascunho_ficha",
+    descricao:
+      "Grátis. Lê o site do cliente pela leitura direta e mostra as páginas que o rascunho da ficha leria (até 10 além da home), com o tamanho de cada uma e o custo esperado e máximo se todas forem lidas. Use antes de rascunho_ficha para o Breno escolher as páginas. Demora até um minuto.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Lendo as páginas do site (grátis)",
+    executar: async ({ clienteId }) => {
+      const previa = await prepararRascunhoFicha(clienteId);
+      const lidas = previa.paginas.filter((p) => p.lida).map((p) => p.url);
+      const custo = estimarRascunho(previa, lidas);
+      return { paginas: previa.paginas, seLerTodasAsLidas: { esperadoUsd: custo.esperado, maximoUsd: custo.maximo }, tetoUsd: RASCUNHO_FICHA.tetoUsd };
+    },
+  }),
+  definir({
+    nome: "rascunho_ficha",
+    descricao:
+      "PAGA. O Claude lê as páginas escolhidas do site do cliente e preenche ou cria itens da ficha, todos a confirmar, com o trecho literal conferido pelo código. Passe as URLs que o Breno escolheu (de ver_paginas_rascunho_ficha) e a observação dele (o que não entra, condições a respeitar).",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      urls: z.array(z.string()).min(1),
+      observacao: z.string().optional(),
+    }),
+    rotulo: (e) => `Rascunho da ficha (${e.urls.length} página(s))`,
+    estimar: async ({ clienteId, urls }) =>
+      `Rascunho da ficha de ${await nomeDoCliente(clienteId)}, ${urls.length} página(s): até ${usd(await maximoDoRascunhoSemLer(clienteId, urls.length))} (API do Claude; teto de ${usd(RASCUNHO_FICHA.tetoUsd)}, que vale também para página lida pelo navegador da Apify).`,
+    executar: async ({ clienteId, urls, observacao }) => {
+      await iniciarRascunhoFicha(clienteId, urls, observacao ?? "");
+      return execucaoIniciada(clienteId, ["rascunho_ficha"]);
     },
   }),
 ];
