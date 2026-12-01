@@ -22,6 +22,7 @@ import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-c
 import { analiseComPersonasDoCliente, personasAtivas } from "@/lib/personas";
 import { blocoMotivos, montarMotivos, TIPOS_MOTIVO, type Motivo } from "@/lib/motivos";
 import { fichaParaPedido, type FichaDoPedido } from "@/lib/ficha";
+import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
 
 // Criação de conceitos do lote: o Claude propõe N conceitos de criativo (o que será escrito) a partir do método,
 // das regras do cliente, da última análise e dos anúncios dos concorrentes. O Breno aprova antes da escrita.
@@ -136,6 +137,7 @@ O motivo vem antes da variedade. Cada criativo parte de UM motivo da lista MOTIV
 - Motivo que vem de uma persona: o criativo fala com essa persona, e a situação nasce da motivação e do gatilho dela.
 - Prefira o motivo sustentado por fala do público (evidências de fonte "publico") ao sustentado só por notícia, mercado ou site.
 - Pode repetir uma persona forte com outro motivo, outro ângulo e outro gancho; não troque para uma persona fraca só para variar.
+Palavras internas: nos campos que vão para o redator (ângulo, situação, prova a mostrar, fala, promessa, começo do gancho, ligação, porquê), nunca use as palavras ${PALAVRAS_INTERNAS.join(", ")} (nem no plural). São palavras nossas, não do anúncio: escreva sobre o produto, a pessoa e o que ela vive.
 Produto e ligação: cada criativo vende UM produto da FICHA DO PRODUTO (campo produto) e diz a ligação, por que esse produto atende esse motivo, em uma frase (campo ligacao), com os códigos dos itens confirmados que provam (campo ligacaoItens). Sem item confirmado que prove, deixe ligacaoItens vazio: o cartão mostra "sem ligação" e o Breno decide. A promessa só usa itens confirmados do produto escolhido. Sem ficha no pedido, deixe produto, ligacao e ligacaoItens vazios.
 Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e formato de anúncio.
 - Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima e nos conceitos de exploração. Sem personas na análise, varie pelo público. Quando a persona traz motivação central e gatilho de compra, a situação do conceito nasce deles.
@@ -353,6 +355,8 @@ export type ConferidoNoLote = {
   inicioGancho: string;
   // Sem produto ou sem item confirmado que prove a ligação (D69). Nulo quando o pedido não trouxe ficha.
   semLigacao?: boolean | null;
+  // Palavras internas (ficha, conceito, motivo, ligação, item) nos campos que vão para o redator.
+  palavrasInternas?: string[];
 };
 
 // Conferência por código do lote pronto (D64, D66): conta estruturas, formas de CTA, mecanismos e exploração e
@@ -406,6 +410,8 @@ export function conferirLote(
   const fortesLivres = motivos.filter((m) => m.forca === "alta" && !usados.has(m.codigo)).length;
   const mediosSemExploracao = lista.filter((c) => !c.exploracao && c.motivo && porCodigo.get(c.motivo)?.forca === "media").length;
   if (fortesLivres && mediosSemExploracao) avisos.push(`${mediosSemExploracao} conceito(s) usam motivo de força média com ${fortesLivres} motivo(s) de força alta sem conceito.`);
+  const comInternas = lista.map((c, i) => ({ ordem: i + 1, p: c.palavrasInternas ?? [] })).filter((c) => c.p.length);
+  if (comInternas.length) avisos.push(`Palavras internas nos campos que vão para o roteiro: ${comInternas.map((c) => `#${c.ordem} (${c.p.join(", ")})`).join(", ")}.`);
   const semLigacao = lista.filter((c) => c.semLigacao === true).length;
   if (semLigacao) avisos.push(`${semLigacao} conceito(s) sem ligação: sem produto da ficha ou sem item confirmado que prove por que o produto atende o motivo. Os cartões marcam "sem ligação".`);
   // Gancho que abre com rótulo e dois-pontos (D67).
@@ -621,6 +627,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
         personaForca: personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.forca ?? null,
         inicioGancho: d.inicioGancho,
         semLigacao: ficha.texto ? !produto || itensLigacao.length === 0 : null,
+        palavrasInternas: palavrasInternas([d.angulo, d.situacao, d.provaAMostrar, d.falaQueAbre, d.promessa, d.inicioGancho, d.ligacao, d.porque].join("\n")),
       });
       gravacoes = gravacoes.then(async () => {
         await db.insert(conceitos).values({

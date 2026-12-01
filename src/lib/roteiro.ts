@@ -1,5 +1,8 @@
 import "server-only";
 import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
+import { fichaDoCliente, type ItemNaTela, type ProdutoNaTela } from "@/lib/ficha";
+import { podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
+import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
@@ -64,7 +67,7 @@ export const SaidaRoteiro = z.object({
     ),
   fatosUsados: z
     .array(z.object({ fato: z.string(), evidencia: z.string() }))
-    .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código da evidência."),
+    .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código de onde veio: o item do produto (IF1...) ou, sem produto no pedido, a evidência (E1...)."),
   duvidas: z.array(z.string()).describe("O que faltou de fato da oferta ou precisa ser confirmado."),
 });
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
@@ -94,15 +97,16 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
 
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
-Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
+Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
+No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_INTERNAS.join(", ")} (nem no plural): são palavras da agência, não do anúncio.
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
 Quando o conceito traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
 O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
 Cada um dos 3 ganchos começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."), nem se o começo aprovado vier assim. O assunto continua no começo, dentro da frase falada ("Me cobraram caro pela [categoria]..."). Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras de um gancho.
 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
-- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nas evidências é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
-- Quem fala e o que acontece em cena não dependem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que as evidências não sustentam.
+- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nos fatos do produto (ou, sem produto, nas evidências) é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
+- Quem fala e o que acontece em cena não dependem dos fatos do produto nem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que os fatos do produto (ou, sem produto, as evidências) não sustentam.
 - Comece pelo concreto que o conceito pede: a situação que a persona vive, uma demonstração, um número ou a fala do público. O detalhe que dói entra quando o conceito parte de uma dor. Ficha técnica (lista de características) não é corpo de anúncio.
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir ao conceito.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
@@ -112,7 +116,7 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 const SISTEMA_CHECAGEM = `Você confere um anúncio contra quatro regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
 2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
-3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelas evidências fornecidas. Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.
+3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.
 4. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
@@ -235,6 +239,15 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     detalhe: rotulados.length ? rotulados.map((g) => `H${g.i} abre com "${g.rotulo}:"`).join(", ") + "." : "Nenhum.",
   });
 
+  // Palavras internas da agência no que vai ao ar ou na tela (D69).
+  const naTela = c.direcaoDeCena.map((d) => d.textoNaTela ?? "").join("\n");
+  const internas = palavrasInternas(`${noAr}\n${naTela}`);
+  itens.push({
+    regra: "Sem palavras internas",
+    ok: internas.length === 0,
+    detalhe: internas.length ? `No texto: ${internas.join(", ")}. São palavras da agência, não do anúncio.` : "Nenhuma.",
+  });
+
   itens.push({
     regra: "Três ganchos",
     ok: c.ganchos.length === 3,
@@ -265,7 +278,7 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
   return itens;
 }
 
-function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean): ItemChecagem[] {
+function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean, comProduto = false): ItemChecagem[] {
   const falhas = s.produtoNoInicio.filter((p) => !p.ok);
   const itens: ItemChecagem[] = [
     {
@@ -281,7 +294,7 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
         : "Todos começam com frase falada.",
     },
     {
-      regra: "Fatos da oferta sustentados pelas evidências",
+      regra: comProduto ? "Fatos da oferta sustentados pelos fatos do produto" : "Fatos da oferta sustentados pelas evidências",
       ok: s.promessasSemFato.length === 0,
       detalhe: s.promessasSemFato.length
         ? s.promessasSemFato.map((p) => `"${p.trecho}": ${p.explicacao}`).join(" ")
@@ -302,7 +315,33 @@ type Contexto = {
   corpusFatos: string;
   textoEvidencias: string;
   compliance: string | null;
+  // Ficha do produto do cliente (D69): o produto de cada conceito e os fatos que o roteiro pode afirmar.
+  ficha: { produtos: ProdutoNaTela[]; itens: ItemNaTela[] };
 };
+
+// Fatos do produto do conceito para a escrita e a checagem (D69, parte 6): os itens que podem ser prometidos do produto e
+// os que valem para todos, com códigos IF1, IF2...; o que não pode ser afirmado vai listado à parte. Nulo quando o
+// conceito não tem produto (anterior à D69, ou cliente sem ficha): aí vale a regra antiga, das evidências.
+export function fatosDoProduto(d: { produtoId: string | null; ligacao: string | null }, ficha: Contexto["ficha"]): { texto: string; corpus: string } | null {
+  const produto = d.produtoId ? ficha.produtos.find((p) => p.id === d.produtoId) : null;
+  if (!produto) return null;
+  const doProduto = ficha.itens.filter((i) => i.produtoId === produto.id || !i.produtoId);
+  const pode = doProduto.filter((i) => podePrometer(i));
+  const naoPrometer = doProduto.filter((i) => i.tipo === "nao_prometer");
+  const aConfirmar = doProduto.filter((i) => i.tipo !== "nao_prometer" && !podePrometer(i));
+  const nome = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
+  const texto = [
+    `\nPRODUTO DESTE CRIATIVO: ${produto.nome}`,
+    d.ligacao ? `Por que ele atende a pessoa deste criativo: ${d.ligacao}` : "",
+    "Fatos do produto que podem ser afirmados (os únicos fatos de oferta deste roteiro; cite o código em fatosUsados):",
+    ...(pode.length ? pode.map((i, n) => `- [IF${n + 1}] ${nome(i.tipo)}: ${i.texto}`) : ["- Nenhum: o roteiro não afirma fato de oferta."]),
+    naoPrometer.length ? `Não afirme nem sugira:\n${naoPrometer.map((i) => `- ${i.texto}`).join("\n")}` : "",
+    aConfirmar.length ? `A confirmar (não afirme):\n${aConfirmar.map((i) => `- ${nome(i.tipo)}: ${i.texto}`).join("\n")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { texto, corpus: pode.map((i) => i.texto).join("\n") };
+}
 
 // Versões do método usadas na escrita. Sem elas (execuções antigas), vale o método gravado no lote.
 type MetodosUsados = { metodoGlobalId?: string | null; metodoClienteId?: string | null };
@@ -368,7 +407,8 @@ async function montarContexto(
     },
   ];
   const corpusFatos = [textoEvidencias, cliente?.descricao ?? "", cliente?.site ?? ""].join("\n");
-  return { contexto: { sistema, corpusFatos, textoEvidencias, compliance }, clienteId: lote.clienteId };
+  const ficha = await fichaDoCliente(lote.clienteId);
+  return { contexto: { sistema, corpusFatos, textoEvidencias, compliance, ficha }, clienteId: lote.clienteId };
 }
 
 function pedidoDoRoteiro(
@@ -378,6 +418,7 @@ function pedidoDoRoteiro(
   formato: FormatoAnuncio | null,
   referencias: Referencia[] = [],
   nomeDoFormato: (id: string | null) => string | null = () => null,
+  fatos: { texto: string } | null = null,
 ): string {
   const esqueleto = partesDoFormato(formato);
   const partes = partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formato));
@@ -416,6 +457,7 @@ function pedidoDoRoteiro(
     d.formaCta ? `Forma do CTA: ${FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}` : "",
     `Evidências de base: ${(d.evidencias as string[]).join(", ")}`,
     `Por quê: ${d.porque}`,
+    fatos?.texto ?? "",
     ...blocoEstrutura,
     formato?.ficha?.trim()
       ? `\nPADRÕES DO FORMATO ${formato.nome} (tirados dos roteiros de referência do Breno; siga a forma, nunca o assunto):\n${daEstrutura ? semDesenvolvimento(formato.ficha) : formato.ficha.trim()}`
@@ -443,13 +485,22 @@ function paramsRoteiro(
     messages: [
       {
         role: "user",
-        content: pedidoDoRoteiro(d, instrucao, estrutura, formato, referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem), apoio.nomeDoFormato),
+        content: pedidoDoRoteiro(
+          d,
+          instrucao,
+          estrutura,
+          formato,
+          referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem),
+          apoio.nomeDoFormato,
+          fatosDoProduto(d, ctx.ficha),
+        ),
       },
     ],
   };
 }
 
-function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro): Anthropic.MessageCreateParamsNonStreaming {
+function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito): Anthropic.MessageCreateParamsNonStreaming {
+  const fatos = fatosDoProduto(d, ctx.ficha);
   return {
     model: ESCRITA.modelo,
     max_tokens: ESCRITA.maxTokensChecagem,
@@ -458,7 +509,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro): Anthropic.MessageCre
     messages: [
       {
         role: "user",
-        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\nEVIDÊNCIAS DO CLIENTE:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}EVIDÊNCIAS DO CLIENTE${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
@@ -512,10 +563,11 @@ export async function estimarEscrita(loteId: string, quantidade: number, usados:
   const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
   const tokensSistema = tokensDe(contexto.sistema.map((b) => b.text).join("").length);
-  const tokensChecagem = tokensDe(contexto.textoEvidencias.length) + 1500;
+  // Mais o bloco dos fatos do produto (D69), que entra no pedido de cada roteiro e na checagem: até 1.000 tokens.
+  const tokensChecagem = tokensDe(contexto.textoEvidencias.length) + 2500;
   // Máximo por roteiro: entrada sem cache + saída máxima; mais a checagem com saída máxima.
   // 600 do pedido, mais até 3 referências de 3.500 caracteres cada (cerca de 3.000 tokens).
-  const roteiroMax = (p.entrada * (tokensSistema + 5300) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;
+  const roteiroMax = (p.entrada * (tokensSistema + 6300) + p.saida * ESCRITA.maxTokensRoteiro) / 1e6;
   const checagemMax = (p.entrada * tokensChecagem + p.saida * ESCRITA.maxTokensChecagem) / 1e6;
   return {
     imediatoMax: quantidade * (roteiroMax + checagemMax),
@@ -568,7 +620,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
     {
       regra: "Escrito no chat",
       ok: false,
@@ -674,11 +726,11 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
           ? "Conferindo regras (produto no início, compliance do cliente, promessas com fato)."
           : "Conferindo regras (produto no início, promessas com fato).",
       );
-      const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
+      const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
-        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = gasto() - antes;
       maiorUsd = Math.max(maiorUsd, custoDeste);
@@ -803,11 +855,11 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       }
       registrar("nota", `Conferindo regras do roteiro #${d.ordem}.`);
       const antesChecagem = custoUsd(ESCRITA.modelo, checagens.consumo);
-      const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo), { signal: controle.signal });
+      const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, contexto.corpusFatos, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d)))),
-        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance)),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d)))),
+        ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {
         const c = criarConsumo();

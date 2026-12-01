@@ -188,6 +188,13 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   // Sem material próprio (call, briefing), as personas saem só de fonte pública: a seção mostra o que pedir (D68, P4).
   const temMaterialProprio = listaMateriais.some((m) => m.natureza === "interno");
   const pedirAoCliente = temMaterialProprio ? null : await pedidosQuemCompra();
+  // Sem material próprio do cliente (D69, parte 7): o "Analisar" e o "Montar o estudo" avisam que tudo sai de fonte pública.
+  const avisoSemMaterial = temMaterialProprio ? null : (
+    <p className="rounded-xl bg-amber-100 px-3 py-2.5 text-sm text-amber-900">
+      O cliente ainda não mandou material próprio (call de onboarding ou briefing): as personas e a ficha do produto vão sair só de fonte
+      pública. O que pedir a ele está em <code>docs/onboarding-cliente.md</code>; o que ele mandar entra na pasta Cliente, aba Arquivos.
+    </p>
+  );
   // "Refazer personas" (P3): custo máximo calculado do próprio pedido, antes de rodar.
   const entradaRefazer = await montarEntradaRefazer(id);
   // Ficha do produto (D69): aba Produto da pasta Cliente.
@@ -289,6 +296,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ),
             conteudo: (
               <>
+                {avisoSemMaterial}
                 <PainelColeta
                   // Os campos nascem do que está guardado: quando o preparo termina, o painel remonta com o resultado.
                   key={JSON.stringify(cliente.fontesColeta ?? null)}
@@ -526,6 +534,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ),
             conteudo: (
               <>
+                {avisoSemMaterial}
                 <Numeros
                   itens={[
                     { rotulo: "evidências para ler", valor: lista.length },
