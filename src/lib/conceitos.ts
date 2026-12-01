@@ -121,7 +121,7 @@ const ConceitoProposto = z.object({
       porque: z.string().describe("Por que este criativo, em uma frase: que motivo atende e como foge da saturação."),
       exploracao: z.boolean().describe("true só nos conceitos de exploração: motivo de força média que ainda não teve conceito neste cliente, ou persona de força média."),
 });
-const SaidaConceitos = z.object({ conceitos: z.array(ConceitoProposto) });
+export const SaidaConceitos = z.object({ conceitos: z.array(ConceitoProposto) });
 
 const SISTEMA = `Você é diretor de criação de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Sua tarefa agora é só a CRIAÇÃO DE CONCEITOS de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
