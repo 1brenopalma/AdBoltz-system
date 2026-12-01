@@ -350,6 +350,9 @@ type Contexto = {
   sistema: Anthropic.TextBlockParam[];
   corpusFatos: string;
   textoEvidencias: string;
+  // Cada evidência pelo código da análise (E1...) e o bloco da campanha, para o dossiê do conceito (D69, item 5).
+  evidenciaPorCodigo: Map<string, string>;
+  campanha: string | null;
   compliance: string | null;
   // Ficha do produto do cliente (D69): o produto de cada conceito e os fatos que o roteiro pode afirmar.
   ficha: { produtos: ProdutoNaTela[]; itens: ItemNaTela[] };
@@ -405,9 +408,13 @@ async function montarContexto(
   const lista = ids.length ? await db.select().from(evidencias).where(inArray(evidencias.id, ids)) : [];
   const porId = new Map(lista.map((e) => [e.id, e]));
   const linhasEv: string[] = [];
+  const evidenciaPorCodigo = new Map<string, string>();
   for (const [codigo, id] of Object.entries(conteudo.codigos)) {
     const e = porId.get(id);
-    if (e) linhasEv.push(`[${codigo}] ${e.fonte} | ${e.titulo ?? ""} | ${e.url}\n${e.trecho}`);
+    if (!e) continue;
+    const linha = `[${codigo}] ${e.fonte} | ${e.titulo ?? ""} | ${e.url}\n${e.trecho}`;
+    linhasEv.push(linha);
+    evidenciaPorCodigo.set(codigo, linha);
   }
   // Lote de campanha: oferta, regras e materiais da campanha entram como fatos, junto das evidências.
   const campanha = await blocoCampanha(lote.campanhaId);
@@ -444,7 +451,10 @@ async function montarContexto(
   ];
   const corpusFatos = [textoEvidencias, cliente?.descricao ?? "", cliente?.site ?? ""].join("\n");
   const ficha = await fichaDoCliente(lote.clienteId);
-  return { contexto: { sistema, corpusFatos, textoEvidencias, compliance, ficha }, clienteId: lote.clienteId };
+  return {
+    contexto: { sistema, corpusFatos, textoEvidencias, evidenciaPorCodigo, campanha: campanha || null, compliance, ficha },
+    clienteId: lote.clienteId,
+  };
 }
 
 function pedidoDoRoteiro(
@@ -535,8 +545,16 @@ function paramsRoteiro(
   };
 }
 
-function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito): Anthropic.MessageCreateParamsNonStreaming {
+// Dossiê do conceito (D69, item 5): só as evidências citadas no conceito (as de base e a da fala que abre), mais a
+// campanha quando houver, no lugar de todas as evidências da análise.
+function dossieDoConceito(ctx: Contexto, d: Conceito): string {
+  const codigos = [...new Set([...((d.evidencias as string[]) ?? []), d.falaQueAbreEvidencia ?? ""].filter(Boolean))];
+  return [...codigos.map((k) => ctx.evidenciaPorCodigo.get(k)).filter(Boolean), ctx.campanha].filter(Boolean).join("\n\n");
+}
+
+function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito, dossie = false): Anthropic.MessageCreateParamsNonStreaming {
   const fatos = fatosDoProduto(d, ctx.ficha);
+  const textoEvidencias = dossie ? dossieDoConceito(ctx, d) : ctx.textoEvidencias;
   // Só as contas que o código refez e deram certo (D70).
   const contas = conferirContas(c.contas).filter((k) => k.certa);
   const blocoContas = contas.length
@@ -550,7 +568,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito): Anthrop
     messages: [
       {
         role: "user",
-        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${ctx.textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${dossie ? ", as citadas no conceito" : ""}${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
@@ -646,6 +664,37 @@ export async function escreverRascunhoDeComparacao(conceitoId: string, opcoes: {
     comFicha: Boolean(formato?.ficha),
     referencias: usadas.map((r) => r.titulo),
     conceito: { ordem: d.ordem, persona: d.persona, angulo: d.angulo, inicioGancho: d.inicioGancho, promessa: d.promessa, duracao: d.duracao },
+  };
+}
+
+// ---------- Checagem de novo, sem guardar ----------
+
+// Roda de novo só a checagem pelo Claude de um roteiro já escrito, sem gravar nada no roteiro, para comparar jeitos
+// de conferir (D69, item 5: o dossiê do conceito no lugar de todas as evidências). Paga: quem chama avisa o custo.
+// `contarTodas` conta, sem custo, os tokens de entrada da checagem com todas as evidências.
+export async function rechecarRoteiro(roteiroId: string, opcoes: { dossie: boolean; contarTodas?: boolean }) {
+  const db = await getDb();
+  const [r] = await db.select().from(roteiros).where(eq(roteiros.id, roteiroId));
+  if (!r) throw new Error("Roteiro não encontrado.");
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, r.conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
+  const { contexto, clienteId } = await montarContexto(d.loteId);
+  const conteudo = r.conteudo as ConteudoRoteiro;
+  const anthropic = new Anthropic();
+  let tokensTodas: number | null = null;
+  if (opcoes.contarTodas) {
+    const p = paramsChecagem(contexto, conteudo, d, false);
+    tokensTodas = (await anthropic.messages.countTokens({ model: p.model, system: p.system, messages: p.messages, output_config: p.output_config })).input_tokens;
+  }
+  const resposta = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d, opcoes.dossie));
+  const { consumo, somar } = criarConsumo();
+  somar(resposta.usage);
+  return {
+    itens: itensDaChecagemClaude(lerJson(resposta, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
+    consumo,
+    custoUsd: custoUsd(ESCRITA.modelo, consumo),
+    tokensTodas,
+    clienteId,
   };
 }
 
