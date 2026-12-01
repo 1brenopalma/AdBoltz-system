@@ -2,7 +2,7 @@ import "server-only";
 import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 import { fichaDoCliente, type ItemNaTela, type ProdutoNaTela } from "@/lib/ficha";
 import { podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
-import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
+import { PALAVRAS_QUE_REPROVAM, palavrasInternas } from "@/lib/palavras-internas";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
@@ -88,6 +88,8 @@ const SaidaChecagem = z.object({
       explicacao: z.string(),
     }),
   ),
+  // Palavras que soam como termo interno do sistema, e não como fala do anúncio (D69).
+  termoInterno: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ ok: z.boolean(), explicacao: z.string() }),
   promessasSemFato: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
@@ -98,7 +100,7 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
-No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_INTERNAS.join(", ")} (nem no plural): são palavras da agência, não do anúncio.
+No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")} (nem no plural), nem "motivo", "ligação" ou "item" no sentido de termo da agência: são palavras nossas, não do anúncio. Como fala comum ("por esse motivo", "uma ligação resolve") elas podem aparecer.
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
 Quando o conceito traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
 O começo do gancho aprovado é a ideia do gancho: mantenha a ideia e o produto ou a categoria nas primeiras palavras, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
@@ -113,11 +115,12 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra quatro regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra cinco regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Produto ou categoria no início: em cada gancho, o produto, a marca ou a categoria do cliente aparece já nas primeiras palavras, de modo que em 1 segundo de leitura em voz alta se sabe o assunto?
 2. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 3. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. Lista vazia se todo fato da oferta estiver sustentado.
-4. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.`;
+4. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
+5. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -241,7 +244,8 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
 
   // Palavras internas da agência no que vai ao ar ou na tela (D69).
   const naTela = c.direcaoDeCena.map((d) => d.textoNaTela ?? "").join("\n");
-  const internas = palavrasInternas(`${noAr}\n${naTela}`);
+  // Só "ficha" e "conceito" reprovam aqui; "motivo", "ligação" e "item" a checagem pelo Claude julga no contexto.
+  const internas = palavrasInternas(`${noAr}\n${naTela}`, true);
   itens.push({
     regra: "Sem palavras internas",
     ok: internas.length === 0,
@@ -292,6 +296,11 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
       detalhe: s.ganchoFalado.some((g) => !g.ok)
         ? s.ganchoFalado.filter((g) => !g.ok).map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ")
         : "Todos começam com frase falada.",
+    },
+    {
+      regra: "Sem termo interno do sistema",
+      ok: (s.termoInterno ?? []).length === 0,
+      detalhe: s.termoInterno?.length ? s.termoInterno.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhum.",
     },
     {
       regra: comProduto ? "Fatos da oferta sustentados pelos fatos do produto" : "Fatos da oferta sustentados pelas evidências",
