@@ -51,7 +51,8 @@ Você recebe os produtos da ficha, os itens que já existem (códigos I1, I2...;
 Regras:
 - Use só o que as páginas dizem. Não traga conhecimento de fora, não compare com concorrente, não complete com o que é comum no mercado.
 - Cada item é um fato só, curto, escrito como pode ser dito num anúncio, com um trecho copiado literalmente da página (o código confere o trecho no texto; trecho que não está na página é descartado) e o código da página.
-- Item que já existe: se uma página responde um item da lista, devolva o fato com item = código dele. Não crie item novo para o que já está na lista.
+- Item que já existe: se uma página responde um item da lista com um fato, devolva o fato com item = código dele. Não crie item novo para o que já está na lista. Se a página não responde o item, não o devolva: diga em lacunas o que faltou. Nunca escreva no texto de um item que a página não diz algo.
+- Itens "nao_prometer" da lista nunca são preenchidos: se a página trata do assunto, ponha em contradicoes.
 - Item confirmado e item "nao_prometer" valem mais que a página: não crie item que os contradiga. Se a página contradiz um deles, ponha em contradicoes: o código do item, o trecho literal, a página e a condição que a página dá para o que diz (o que vale exatamente, por quanto tempo, o que exige; por exemplo, quais opções, qual prazo, se exige um plano ou período), tudo só com o que a página diz.
 - Leia as condições: asterisco, notas de rodapé, letras miúdas, "total de", "no plano anual", "no primeiro ano", "a partir de", perguntas frequentes. Para cada preço promocional, diga o que ele exige (pagamento anual, período mínimo, só no primeiro período, só para cliente novo) e o preço de renovação, quando a página disser. Se a página não disser o preço de renovação ou o período mínimo, não invente: ponha em lacunas.
 - Preço ou oferta: preço que aparece junto de nome de campanha, data, "de/por", contagem regressiva ou selo de desconto é "oferta" (com validoAte se a página disser a data), nunca "preco". Preço com condição fixa ("no plano anual", "total de R$ X por ano") é "preco", com a condição no texto.
@@ -63,6 +64,9 @@ Regras:
 - Tipos: ${Object.entries(TIPOS_ITEM)
   .map(([k, v]) => `${k} (${v.nome}: ${v.dica})`)
   .join("; ")}.`;
+
+// Texto que só diz que a página não responde ("A página não diz...", "Não há na página..."): não é fato da ficha.
+const SEM_RESPOSTA = /^(a p[aá]gina n[aã]o|n[aã]o h[aá] na p[aá]gina|a p[aá]gina s[oó] |n[aã]o consta|nenhuma p[aá]gina)/i;
 
 const PALAVRAS_DE_PRECO = /(preco|precos|plano|planos|oferta|promo|black|cupom|desconto|assinatura|\/lp\/)/;
 const FORA = /(\/blog|login|\/conta|checkout|carrinho|cadastro|\/ajuda|politica|privacidade|termos|trabalhe|imprensa)/;
@@ -245,7 +249,7 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
     const produtoPorNome = new Map(listaProdutos.map((p) => [normalizar(p.nome), p.id]));
     const [ultimo] = await db.select({ ordem: max(itensFicha.ordem) }).from(itensFicha).where(eq(itensFicha.clienteId, clienteId));
     let ordem = (ultimo?.ordem ?? -1) + 1;
-    const conta = { preenchidos: 0, novos: 0, conferidos: 0, semConferir: 0, repetidos: 0, invalidos: 0, jaConfirmados: 0 };
+    const conta = { preenchidos: 0, novos: 0, conferidos: 0, semConferir: 0, repetidos: 0, invalidos: 0, jaConfirmados: 0, semResposta: 0 };
     const produtosNovos: string[] = [];
     const preenchidos = new Set<string>();
     const vistos = new Set(atuais.map((i) => `${i.produtoId ?? ""}|${i.tipo}|${normalizar(i.texto)}`));
@@ -274,7 +278,18 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
         ...(it.pergunta.trim() ? { pergunta: it.pergunta.trim() } : {}),
       };
       const existente = porCodigo.get(it.item.trim().toUpperCase());
+      // Item novo ou preenchido que só diz que a página não responde não é fato: vira lacuna, nada é gravado.
+      if (SEM_RESPOSTA.test(fato)) {
+        registrar("nota", `Lacuna: ${fato}`);
+        conta.semResposta++;
+        continue;
+      }
       if (existente) {
+        // "Não prometer" é regra do Breno ou do cliente: o rascunho nunca escreve por cima (2026-11-30).
+        if (existente.tipo === "nao_prometer") {
+          conta.jaConfirmados++;
+          continue;
+        }
         if (existente.situacao === "confirmado") {
           conta.jaConfirmados++;
           continue;
@@ -334,7 +349,8 @@ export async function executarRascunhoFicha(execucaoId: string): Promise<void> {
     if (conta.semConferir) registrar("aviso", `${conta.semConferir} item(ns) com trecho que o código não achou no texto da página: ficam sem a marca de conferido e fora do confirmar em bloco.`);
     if (conta.invalidos) registrar("aviso", `${conta.invalidos} item(ns) descartados (sem página lida, tipo fora da lista ou sem trecho).`);
     if (conta.repetidos) registrar("nota", `${conta.repetidos} item(ns) repetidos não foram gravados.`);
-    if (conta.jaConfirmados) registrar("nota", `${conta.jaConfirmados} item(ns) já confirmados por você não foram mexidos.`);
+    if (conta.jaConfirmados) registrar("nota", `${conta.jaConfirmados} item(ns) confirmados ou de "não prometer" não foram mexidos.`);
+    if (conta.semResposta) registrar("nota", `${conta.semResposta} resposta(s) só diziam que a página não responde: viraram lacuna, nada foi gravado.`);
     // Contradições com item confirmado ou "não prometer": cada uma com o trecho e o link, para o Breno conferir.
     for (const c of lida.data.contradicoes) {
       const item = porCodigo.get(c.item.trim().toUpperCase());
