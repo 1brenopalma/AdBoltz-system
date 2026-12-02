@@ -1,6 +1,6 @@
 import "server-only";
 import { registrarCarga } from "@/lib/versao-codigo";
-import { desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import { getDb } from "@/db";
 import { metodos, type Metodo } from "@/db/schema";
 
@@ -135,6 +135,23 @@ ${b.escrita.trim()}` : m.texto;
 export function metodoParaEscritaEnxuta(m: Metodo): string {
   const b = blocosDe(m);
   return b ? b.escrita.trim() : m.texto;
+}
+
+// Primeira versão do método global feita para o pedido enxuto (D74): o bloco Escrita são os 8 princípios. O pedido
+// "atual" usa a última versão anterior a ela, para continuar igual ao de antes.
+export const VERSAO_METODO_ENXUTO = 9;
+
+export async function metodoGlobalDoPedido(pedido: "atual" | "enxuto"): Promise<Metodo> {
+  const ultimo = await metodoGlobal();
+  if (pedido === "enxuto" || ultimo.versao < VERSAO_METODO_ENXUTO) return ultimo;
+  const db = await getDb();
+  const [anterior] = await db
+    .select()
+    .from(metodos)
+    .where(and(isNull(metodos.clienteId), lt(metodos.versao, VERSAO_METODO_ENXUTO)))
+    .orderBy(desc(metodos.versao))
+    .limit(1);
+  return anterior ?? ultimo;
 }
 
 export async function metodoAtual(clienteId: string | null): Promise<Metodo | null> {

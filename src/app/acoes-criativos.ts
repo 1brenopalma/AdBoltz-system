@@ -12,7 +12,7 @@ import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
 import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaMidia, validarFormatoAnuncio } from "@/lib/formato-anuncio";
 import { cargaDoRoteiro, ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
-import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type BlocosMetodo } from "@/lib/metodo";
+import { metodoAtual, metodoGlobal, metodoGlobalDoPedido, metodoParaConceitos, salvarMetodo, type BlocosMetodo } from "@/lib/metodo";
 import {
   aplicarPersonaFixa,
   codigosDasEstruturas,
@@ -393,9 +393,10 @@ export async function excluirReferencia(id: string) {
 
 // ---------- Roteiros ----------
 
-// A escrita usa sempre o método atual (global e do cliente); a execução registra quais versões usou.
+// A escrita usa sempre o método atual (global e do cliente); a execução registra quais versões usou. O global segue a
+// versão do pedido (D74): o pedido "atual" usa a última versão anterior à v9.
 async function metodosAtuais(clienteId: string) {
-  const global = await metodoGlobal();
+  const global = await metodoGlobalDoPedido(ESCRITA.pedidoPadrao);
   const doCliente = await metodoAtual(clienteId);
   return { metodoGlobalId: global.id, metodoClienteId: doCliente?.id ?? null };
 }

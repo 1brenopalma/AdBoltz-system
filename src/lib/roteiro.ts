@@ -53,8 +53,9 @@ export const ESCRITA = {
   palavrasMaxGancho: 20,
   palavrasMaxTituloEstatico: 8,
   // Versão do pedido do redator nas execuções novas (D74, item 10). "atual" é o pedido de antes, guardado como versão;
-  // execução sem `pedido` em parametros (anterior à D74) roda com ele.
-  pedidoPadrao: "enxuto" as VersaoPedido,
+  // execução sem `pedido` em parametros (anterior à D74) roda com ele. Fica "atual" até o teste às cegas (item 11)
+  // decidir; se o enxuto ganhar, vira "enxuto" (pedido do Breno, 2026-12-02).
+  pedidoPadrao: "atual" as VersaoPedido,
 };
 
 export type VersaoPedido = "atual" | "enxuto";
