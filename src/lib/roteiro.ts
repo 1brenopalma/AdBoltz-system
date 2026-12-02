@@ -26,7 +26,7 @@ import { metodoParaEscrita } from "@/lib/metodo";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { aberturaComRotulo, CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, PALAVRAS_MAX_ROTULO, type Mecanismo } from "@/lib/mecanismos";
-import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
+import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
@@ -237,7 +237,7 @@ function checarPorCodigo(
   c: ConteudoRoteiro,
   corpusFatos: string,
   esperadas: Parte[],
-  opcoes: { duracao?: string | null; ganchoFixo?: string | null } = {},
+  opcoes: { duracao?: string | null; ganchoFixo?: string | null; mesmaPergunta?: boolean } = {},
 ): ItemChecagem[] {
   const { duracao = null, ganchoFixo = null } = opcoes;
   const itens: ItemChecagem[] = [];
@@ -283,8 +283,9 @@ function checarPorCodigo(
   });
 
   // Os 3 ganchos com mecanismos diferentes (D62), para o teste em campo dizer qual mecanismo prende.
-  // Roteiros anteriores não trazem o mecanismo: a regra só aparece quando ele veio.
-  if (c.mecanismosGanchos?.length) {
+  // Roteiros anteriores não trazem o mecanismo: a regra só aparece quando ele veio. Formato em que os 3 ganchos são a
+  // mesma pergunta (D73, Caixinha) não tem essa regra.
+  if (c.mecanismosGanchos?.length && !opcoes.mesmaPergunta) {
     const lidos = c.ganchos.map((_, i) => normalizarMecanismo(c.mecanismosGanchos[i]));
     const validos = lidos.filter((m): m is Mecanismo => Boolean(m));
     itens.push({
@@ -606,6 +607,9 @@ function pedidoDoRoteiro(
     `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}`,
     blocoTamanho(d),
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
+    mesmaPergunta(formato)
+      ? "Ganchos deste formato: os 3 ganchos são a MESMA pergunta do público, dita de 3 jeitos (outras palavras, outro jeito de chegar a ela: lida da caixinha, dita por quem pergunta, com o nome de quem responde). Vale acima da regra de mecanismos diferentes: em mecanismosGanchos, o mesmo mecanismo nos 3. O corpo começa pela resposta, sem repetir a pergunta."
+      : "",
     d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
     d.motivo
@@ -660,20 +664,22 @@ function paramsRoteiro(
           referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem),
           apoio.nomeDoFormato,
           fatosDoProduto(d, ctx.ficha),
-        ) + blocoGanchoFixo(ganchoFixoDe(ctx, d)),
+        ) + blocoGanchoFixo(ganchoFixoDe(ctx, d), mesmaPergunta(formato)),
       },
     ],
   };
 }
 
 // Gancho do Breno (D71, item 4): o H1 é ele, palavra por palavra; H2 e H3 com outros mecanismos.
-function blocoGanchoFixo(gancho: string | null): string {
+function blocoGanchoFixo(gancho: string | null, mesma = false): string {
   if (!gancho) return "";
   return [
     "",
     "GANCHO DO BRENO (vale acima da linha \"Começo do gancho aprovado\"):",
     `- O H1 é exatamente esta frase, palavra por palavra, sem mudar nem acrescentar nada: "${gancho}"`,
-    "- Em mecanismosGanchos, o primeiro é o mecanismo dessa frase. H2 e H3 usam mecanismos diferentes do H1 e entre si.",
+    mesma
+      ? "- H2 e H3 são a mesma pergunta do H1, dita de outros jeitos."
+      : "- Em mecanismosGanchos, o primeiro é o mecanismo dessa frase. H2 e H3 usam mecanismos diferentes do H1 e entre si.",
     "- Na direção de cena, a primeira linha é a fala do H1 igual a ela.",
   ].join("\n");
 }
@@ -886,7 +892,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   }
   const custo = custoUsd(ESCRITA.modelo, consumo);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
     ...itensClaude,
     {
       regra: "Escrito no chat",
@@ -930,7 +936,7 @@ export async function guardarVersaoEditada(roteiroId: string, conteudo: Conteudo
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
     {
       regra: "Sem checagem pelo Claude",
       ok: true,
@@ -1040,7 +1046,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = gasto() - antes;
@@ -1169,7 +1175,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {

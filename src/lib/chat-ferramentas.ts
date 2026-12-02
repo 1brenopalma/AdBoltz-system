@@ -85,6 +85,7 @@ import { fichaDoCliente } from "@/lib/ficha";
 import { confirmavelEmBloco, hojeLocal, motivoDeFora, podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
 import { confirmarItensDoSiteDeHoje, definirProdutoAtivo, iniciarRascunhoFicha, prepararRascunhoFicha, salvarItem, salvarProduto } from "@/app/acoes-ficha";
 import { maximoDoRascunhoSemLer } from "@/lib/rascunho-ficha";
+import { estimarRefazerFicha, iniciarRefazerFicha } from "@/app/acoes-curadoria";
 import { estimarRascunho, RASCUNHO_FICHA } from "@/lib/rascunho-custo";
 
 // Ferramentas do chat (D33): o que o Claude consegue ler e fazer no sistema durante uma conversa.
@@ -653,6 +654,11 @@ export const FERRAMENTAS: Ferramenta[] = [
       midia: z.enum(["video", "estatico", "ambos"]),
       comoExecutar: z.string().describe("Quem aparece e como o criativo é gravado, até 800 caracteres"),
       partes: z.array(z.object({ rotulo: z.string(), instrucao: z.string() })).optional(),
+      usaEstrutura: z.boolean().optional().describe("Vídeo: true se o formato é só um jeito de gravar (usa a estrutura do conceito). Sem valor, fica como está."),
+      ganchos: z
+        .enum(["mecanismos", "mesma_pergunta"])
+        .optional()
+        .describe("Como são os 3 ganchos: mecanismos (3 mecanismos diferentes, o padrão) ou mesma_pergunta (a mesma pergunta do público dita de 3 jeitos; o corpo começa pela resposta). Sem valor, fica como está."),
       ativo: z.boolean().optional(),
     }),
     rotulo: (e) => `Gravando o formato ${e.nome}`,
@@ -1534,6 +1540,21 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
       revalidatePath("/clientes/[id]", "layout");
       const [depois] = await db.select({ fontes: clientes.fontesColeta }).from(clientes).where(eq(clientes.id, clienteId));
       return { guardado: depois?.fontes, aviso: "Endereço inválido (página do Facebook fora do padrão, por exemplo) é descartado: confira o que voltou." };
+    },
+  }),
+  definir({
+    nome: "refazer_ficha_formato",
+    descricao:
+      "PAGA. O botão \"Refazer a ficha\" da tela Formatos: anota os roteiros de referência do formato que ainda não têm anotação e reescreve a ficha de padrões dele, seguindo as referências quando a descrição do formato discordar (a ficha aponta as diferenças). Copia a ficha de hoje para data/copias-obsidian antes. Precisa de 2 roteiros de vídeo ou mais do formato no Obsidian.",
+    entrada: z.object({ formatoId: id("do formato de anúncio") }),
+    rotulo: () => "Refazendo a ficha do formato",
+    estimar: async ({ formatoId }) => {
+      const p = await estimarRefazerFicha(formatoId);
+      return `Refazer a ficha do formato ${p.formato}: até ${usd(p.tetoUsd)} (API do Claude). ${p.anotar ? `Anota ${p.anotar} roteiro(s) sem anotação e reescreve` : "Reescreve"} a ficha com ${p.roteiros} roteiros; a ficha de hoje vai para data/copias-obsidian.`;
+    },
+    executar: async ({ formatoId }) => {
+      const { id: curadoriaId } = await iniciarRefazerFicha(formatoId);
+      return { curadoriaId, situacao: "começou; a ficha nova aparece na tela Formatos ao terminar" };
     },
   }),
   definir({

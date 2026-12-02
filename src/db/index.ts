@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { and, eq, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { execucoes } from "./schema";
+import { curadorias, execucoes } from "./schema";
 import { tomarTrava } from "./trava";
 
 // Banco local: Postgres embutido (PGlite) gravado em ./data/banco.
@@ -35,6 +35,10 @@ async function iniciar(): Promise<Db> {
     .set({ status: "interrompida", concluidoEm: new Date(), erro: "O servidor foi reiniciado durante a execução." })
     // A escrita em fila continua na API mesmo com o servidor parado: essa é retomada, não interrompida.
     .where(and(eq(execucoes.status, "rodando"), ne(execucoes.tipo, "escrita_lote")));
+  await db
+    .update(curadorias)
+    .set({ status: "interrompida", concluidoEm: new Date(), erro: "O servidor foi reiniciado durante a curadoria." })
+    .where(eq(curadorias.status, "rodando"));
   // Volta a acompanhar filas pendentes depois que o banco estiver pronto.
   setTimeout(() => {
     void import("@/lib/roteiro").then((m) => m.retomarFilasPendentes()).catch(() => undefined);

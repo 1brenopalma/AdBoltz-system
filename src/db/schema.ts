@@ -205,6 +205,9 @@ export const formatosAnuncio = pgTable("formatos_anuncio", {
   // true = formato que é só um jeito de gravar: o roteiro usa as partes da estrutura do conceito (D63); as partes
   // acima ficam para conceitos sem estrutura. false = forma própria: vale o esqueleto acima.
   usaEstrutura: boolean("usa_estrutura").notNull().default(false),
+  // Como são os 3 ganchos (D73): mecanismos (3 mecanismos diferentes, o padrão) | mesma_pergunta (a mesma pergunta
+  // do público dita de 3 jeitos; o corpo começa pela resposta).
+  ganchos: text("ganchos").notNull().default("mecanismos"),
   // Ficha de padrões do formato (D37): o que os roteiros de referência dele têm em comum na forma.
   // Vem da nota "_Ficha do formato" da pasta do formato no Obsidian, pela sincronização. Entra em todo roteiro do formato.
   ficha: text("ficha"),
@@ -525,6 +528,28 @@ export const mensagensChat = pgTable(
   (t) => [index("mensagens_chat_conversa").on(t.conversaId, t.id)],
 );
 
+// Curadoria paga da base de roteiros, sem cliente (D73): hoje, refazer a ficha de um formato. Fica fora de
+// `execucoes`, que é por cliente; a tela Formatos mostra a última de cada formato.
+export const curadorias = pgTable("curadorias", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  formatoAnuncioId: uuid("formato_anuncio_id").references(() => formatosAnuncio.id, { onDelete: "set null" }),
+  tipo: text("tipo").notNull(), // ficha_formato
+  // rodando | concluida | erro | interrompida
+  status: text("status").notNull(),
+  modelo: text("modelo"),
+  tetoUsd: doublePrecision("teto_usd").notNull().default(0),
+  custoUsd: doublePrecision("custo_usd").notNull().default(0),
+  // Commit do código e arquivos alterados, como em execucoes.parametros (D72).
+  parametros: jsonb("parametros"),
+  resumo: text("resumo"),
+  erro: text("erro"),
+  // Pasta em data/copias-obsidian com a cópia da ficha de antes.
+  copia: text("copia"),
+  iniciadoEm: timestamp("iniciado_em", { withTimezone: true }).notNull().defaultNow(),
+  concluidoEm: timestamp("concluido_em", { withTimezone: true }),
+});
+
+export type Curadoria = typeof curadorias.$inferSelect;
 export type Cliente = typeof clientes.$inferSelect;
 export type Conversa = typeof conversas.$inferSelect;
 export type MensagemChat = typeof mensagensChat.$inferSelect;

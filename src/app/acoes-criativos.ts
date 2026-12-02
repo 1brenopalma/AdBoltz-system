@@ -310,7 +310,7 @@ export async function editarConceito(conceitoId: string, form: FormData) {
 
 export async function salvarFormatoAnuncio(
   id: string | null,
-  dados: { nome: string; midia: string; comoExecutar: string; partes?: { rotulo: string; instrucao: string }[]; usaEstrutura?: boolean },
+  dados: { nome: string; midia: string; comoExecutar: string; partes?: { rotulo: string; instrucao: string }[]; usaEstrutura?: boolean; ganchos?: string },
 ) {
   const limpo = validarFormatoAnuncio(dados);
   const db = await getDb();

@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CartaoFormato, type FormatoTela } from "@/components/editor-formatos";
 import { CartaoReferencia, type ReferenciaTela } from "@/components/editor-referencias";
+import { RefazerFicha } from "@/components/refazer-ficha";
 
 const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", ambos: "Vídeo e estático" };
 const FILTROS = {
@@ -99,6 +100,7 @@ export function TelaFormatos({
                 <pre className="mt-2 font-sans text-sm whitespace-pre-wrap text-zinc-700">{f.ficha}</pre>
               </details>
             )}
+            {(f.roteirosObsidian ?? 0) >= 2 && <RefazerFicha formatoId={f.id} ultima={f.curadoria ?? null} />}
             <Roteiros formatoId={f.id} itens={doFormato(f.id)} opcoes={opcoes} />
             <div className="space-y-2 border-t border-zinc-100 pt-3">
               <p className="font-medium">Configuração do formato</p>
@@ -111,7 +113,7 @@ export function TelaFormatos({
 
       {novo ? (
         <CartaoFormato
-          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ativa: true }}
+          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ganchos: "mecanismos", ativa: true }}
           aoTerminar={() => setNovo(false)}
         />
       ) : (

@@ -3,6 +3,7 @@
 import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirFormatoAnuncioAtivo, salvarFormatoAnuncio } from "@/app/acoes-criativos";
+import type { UltimaCuradoria } from "@/components/refazer-ficha";
 
 type Parte = { rotulo: string; instrucao: string };
 export type FormatoTela = {
@@ -17,7 +18,17 @@ export type FormatoTela = {
   partes: Parte[];
   // true = só um jeito de gravar: o roteiro usa as partes da estrutura do conceito (D63).
   usaEstrutura: boolean;
+  // Como são os 3 ganchos (D73): mecanismos | mesma_pergunta.
+  ganchos: string;
   ativa: boolean;
+  // Roteiros de vídeo do formato no Obsidian e a última "Refazer a ficha" (só na tela Formatos).
+  roteirosObsidian?: number;
+  curadoria?: UltimaCuradoria;
+};
+
+const GANCHOS: Record<string, string> = {
+  mecanismos: "3 mecanismos diferentes (padrão)",
+  mesma_pergunta: "3 jeitos da mesma pergunta",
 };
 
 const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", ambos: "Vídeo e estático" };
@@ -68,7 +79,7 @@ export function EditorFormatos({ itens }: { itens: FormatoTela[] }) {
       </div>
       {novo ? (
         <CartaoFormato
-          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ativa: true }}
+          inicial={{ id: "", numero: null, nome: "", midia: "video", comoExecutar: "", partes: [], usaEstrutura: true, ganchos: "mecanismos", ativa: true }}
           aoTerminar={() => setNovo(false)}
         />
       ) : (
@@ -91,6 +102,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
   const [comoExecutar, setComoExecutar] = useState(inicial.comoExecutar);
   const [partes, setPartes] = useState<Parte[]>(inicial.partes);
   const [usaEstrutura, setUsaEstrutura] = useState(inicial.usaEstrutura);
+  const [ganchos, setGanchos] = useState(inicial.ganchos);
   const mudarParte = (i: number, campo: keyof Parte, valor: string) =>
     setPartes((l) => l.map((x, j) => (j === i ? { ...x, [campo]: valor } : x)));
   const moverParte = (i: number, d: -1 | 1) =>
@@ -131,6 +143,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           ) : (
             inicial.partes.length > 0 && <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
           )}
+          {inicial.ganchos === "mesma_pergunta" && <span className="text-xs text-zinc-500">ganchos: a mesma pergunta</span>}
           {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
           {!aberto && <span className="ml-auto max-w-[55%] truncate text-xs text-zinc-500">{inicial.comoExecutar}</span>}
         </button>
@@ -156,6 +169,17 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
               className="w-full rounded-md border border-zinc-300 px-3 py-1.5"
             />
           </label>
+          {midia !== "estatico" && (
+            <label className="block space-y-1">
+              <span className="text-zinc-600">Como são os ganchos</span>
+              <Lista value={ganchos} onChange={setGanchos} opcoes={Object.entries(GANCHOS).map(([k, v]) => ({ valor: k, nome: v }))} />
+              <span className="block text-xs text-zinc-500">
+                {ganchos === "mesma_pergunta"
+                  ? "Os 3 ganchos são a mesma pergunta do público dita de 3 jeitos, e o corpo começa pela resposta. A checagem não cobra mecanismos diferentes."
+                  : "Cada gancho com um mecanismo diferente, para o teste dizer qual prende."}
+              </span>
+            </label>
+          )}
           {midia !== "estatico" && (
             <label className="flex items-start gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2">
               <input type="checkbox" checked={usaEstrutura} onChange={(e) => setUsaEstrutura(e.target.checked)} className="mt-1" />
@@ -219,7 +243,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           <div className="flex flex-wrap items-center gap-3">
             <button
               disabled={pendente}
-              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes, usaEstrutura: midia !== "estatico" && usaEstrutura }), "Salvo.")}
+              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes, usaEstrutura: midia !== "estatico" && usaEstrutura, ganchos }), "Salvo.")}
               className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Salvando..." : ehNovo ? "Criar formato" : "Salvar"}

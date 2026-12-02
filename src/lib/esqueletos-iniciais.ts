@@ -140,7 +140,7 @@ export const ESQUELETOS_INICIAIS: Record<number, Parte[]> = {
   ],
   // Q&A
   39: [
-    { rotulo: "PERGUNTAS", instrucao: "De três a quatro perguntas, escritas como o público pergunta (use as das evidências). Cada fala traz a pergunta e a resposta curta, direta, com fato do cliente quando houver." },
+    { rotulo: "RESPOSTA", instrucao: "Começa já respondendo a pergunta do gancho, sem repeti-la e sem apresentar quem fala: a resposta seca primeiro (\"Não.\", \"Depende.\"), depois o porquê ou a prova, com fato do cliente quando houver. Uma pergunta só; se o conceito pedir sequência rápida, mais uma ou duas, cada uma seguida da resposta curta." },
     CTA,
   ],
   // Fofoca

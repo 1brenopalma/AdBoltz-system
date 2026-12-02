@@ -1,5 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { desc } from "drizzle-orm";
+import { getDb } from "@/db";
+import { curadorias } from "@/db/schema";
 import { TelaFormatos } from "@/components/tela-formatos";
 import { listarFormatosAnuncio, partesDoFormato } from "@/lib/formato-anuncio";
 import { listarReferencias, REFERENCIA } from "@/lib/referencia";
@@ -34,6 +37,14 @@ async function Conteudo() {
   const refs = await listarReferencias();
   const config = await lerConfiguracao();
   const estruturas = await listarEstruturas();
+  const db = await getDb();
+  const historico = await db.select().from(curadorias).orderBy(desc(curadorias.iniciadoEm));
+  const ultimaCuradoria = (formatoId: string) => {
+    const c = historico.find((x) => x.formatoAnuncioId === formatoId);
+    return c
+      ? { id: c.id, status: c.status, custoUsd: c.custoUsd, resumo: c.resumo, erro: c.erro, concluidoEm: c.concluidoEm ? c.concluidoEm.toISOString() : null }
+      : null;
+  };
   return (
     <div className="space-y-4 text-sm">
       <EditorEstruturas
@@ -58,8 +69,12 @@ async function Conteudo() {
         comoExecutar: f.comoExecutar,
         partes: partesDoFormato(f) ?? [],
         usaEstrutura: f.usaEstrutura,
+        ganchos: f.ganchos,
         ficha: f.ficha,
         ativa: f.ativa,
+        // Roteiros de vídeo do Obsidian (aproximação da curadoria: ela lê as notas e tira as marcadas como imagem).
+        roteirosObsidian: refs.filter((r) => r.formatoAnuncioId === f.id && r.origem === "obsidian" && r.ativa).length,
+        curadoria: ultimaCuradoria(f.id),
       }))}
       referencias={refs.map((r) => ({
         id: r.id,

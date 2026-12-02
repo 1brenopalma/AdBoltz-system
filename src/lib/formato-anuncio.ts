@@ -18,6 +18,18 @@ export const MIDIAS_DO_FORMATO: Record<MidiaDoFormato, string> = {
   ambos: "Vídeo e estático",
 };
 
+// Como são os 3 ganchos do formato (D73). "mecanismos" é o padrão: 3 mecanismos diferentes, para o teste dizer
+// qual prende. "mesma_pergunta": a mesma pergunta do público dita de 3 jeitos (Caixinha); o corpo começa pela resposta.
+export const GANCHOS_DO_FORMATO = {
+  mecanismos: "3 mecanismos diferentes (padrão)",
+  mesma_pergunta: "3 jeitos da mesma pergunta",
+} as const;
+export type GanchosDoFormato = keyof typeof GANCHOS_DO_FORMATO;
+
+export function mesmaPergunta(formato: Pick<FormatoAnuncio, "ganchos"> | null | undefined): boolean {
+  return formato?.ganchos === "mesma_pergunta";
+}
+
 // Lista os formatos; cria os iniciais na primeira vez.
 export async function listarFormatosAnuncio(apenasAtivos = false): Promise<FormatoAnuncio[]> {
   const db = await getDb();
@@ -76,7 +88,15 @@ export function partesDoFormato(formato: Pick<FormatoAnuncio, "partes"> | null):
 }
 
 // Limpa e valida o que vem da tela.
-export function validarFormatoAnuncio(dados: { nome: string; midia: string; comoExecutar: string; partes?: ParteDoFormato[]; usaEstrutura?: boolean }) {
+// `usaEstrutura` e `ganchos` sem valor ficam como estão no formato (o chat pode não mandar).
+export function validarFormatoAnuncio(dados: {
+  nome: string;
+  midia: string;
+  comoExecutar: string;
+  partes?: ParteDoFormato[];
+  usaEstrutura?: boolean;
+  ganchos?: string;
+}) {
   const nome = dados.nome.trim().slice(0, 80);
   if (!nome) throw new Error("Dê um nome para o formato.");
   if (!(dados.midia in MIDIAS_DO_FORMATO)) throw new Error("Escolha em que mídia o formato serve.");
@@ -91,5 +111,13 @@ export function validarFormatoAnuncio(dados: { nome: string; midia: string; como
   if (dados.midia !== "estatico" && partes.length === 0) {
     throw new Error("Formato que serve a vídeo precisa de pelo menos uma parte no esqueleto (por exemplo, DESENVOLVIMENTO e CTA).");
   }
-  return { nome, midia: dados.midia as MidiaDoFormato, comoExecutar, partes: partes.length ? partes : null, usaEstrutura: Boolean(dados.usaEstrutura) };
+  if (dados.ganchos !== undefined && !(dados.ganchos in GANCHOS_DO_FORMATO)) throw new Error("Escolha como são os ganchos do formato.");
+  return {
+    nome,
+    midia: dados.midia as MidiaDoFormato,
+    comoExecutar,
+    partes: partes.length ? partes : null,
+    ...(dados.usaEstrutura !== undefined ? { usaEstrutura: dados.midia !== "estatico" && dados.usaEstrutura } : {}),
+    ...(dados.ganchos !== undefined ? { ganchos: dados.ganchos as GanchosDoFormato } : {}),
+  };
 }
