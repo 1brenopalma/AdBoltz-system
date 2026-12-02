@@ -71,6 +71,15 @@ export async function reativarPersona(id: string) {
   revalidatePath("/clientes/[id]", "layout");
 }
 
+// Arquiva uma persona atual (D71, item 7): sai das atuais e da criação de conceitos; volta com reativarPersona.
+export async function arquivarPersona(id: string) {
+  const p = await daPersona(id);
+  if (p.arquivadaEm) throw new Error("Esta persona já está arquivada.");
+  const db = await getDb();
+  await db.update(personas).set({ arquivadaEm: new Date(), ativa: false, atualizadoEm: new Date() }).where(eq(personas.id, id));
+  revalidatePath("/clientes/[id]", "layout");
+}
+
 // "Refazer personas" (D68, P3): uma chamada só de personas, paga. As atuais vão para as arquivadas, inclusive as editadas.
 export async function iniciarRefazerPersonas(clienteId: string) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");

@@ -15,6 +15,7 @@ import {
   execucoes,
   lotes,
   materiais,
+  personas,
   roteiros,
 } from "@/db/schema";
 import {
@@ -31,14 +32,17 @@ import {
   aceitarSugestoesDeFormato,
   aprovarConceitos,
   avaliarRoteiro,
+  definirEstruturaAtiva,
   definirFormatoAnuncioAtivo,
+  definirReferenciaAtiva,
   definirStatusConceito,
-  escolherFormato,
   estimarConceitos,
   estimarEscritaAcao,
   iniciarConceitos,
   iniciarEscrita,
+  limparAprendizadoDeFormato,
   reescreverRoteiro,
+  salvarEstrutura,
   salvarCampanha,
   salvarFormatoAnuncio,
   salvarReferencia,
@@ -68,11 +72,18 @@ import { listarReferencias } from "@/lib/referencia";
 import { estimarChecagem, estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
 import { personasAtuais } from "@/lib/personas";
 import { criarPersonaDoChat, editarPersonaDoChat, personasParaOChat, previaDaForca } from "@/lib/persona-chat";
-import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona } from "@/app/acoes-personas";
+import { arquivarPersona, definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, substituirPersonas } from "@/app/acoes-personas";
+import { salvarFontesColeta, iniciarPreparoFontes } from "@/app/acoes-coleta";
+import { sincronizarObsidianAcao } from "@/app/acoes-obsidian";
+import { salvarSigla } from "@/app/actions";
+import { PREPARO_FONTES } from "@/lib/preparo-fontes";
+import { siglaTravada } from "@/lib/codigo-anuncio-banco";
+import { escolhasDeFormato } from "@/lib/aprendizado-formato";
+import { compararLotes, exportarRoteiros, formatosSemReferencia, nomesDeAnuncio } from "@/lib/lotes-chat";
 import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { fichaDoCliente } from "@/lib/ficha";
 import { confirmavelEmBloco, hojeLocal, motivoDeFora, podePrometer, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
-import { confirmarItensDoSiteDeHoje, iniciarRascunhoFicha, prepararRascunhoFicha, salvarItem } from "@/app/acoes-ficha";
+import { confirmarItensDoSiteDeHoje, definirProdutoAtivo, iniciarRascunhoFicha, prepararRascunhoFicha, salvarItem, salvarProduto } from "@/app/acoes-ficha";
 import { maximoDoRascunhoSemLer } from "@/lib/rascunho-ficha";
 import { estimarRascunho, RASCUNHO_FICHA } from "@/lib/rascunho-custo";
 
@@ -140,6 +151,13 @@ async function execucaoIniciada(clienteId: string, tipos: string[]) {
     aviso:
       "A execução roda em segundo plano e só começa quando esta resposta terminar. Não consulte o andamento agora: encerre a resposta dizendo ao Breno que ela foi iniciada e que ele pode acompanhar na tela do cliente ou pedir o resultado aqui depois.",
   };
+}
+
+async function personaDoCliente(personaId: string) {
+  const db = await getDb();
+  const [p] = await db.select({ clienteId: personas.clienteId }).from(personas).where(eq(personas.id, personaId));
+  if (!p) throw new Error("Persona não encontrada. Use ver_personas.");
+  return p;
 }
 
 async function itemDaFicha(clienteId: string, itemId: string) {
@@ -1313,6 +1331,220 @@ Calculada pelas evidências: ${v.forcaCalculada} (${v.porque}).`;
     executar: async ({ clienteId, urls, observacao }) => {
       await iniciarRascunhoFicha(clienteId, urls, observacao ?? "");
       return execucaoIniciada(clienteId, ["rascunho_ficha"]);
+    },
+  }),
+  // ---------- O resto das telas (D71, item 7 e as 9 que o Breno aprovou), menos excluir ----------
+  definir({
+    nome: "arquivar_persona",
+    descricao: "Arquiva uma persona atual: ela sai das atuais e da criação de conceitos (os conceitos que já falam com ela ficam). Volta com reativar_persona_arquivada. Pede o ok do Breno na tela.",
+    entrada: z.object({ personaId: id("da persona") }),
+    rotulo: () => "Arquivando a persona",
+    confirmar: async ({ personaId }) => {
+      const p = (await personasParaOChat((await personaDoCliente(personaId)).clienteId)).atuais.find((x) => x.personaId === personaId);
+      if (!p) throw new Error("Persona não encontrada entre as atuais.");
+      return `Arquivar a persona “${p.nome}” (${p.ativa ? "ativa" : "desativada"}, força ${p.forca}). Ela volta com “reativar”.`;
+    },
+    executar: async ({ personaId }) => {
+      await arquivarPersona(personaId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "substituir_personas",
+    descricao: "Troca as personas atuais do cliente pelas da análise mais recente (o botão \"Substituir pelas novas\" da tela). As atuais, inclusive as editadas e as criadas no chat, vão para as arquivadas. Pede o ok do Breno na tela, mostrando o que sai e o que entra.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Substituindo as personas pelas da análise",
+    confirmar: async ({ clienteId }) => {
+      const db = await getDb();
+      const [a] = await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
+      if (!a) throw new Error("Este cliente ainda não tem análise.");
+      const novas = ((a.conteudo as AnaliseGuardada).personas ?? []).map((p) => p.nome);
+      const atuais = await personasAtuais(clienteId);
+      return [
+        `Saem para as arquivadas (${atuais.length}): ${atuais.map((p) => `${p.nome}${p.editada ? " (editada)" : ""}`).join("; ") || "nenhuma"}.`,
+        `Entram, da análise de ${a.criadoEm.toISOString().slice(0, 10)} (${novas.length}): ${novas.join("; ") || "nenhuma"}.`,
+      ].join("\n");
+    },
+    executar: async ({ clienteId }) => {
+      await substituirPersonas(clienteId);
+      return { ok: true, personas: (await personasAtuais(clienteId)).map((p) => p.nome) };
+    },
+  }),
+  definir({
+    nome: "limpar_aprendizado_de_formato",
+    descricao: "Tira do aprendizado de formatos todas as escolhas de formato feitas até agora neste cliente (as próximas sugestões deixam de usá-las). Conceitos e roteiros ficam. Pede o ok do Breno na tela.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Limpando o aprendizado de formato",
+    confirmar: async ({ clienteId }) => {
+      const nome = await nomeDoCliente(clienteId);
+      const escolhas = (await escolhasDeFormato(clienteId)).filter((e) => e.doCliente).length;
+      return `Tirar do aprendizado as ${escolhas} escolha(s) de formato de ${nome}. As de outros clientes continuam; conceitos e roteiros ficam.`;
+    },
+    executar: async ({ clienteId }) => {
+      await limparAprendizadoDeFormato(clienteId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "salvar_produto",
+    descricao: "Cria (sem produtoId) ou renomeia e descreve (com produtoId) um produto ou plano da ficha do cliente.",
+    entrada: z.object({ clienteId: id("do cliente"), produtoId: id("do produto").optional(), nome: z.string().min(2), descricao: z.string().optional() }),
+    rotulo: (e) => `Salvando o produto “${e.nome}”`,
+    executar: async ({ clienteId, produtoId, nome, descricao }) => {
+      const form = new FormData();
+      form.set("nome", nome);
+      if (descricao !== undefined) form.set("descricao", descricao);
+      else if (produtoId) form.set("descricao", (await fichaDoCliente(clienteId)).produtos.find((p) => p.id === produtoId)?.descricao ?? "");
+      await salvarProduto(clienteId, produtoId ?? null, form);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "definir_produto_ativo",
+    descricao: "Ativa ou desativa um produto da ficha. Produto desativado não entra na criação de conceitos.",
+    entrada: z.object({ produtoId: id("do produto"), ativo: z.boolean() }),
+    rotulo: (e) => (e.ativo ? "Ativando o produto" : "Desativando o produto"),
+    executar: async ({ produtoId, ativo }) => {
+      await definirProdutoAtivo(produtoId, ativo);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "salvar_estrutura",
+    descricao:
+      "Cria (sem estruturaId) ou edita uma estrutura narrativa de vídeo: nome, quando usar, partes (rótulo e instrução; a última é o CTA) e os ids dos formatos de forma própria que combinam com ela.",
+    entrada: z.object({
+      estruturaId: id("da estrutura").optional(),
+      nome: z.string().min(2),
+      descricao: z.string().describe("Quando usar"),
+      partes: z.array(z.object({ rotulo: z.string(), instrucao: z.string() })).min(2),
+      formatosEquivalentes: z.array(z.string()).describe("Ids de formatos de forma própria"),
+    }),
+    rotulo: (e) => `Salvando a estrutura “${e.nome}”`,
+    executar: async ({ estruturaId, ...dados }) => {
+      await salvarEstrutura(estruturaId ?? null, dados);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "definir_estrutura_ativa",
+    descricao: "Ativa ou desativa uma estrutura narrativa. Desativada, não entra na criação de conceitos; os conceitos que apontam para ela continuam.",
+    entrada: z.object({ estruturaId: id("da estrutura"), ativa: z.boolean() }),
+    rotulo: (e) => (e.ativa ? "Ativando a estrutura" : "Desativando a estrutura"),
+    executar: async ({ estruturaId, ativa }) => {
+      await definirEstruturaAtiva(estruturaId, ativa);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "definir_referencia_ativa",
+    descricao: "Ativa ou desativa um roteiro de referência (desativado, não vai para a escrita). Referência que vem do Obsidian não muda por aqui: é só leitura.",
+    entrada: z.object({ referenciaId: id("da referência"), ativa: z.boolean() }),
+    rotulo: (e) => (e.ativa ? "Ativando a referência" : "Desativando a referência"),
+    executar: async ({ referenciaId, ativa }) => {
+      await definirReferenciaAtiva(referenciaId, ativa);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "sincronizar_obsidian",
+    descricao: "Lê a pasta de roteiros do Obsidian (a mesma da tela Formatos) e atualiza os roteiros de referência. Local e sem custo. Devolve quantas notas foram criadas, atualizadas e removidas e os avisos.",
+    entrada: z.object({}),
+    rotulo: () => "Sincronizando a base do Obsidian",
+    executar: async () => sincronizarObsidianAcao(),
+  }),
+  definir({
+    nome: "ver_formatos_sem_referencia",
+    descricao: "Os formatos de anúncio ativos que não têm roteiro de referência ativo (a escrita não tem roteiro para imitar neles) e quantas referências gerais existem.",
+    entrada: z.object({}),
+    rotulo: () => "Procurando formatos sem referência",
+    executar: async () => formatosSemReferencia(),
+  }),
+  definir({
+    nome: "ver_nomes_do_anuncio",
+    descricao: "O código do anúncio (SIGLA-L<lote>-C<ordem>-v<versão>) e os 3 nomes sugeridos (um por gancho) do roteiro mais recente de um conceito, ou de uma versão.",
+    entrada: z.object({ conceitoId: id("do conceito"), versao: z.number().int().min(1).optional() }),
+    rotulo: () => "Montando o código e os nomes do anúncio",
+    executar: async ({ conceitoId, versao }) => nomesDeAnuncio(conceitoId, versao),
+  }),
+  definir({
+    nome: "trocar_sigla",
+    descricao: "Define ou troca a sigla do cliente no código dos anúncios (2 a 5 letras ou números, começando por letra). Com roteiros já escritos, a antiga fica guardada e continua aceita na leitura dos nomes. Pede o ok do Breno na tela.",
+    entrada: z.object({ clienteId: id("do cliente"), sigla: z.string().min(2).max(5) }),
+    rotulo: (e) => `Trocando a sigla para ${e.sigla.toUpperCase()}`,
+    confirmar: async ({ clienteId, sigla }) => {
+      const db = await getDb();
+      const [c] = await db.select({ nome: clientes.nome, sigla: clientes.sigla }).from(clientes).where(eq(clientes.id, clienteId));
+      if (!c) throw new Error("Cliente não encontrado.");
+      const travada = Boolean(c.sigla) && (await siglaTravada(clienteId));
+      return `Sigla de ${c.nome}: hoje ${c.sigla ?? "nenhuma"}, nova ${sigla.toUpperCase()}.${travada ? `\nJá há roteiros com o código ${c.sigla}: os nomes novos saem com ${sigla.toUpperCase()}, e ${c.sigla} continua aceita na leitura dos nomes da Meta.` : ""}`;
+    },
+    executar: async ({ clienteId, sigla }) => {
+      const r = await salvarSigla(clienteId, sigla, true);
+      if (r.erro) throw new Error(r.erro);
+      return { sigla: r.sigla };
+    },
+  }),
+  definir({
+    nome: "comparar_lotes",
+    descricao:
+      "Compara dois lotes de criativos: pedido (quantidade, mídias, exploração, persona e gancho fixos), conceitos por status, variedade (motivos, tipos e força, personas, estruturas, formatos, mecanismos, CTAs, produtos, sem ligação, exploração, falas encontradas), roteiros (status, regras que falharam, motivos de reprovação, custo) e o custo da criação. Devolve os dois resumos para você comparar com o Breno.",
+    entrada: z.object({ loteA: id("do primeiro lote"), loteB: id("do segundo lote") }),
+    rotulo: () => "Comparando os dois lotes",
+    executar: async ({ loteA, loteB }) => compararLotes(loteA, loteB),
+  }),
+  definir({
+    nome: "exportar_roteiros",
+    descricao: "Exporta para um arquivo Markdown em \"Claude outputs/\" a versão mais recente dos roteiros de um ou mais lotes do mesmo cliente, com status, checagem e código. Só lê o banco. Devolve o caminho do arquivo.",
+    entrada: z.object({ loteIds: z.array(id("do lote")).min(1).max(10) }),
+    rotulo: () => "Exportando os roteiros",
+    executar: async ({ loteIds }) => exportarRoteiros(loteIds),
+  }),
+  definir({
+    nome: "ver_fontes_coleta",
+    descricao: "Os termos e endereços de coleta guardados no cliente (YouTube, Reclame Aqui, Google, páginas da Meta), os mesmos do cartão \"Coletar pesquisa\".",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Lendo as fontes de coleta",
+    executar: async ({ clienteId }) => {
+      const db = await getDb();
+      const [c] = await db.select({ fontes: clientes.fontesColeta }).from(clientes).where(eq(clientes.id, clienteId));
+      if (!c) throw new Error("Cliente não encontrado.");
+      return c.fontes ?? {};
+    },
+  }),
+  definir({
+    nome: "salvar_fontes_coleta",
+    descricao:
+      "Guarda os termos e endereços de coleta do cliente. Só as fontes enviadas mudam; cada fonte enviada vai inteira (leia antes com ver_fontes_coleta). YouTube: termos e links. Reclame Aqui e Google: endereços do cliente, dos concorrentes e quantidade por endereço. Meta: páginas do Facebook (nome e link).",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      youtube: z.object({ termos: z.array(z.string()), links: z.array(z.string()) }).optional(),
+      reclame_aqui: z.object({ doCliente: z.array(z.string()), concorrentes: z.array(z.string()), quantidade: z.number().int().min(1) }).optional(),
+      google: z.object({ doCliente: z.array(z.string()), concorrentes: z.array(z.string()), quantidade: z.number().int().min(1) }).optional(),
+      meta: z.object({ paginas: z.array(z.object({ nome: z.string(), url: z.string() })) }).optional(),
+    }),
+    rotulo: () => "Guardando as fontes de coleta",
+    executar: async ({ clienteId, ...novas }) => {
+      const db = await getDb();
+      const [c] = await db.select({ fontes: clientes.fontesColeta }).from(clientes).where(eq(clientes.id, clienteId));
+      if (!c) throw new Error("Cliente não encontrado.");
+      const enviadas = Object.fromEntries(Object.entries(novas).filter(([, v]) => v !== undefined));
+      await salvarFontesColeta(clienteId, { ...((c.fontes as object | null) ?? {}), ...enviadas });
+      revalidatePath("/clientes/[id]", "layout");
+      const [depois] = await db.select({ fontes: clientes.fontesColeta }).from(clientes).where(eq(clientes.id, clienteId));
+      return { guardado: depois?.fontes, aviso: "Endereço inválido (página do Facebook fora do padrão, por exemplo) é descartado: confira o que voltou." };
+    },
+  }),
+  definir({
+    nome: "buscar_fontes_com_o_claude",
+    descricao:
+      "PAGA. O botão \"Buscar as fontes com o Claude\": o Claude busca os termos do YouTube, os concorrentes e os endereços de Reclame Aqui, Google e páginas do Facebook, uma empresa por vez, e guarda nas fontes de coleta para o Breno conferir. Exige o que o cliente vende preenchido.",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Busca das fontes de coleta",
+    estimar: async ({ clienteId }) => `Buscar as fontes de coleta de ${await nomeDoCliente(clienteId)} com o Claude: até ${usd(PREPARO_FONTES.tetoUsd)} (API do Claude, com buscas).`,
+    executar: async ({ clienteId }) => {
+      await iniciarPreparoFontes(clienteId);
+      return execucaoIniciada(clienteId, ["preparo_fontes"]);
     },
   }),
 ];
