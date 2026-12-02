@@ -29,6 +29,7 @@ import {
 } from "@/lib/conceitos";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { analiseComPersonasDoCliente, idDaPersona } from "@/lib/personas";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Ações do método de escrita e da criação de conceitos.
 // Uso local, só o Breno. Com equipe e login, toda ação aqui passa a conferir o usuário.
@@ -151,16 +152,13 @@ export async function iniciarConceitos(clienteId: string, pedidoBruto: PedidoLot
   const doCliente = await metodoAtual(clienteId);
   const maximo = await estimarConceitos(clienteId, pedido);
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "conceitos",
       status: "rodando",
       modelo: "claude-opus-5-5",
       parametros: { tetoUsd: maximo },
-    })
-    .returning({ id: execucoes.id });
+    });
   const [lote] = await db
     .insert(lotes)
     .values({
@@ -448,9 +446,7 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
   if (modo === "lote" && estimativa.loteMax > ESCRITA.tetoUsd) {
     throw new Error("O lote passaria do teto de US$ 1. Aprove menos conceitos de uma vez.");
   }
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId: lote.clienteId,
       tipo: modo === "lote" ? "escrita_lote" : "escrita",
       status: "rodando",
@@ -462,8 +458,7 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
         ...usados,
         tetoUsd: modo === "lote" ? estimativa.loteMax : Math.min(ESCRITA.tetoUsd, estimativa.imediatoMax),
       },
-    })
-    .returning({ id: execucoes.id });
+    });
   after(() => (modo === "lote" ? executarEscritaLote(execucao.id) : executarEscritaImediata(execucao.id)));
   revalidatePath("/clientes/[id]", "layout");
 }
@@ -477,9 +472,7 @@ export async function reescreverRoteiro(conceitoId: string, instrucao: string) {
   await semExecucaoRodando(lote.clienteId);
   const usados = await metodosAtuais(lote.clienteId);
   const estimativa = await estimarEscrita(d.loteId, 1, usados);
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId: lote.clienteId,
       tipo: "escrita",
       status: "rodando",
@@ -492,8 +485,7 @@ export async function reescreverRoteiro(conceitoId: string, instrucao: string) {
         instrucao: instrucao.trim().slice(0, 1500) || null,
         tetoUsd: estimativa.imediatoMax,
       },
-    })
-    .returning({ id: execucoes.id });
+    });
   after(() => executarEscritaImediata(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }

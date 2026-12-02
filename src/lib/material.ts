@@ -7,7 +7,7 @@ import { getDb } from "@/db";
 import { clientes, evidencias, execucoes, materiais } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
-import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
+import { criarRegistro, mensagemDeErro, normalizar, novaExecucao, usd } from "@/lib/execucao-util";
 
 // Materiais do cliente: o Breno sobe a transcrição da call de onboarding, briefings e afins.
 // O texto é lido aqui no computador (sem custo). Só a extração de evidências chama o Claude.
@@ -86,16 +86,13 @@ export async function abrirExtracao(materialId: string): Promise<{ execucaoId: s
     .from(execucoes)
     .where(and(eq(execucoes.clienteId, material.clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) return { motivo: "Já há uma execução rodando para este cliente." };
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId: material.clienteId,
       tipo: "extracao_material",
       status: "rodando",
       modelo: MATERIAL.modelo,
       parametros: { materialId, tetoUsd: custoMaximoExtracao(material.caracteres) },
-    })
-    .returning({ id: execucoes.id });
+    });
   return { execucaoId: execucao.id };
 }
 

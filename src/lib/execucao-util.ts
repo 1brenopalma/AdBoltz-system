@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Db } from "@/db";
-import { eventosExecucao } from "@/db/schema";
+import { eventosExecucao, execucoes } from "@/db/schema";
+import { paraParametros, textoDoAviso, versaoDoCodigo } from "@/lib/versao-codigo";
 
 // Peças comuns a toda execução paga (coleta, análise e as próximas).
 
@@ -21,6 +22,21 @@ export function encurtar(texto: string, max = 300): string {
 
 export function usd(v: number) {
   return `US$ ${v.toFixed(2).replace(".", ",")}`;
+}
+
+// Cria a linha da execução com o commit do código em `parametros` e, se houver arquivo alterado
+// sem commit, já grava o aviso como primeiro evento. Devolve a lista como o `.returning()` do
+// Drizzle, para quem chama continuar com `const [execucao] = await novaExecucao(...)`.
+export async function novaExecucao(db: Db, valores: typeof execucoes.$inferInsert) {
+  const versao = await versaoDoCodigo();
+  const parametros = { ...((valores.parametros ?? {}) as Record<string, unknown>), ...paraParametros(versao) };
+  const linhas = await db
+    .insert(execucoes)
+    .values({ ...valores, parametros })
+    .returning({ id: execucoes.id });
+  const aviso = textoDoAviso(versao);
+  if (aviso) await db.insert(eventosExecucao).values({ execucaoId: linhas[0].id, tipo: "aviso", texto: aviso });
+  return linhas;
 }
 
 // Grava eventos na ordem em que acontecem, sem travar o streaming.

@@ -9,6 +9,7 @@ import { custoMaximoRefazer, executarRefazerPersonas, montarEntradaRefazer, REFA
 import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO } from "@/lib/apoio-persona";
 import { importarPersonasDaAnalise } from "@/lib/personas";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Personas editáveis (D68, P2): editar, renomear, desativar, reativar uma arquivada e trocar pelas da análise nova.
 
@@ -91,16 +92,13 @@ export async function iniciarRefazerPersonas(clienteId: string) {
   if (rodando.length) throw new Error("Já há uma execução rodando para este cliente.");
   const entrada = await montarEntradaRefazer(clienteId);
   if (!entrada) throw new Error("Rode a análise antes de refazer as personas.");
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "refazer_personas",
       status: "rodando",
       modelo: REFAZER.modelo,
       parametros: { tetoUsd: custoMaximoRefazer(entrada), evidencias: entrada.evidencias, analiseId: entrada.analiseId },
-    })
-    .returning({ id: execucoes.id });
+    });
   after(() => executarRefazerPersonas(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }

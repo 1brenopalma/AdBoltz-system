@@ -31,6 +31,9 @@ export type ResumoExecucao = {
   tokensCacheLeitura: number;
   resumo: string | null;
   erro: string | null;
+  commit: string | null;
+  alteradosSemCommit: string[];
+  totalAlteradosSemCommit: number;
 };
 
 const ROTULO: Record<string, { nome: string; cor: string }> = {
@@ -177,6 +180,19 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
         <span className="text-zinc-500" suppressHydrationWarning>
           {dataHora(inicial.iniciadoEm)} · {duracao(inicial.iniciadoEm, concluidoEm, agora)}
         </span>
+        {inicial.commit && (
+          <span className="font-mono text-xs text-zinc-500" title="Commit do código quando a execução começou">
+            {inicial.commit}
+          </span>
+        )}
+        {inicial.totalAlteradosSemCommit > 0 && (
+          <span
+            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+            title={inicial.alteradosSemCommit.join("\n")}
+          >
+            {inicial.totalAlteradosSemCommit} {inicial.totalAlteradosSemCommit === 1 ? "arquivo alterado" : "arquivos alterados"} sem commit
+          </span>
+        )}
         <span className="ml-auto font-medium">{usd(custo)}</span>
       </button>
 
@@ -243,6 +259,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
             {ehColeta && `${inicial.buscas} buscas, ${inicial.leituras} páginas lidas. `}Tokens: {inicial.tokensEntrada.toLocaleString("pt-BR")} entrada,{" "}
             {inicial.tokensCacheLeitura.toLocaleString("pt-BR")} do cache, {inicial.tokensCacheEscrita.toLocaleString("pt-BR")} gravados no cache,{" "}
             {inicial.tokensSaida.toLocaleString("pt-BR")} saída. Modelo {inicial.modelo}.
+            {inicial.commit && ` Código no commit ${inicial.commit}.`}
           </p>
           {inicial.erro && <p className="text-red-700">{inicial.erro}</p>}
           {inicial.resumo && <p className="whitespace-pre-line text-zinc-700">{inicial.resumo}</p>}

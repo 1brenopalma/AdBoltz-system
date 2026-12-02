@@ -15,10 +15,19 @@ export const TITULO_TIPO: Record<string, string> = {
   conceitos: "Criação de conceitos",
   escrita: "Escrita de roteiros (imediata)",
   escrita_lote: "Escrita de roteiros (na fila)",
+  checagem_chat: "Checagem de roteiro escrito no chat",
+  conferencia_esquema: "Conferência do esquema",
+  teste_checagem: "Teste da checagem",
 };
 
 export function paraPainel(e: Execucao): ResumoExecucao {
-  const parametros = (e.parametros ?? {}) as { tetoUsd?: number; buscasPorCategoria?: number };
+  const parametros = (e.parametros ?? {}) as {
+    tetoUsd?: number;
+    buscasPorCategoria?: number;
+    commit?: string | null;
+    alteradosSemCommit?: string[];
+    totalAlteradosSemCommit?: number;
+  };
   return {
     id: e.id,
     titulo: TITULO_TIPO[e.tipo] ?? e.tipo,
@@ -37,5 +46,9 @@ export function paraPainel(e: Execucao): ResumoExecucao {
     tokensCacheLeitura: e.tokensCacheLeitura,
     resumo: e.resumo,
     erro: e.erro,
+    // Execuções de antes de 2026-12-02 não guardam o commit.
+    commit: parametros.commit ?? null,
+    alteradosSemCommit: parametros.alteradosSemCommit ?? [],
+    totalAlteradosSemCommit: parametros.totalAlteradosSemCommit ?? 0,
   };
 }

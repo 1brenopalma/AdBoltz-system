@@ -7,6 +7,7 @@ import { COLETA_META, executarColetaMeta, type AlvoColeta } from "@/lib/coleta-m
 import { COLETA_WEB, executarColetaWeb, tetoDaColetaWeb } from "@/lib/coleta-web";
 import { custoMaximoColetaPublico, executarColetaPublico, FONTES_PUBLICO, type AlvoPublico, type FontePublico } from "@/lib/coleta-publico";
 import { abrirExtracao, executarExtracaoMaterial, substituirColetasAnteriores } from "@/lib/material";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Várias fontes marcadas de uma vez (D45). Cada cliente só roda uma execução por vez, então as fontes marcadas
 // viram uma fila: cada passo abre a própria execução (com custo, passo a passo e botão Parar) quando chega a vez.
@@ -57,9 +58,7 @@ export async function rodarFila(clienteId: string, fila: PassoFila[]): Promise<v
     }
 
     if (passo.tipo === "publico") {
-      const [execucao] = await db
-        .insert(execucoes)
-        .values({
+      const [execucao] = await novaExecucao(db, {
           clienteId,
           tipo: "coleta_publico",
           status: "rodando",
@@ -70,8 +69,7 @@ export async function rodarFila(clienteId: string, fila: PassoFila[]): Promise<v
             quantidade: passo.quantidade,
             tetoUsd: custoMaximoColetaPublico(passo.fonte, passo.alvos.length, passo.quantidade),
           },
-        })
-        .returning({ id: execucoes.id });
+        });
       const materialId = await executarColetaPublico(execucao.id);
       if (await parada(execucao.id)) return;
       if (materialId && !(await extrair(materialId))) return;
@@ -79,16 +77,13 @@ export async function rodarFila(clienteId: string, fila: PassoFila[]): Promise<v
     }
 
     if (passo.tipo === "meta") {
-      const [execucao] = await db
-        .insert(execucoes)
-        .values({
+      const [execucao] = await novaExecucao(db, {
           clienteId,
           tipo: "coleta_meta",
           status: "rodando",
           modelo: COLETA_META.ator,
           parametros: { tetoUsd: COLETA_META.tetoUsd, anunciantes: passo.anunciantes },
-        })
-        .returning({ id: execucoes.id });
+        });
       await executarColetaMeta(execucao.id);
       if (await parada(execucao.id)) return;
       continue;
@@ -97,23 +92,18 @@ export async function rodarFila(clienteId: string, fila: PassoFila[]): Promise<v
     if (passo.tipo === "analise") {
       const lista = await carregarEvidenciasParaAnalise(clienteId);
       if (lista.length === 0) return;
-      const [execucao] = await db
-        .insert(execucoes)
-        .values({
+      const [execucao] = await novaExecucao(db, {
           clienteId,
           tipo: "analise",
           status: "rodando",
           modelo: ANALISE.modelo,
           parametros: { tetoUsd: custoMaximoAnalise(tokensEstimados(lista)), evidencias: lista.length },
-        })
-        .returning({ id: execucoes.id });
+        });
       await executarAnalise(execucao.id);
       return;
     }
 
-    const [execucao] = await db
-      .insert(execucoes)
-      .values({
+    const [execucao] = await novaExecucao(db, {
         clienteId,
         tipo: "coleta_web",
         status: "rodando",
@@ -124,8 +114,7 @@ export async function rodarFila(clienteId: string, fila: PassoFila[]): Promise<v
           buscasPorCategoria: COLETA_WEB.buscasPorCategoria,
           leiturasPorCategoria: COLETA_WEB.leiturasPorCategoria,
         },
-      })
-      .returning({ id: execucoes.id });
+      });
     await executarColetaWeb(execucao.id);
     if (await parada(execucao.id)) return;
   }

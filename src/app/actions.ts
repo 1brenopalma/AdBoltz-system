@@ -24,6 +24,7 @@ import {
   executarAnalise,
   tokensEstimados,
 } from "@/lib/analise";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Uso local, só o Breno. Quando houver equipe e login, toda ação aqui passa a conferir o usuário.
 
@@ -98,9 +99,7 @@ export async function iniciarColetaWeb(clienteId: string) {
     );
   if (emAndamento.length > 0) return;
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "coleta_web",
       status: "rodando",
@@ -110,8 +109,7 @@ export async function iniciarColetaWeb(clienteId: string) {
         buscasPorCategoria: COLETA_WEB.buscasPorCategoria,
         leiturasPorCategoria: COLETA_WEB.leiturasPorCategoria,
       },
-    })
-    .returning({ id: execucoes.id });
+    });
 
   // Roda depois de responder à tela; a página acompanha o andamento pelo banco.
   after(() => executarColetaWeb(execucao.id));
@@ -146,16 +144,13 @@ export async function iniciarColetaMeta(clienteId: string, anunciantes: AlvoCole
     .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "coleta_meta",
       status: "rodando",
       modelo: COLETA_META.ator,
       parametros: { tetoUsd: COLETA_META.tetoUsd, anunciantes: lista },
-    })
-    .returning({ id: execucoes.id });
+    });
 
   after(() => executarColetaMeta(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
@@ -174,16 +169,13 @@ export async function iniciarDescobertaMeta(clienteId: string, termos: string[])
     .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "descoberta_meta",
       status: "rodando",
       modelo: COLETA_META.ator,
       parametros: { tetoUsd: DESCOBERTA_META.tetoUsd, termos: lista },
-    })
-    .returning({ id: execucoes.id });
+    });
 
   after(() => executarDescobertaMeta(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
@@ -203,16 +195,13 @@ export async function iniciarAnalise(clienteId: string) {
   const lista = await carregarEvidenciasParaAnalise(clienteId);
   if (lista.length === 0) throw new Error("Rode a coleta antes: não há evidências para analisar.");
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "analise",
       status: "rodando",
       modelo: ANALISE.modelo,
       parametros: { tetoUsd: custoMaximoAnalise(tokensEstimados(lista)), evidencias: lista.length },
-    })
-    .returning({ id: execucoes.id });
+    });
 
   after(() => executarAnalise(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
@@ -266,16 +255,13 @@ export async function iniciarColetaPublico(
     .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
 
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "coleta_publico",
       status: "rodando",
       modelo: FONTES_PUBLICO[f].ator,
       parametros: { fonte: f, alvos, quantidade, tetoUsd: custoMaximoColetaPublico(f, alvos.length, quantidade) },
-    })
-    .returning({ id: execucoes.id });
+    });
 
   after(async () => {
     const materialId = await executarColetaPublico(execucao.id);

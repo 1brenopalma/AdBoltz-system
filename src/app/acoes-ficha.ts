@@ -8,6 +8,7 @@ import { clientes, execucoes, itensFicha, produtos } from "@/db/schema";
 import { executarRascunhoFicha, prepararRascunho } from "@/lib/rascunho-ficha";
 import { RASCUNHO_FICHA, type PreviaRascunho } from "@/lib/rascunho-custo";
 import { confirmavelEmBloco, hojeLocal, SITUACOES_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Ficha do produto (D69), parte 2: produtos e itens editados pelo Breno na aba Produto da pasta Cliente. Sem custo.
 
@@ -171,16 +172,13 @@ export async function iniciarRascunhoFicha(clienteId: string, urls: string[], ob
     })
     .slice(0, RASCUNHO_FICHA.maxPaginas + 1);
   if (validas.length === 0) throw new Error("Nenhuma página do site do cliente para ler.");
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "rascunho_ficha",
       status: "rodando",
       modelo: RASCUNHO_FICHA.modelo,
       parametros: { urls: validas, tetoUsd: RASCUNHO_FICHA.tetoUsd, observacao: observacao.trim().slice(0, 1000) },
-    })
-    .returning({ id: execucoes.id });
+    });
   after(() => executarRascunhoFicha(execucao.id));
   revalidar();
 }

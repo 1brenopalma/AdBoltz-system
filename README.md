@@ -33,7 +33,7 @@ Para a tela Desempenho (campanhas do cliente na Meta), coloque no `.env.local` o
   Antes de rodar, a tela mostra a estimativa de custo e pede confirmação. A coleta nunca passa de US$ 1,00: antes de cada chamada ao Claude, se não couber no teto, ela para e guarda o que tiver. Roda em 5 etapas (site, concorrentes, falas do público, notícias, mercado), com até 5 buscas por etapa.
 - Botão "Parar" durante a coleta.
 - Acompanhamento em tempo real: o que o Claude está fazendo agora, cada busca, página aberta e trecho salvo, contadores e custo contra o teto.
-- Registro de cada execução: tokens, buscas, páginas lidas e custo estimado, na tela "Execuções" de cada cliente.
+- Registro de cada execução: tokens, buscas, páginas lidas, custo estimado e o commit do código (com aviso quando havia arquivo alterado sem commit), na tela "Execuções" de cada cliente.
 - Menu lateral com ícones (recolhível) e seletor de cliente. Cada cliente tem três telas: Estudo (a base fixa: cartões para coletar a pesquisa e analisar, e as pastas Cliente, Evidências e Análise), Copy (cartões de ação para criar campanha, conceitos e roteiros, e as pastas Conceitos, Roteiros e Arquivados com o que já foi produzido) e Desempenho (campanhas na Meta), mais Execuções.
 - Foto do cliente (upload na tela de dados), guardada em `data/fotos`.
 - Método de escrita, editável e versionado na tela Método.

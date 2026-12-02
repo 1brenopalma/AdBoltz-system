@@ -10,6 +10,7 @@ import { coletarYoutube, FONTES_PUBLICO, validarPedidoPublico, type FontePublico
 import { COLETA_META } from "@/lib/coleta-meta";
 import { anunciantesDoCadastro, CHAVES_FONTE, CHAVES_PUBLICO, CHAVES_WEB, limparFontes, paginaDe, type AlvosFonte, type ChaveFonte } from "@/lib/fontes-coleta";
 import { executarPreparoFontes, PREPARO_FONTES } from "@/lib/preparo-fontes";
+import { novaExecucao } from "@/lib/execucao-util";
 
 // Uso local, só o Breno. Quando houver equipe e login, toda ação aqui passa a conferir o usuário.
 
@@ -113,16 +114,13 @@ export async function iniciarPreparoFontes(clienteId: string) {
     .from(execucoes)
     .where(and(eq(execucoes.clienteId, clienteId), eq(execucoes.status, "rodando")));
   if (emAndamento.length > 0) throw new Error("Já há uma execução rodando para este cliente.");
-  const [execucao] = await db
-    .insert(execucoes)
-    .values({
+  const [execucao] = await novaExecucao(db, {
       clienteId,
       tipo: "preparo_fontes",
       status: "rodando",
       modelo: PREPARO_FONTES.modelo,
       parametros: { tetoUsd: PREPARO_FONTES.tetoUsd },
-    })
-    .returning({ id: execucoes.id });
+    });
   after(() => executarPreparoFontes(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }
