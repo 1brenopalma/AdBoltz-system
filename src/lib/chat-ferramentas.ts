@@ -63,7 +63,7 @@ import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import { listarReferencias } from "@/lib/referencia";
 import { estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
 import { personasAtuais } from "@/lib/personas";
-import { criarPersonaDoChat, editarPersonaDoChat, personasParaOChat } from "@/lib/persona-chat";
+import { criarPersonaDoChat, editarPersonaDoChat, personasParaOChat, previaDaForca } from "@/lib/persona-chat";
 import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona } from "@/app/acoes-personas";
 import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { fichaDoCliente } from "@/lib/ficha";
@@ -1023,7 +1023,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "editar_persona",
     descricao:
-      "Edita uma persona (qualquer origem). Só os campos enviados mudam. Mudando as evidências, as falas de compra ou o sinal, o código recalcula a força e a hipótese. Envie forca só se o Breno pedir uma força diferente da calculada.",
+      "Edita uma persona (qualquer origem). Só os campos enviados mudam. Mudando as evidências, as falas de compra ou o sinal, o código recalcula o sinal e a hipótese, mas a força de hoje fica: o resultado traz a força de hoje e a calculada para você mostrar ao Breno. Envie forca só quando o Breno pedir na conversa: 'calculada' para usar a força calculada pelas evidências, ou a força que ele escolher; o Breno confirma na tela vendo a força de hoje e a nova.",
     entrada: z.object({
       personaId: id("da persona"),
       nome: z.string().min(3).optional(),
@@ -1037,9 +1037,21 @@ export const FERRAMENTAS: Ferramenta[] = [
       evidenciaIds: z.array(z.string()).optional().describe("A lista inteira nova de evidências ligadas"),
       evidenciasCompraIds: z.array(z.string()).optional().describe("A lista inteira nova de falas de compra"),
       sinalCompra: z.enum(["compra", "intencao", "nenhum"]).optional(),
-      forca: z.enum(["alta", "media", "baixa"]).optional().describe("Só quando o Breno pedir"),
+      forca: z.enum(["alta", "media", "baixa", "calculada"]).optional().describe("Só quando o Breno pedir na conversa"),
     }),
     rotulo: () => "Editando a persona",
+    // Força só muda com o ok do Breno na tela, vendo a de hoje e a nova.
+    confirmar: async ({ personaId, evidenciaIds, evidenciasCompraIds, sinalCompra, forca }) => {
+      if (!forca) return null;
+      const v = await previaDaForca(personaId, {
+        evidenciaIds,
+        compraIds: evidenciasCompraIds,
+        sinal: sinalCompra === undefined ? undefined : sinalCompra === "nenhum" ? null : sinalCompra,
+      });
+      const nova = forca === "calculada" ? v.forcaCalculada : forca;
+      return `Persona “${v.nome}”: força de hoje ${v.forcaHoje}; nova ${nova}.
+Calculada pelas evidências: ${v.forcaCalculada} (${v.porque}).`;
+    },
     executar: async ({ personaId, evidenciaIds, evidenciasCompraIds, sinalCompra, forca, ...campos }) => {
       const r = await editarPersonaDoChat(
         personaId,

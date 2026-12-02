@@ -98,16 +98,13 @@ export async function criarPersonaDoChat(
   return resumo(nova, calc);
 }
 
-export async function editarPersonaDoChat(
-  personaId: string,
-  mudancas: Partial<DadosPersona>,
-  ligacao: { evidenciaIds?: string[]; compraIds?: string[]; sinal?: "compra" | "intencao" | null },
-  forcaDoBreno?: "alta" | "media" | "baixa",
-) {
+type Ligacao = { evidenciaIds?: string[]; compraIds?: string[]; sinal?: "compra" | "intencao" | null };
+
+// A persona e o apoio calculado com a ligação nova (ou a de hoje), sem gravar.
+async function personaECalculo(personaId: string, ligacao: Ligacao) {
   const db = await getDb();
   const [p] = await db.select().from(personas).where(eq(personas.id, personaId));
   if (!p) throw new Error("Persona não encontrada.");
-  if (mudancas.nome) await nomeLivre(p.clienteId, mudancas.nome, p.id);
   const sinalAtual = p.sinalCompra === "compra" || p.sinalCompra === "intencao" ? p.sinalCompra : null;
   const calc = await apoioCalculado(
     p.clienteId,
@@ -115,8 +112,29 @@ export async function editarPersonaDoChat(
     ligacao.compraIds ?? p.compraEvidenciaIds,
     ligacao.sinal !== undefined ? ligacao.sinal : sinalAtual,
   );
+  return { p, calc };
+}
+
+// Força de hoje e a calculada pelas evidências (com a ligação nova, se houver), para o Breno ver antes de recalcular.
+export async function previaDaForca(personaId: string, ligacao: Ligacao) {
+  const { p, calc } = await personaECalculo(personaId, ligacao);
+  return { nome: p.nome, forcaHoje: p.forca, forcaCalculada: calc.forca, porque: calc.porque };
+}
+
+// A força de uma persona que já existe só muda quando o Breno pede na conversa: uma força escolhida por ele
+// ("alta", "media", "baixa") ou "calculada" (a da regra da análise). Sem pedido, a força de hoje fica, mesmo com as
+// evidências mudando; a calculada volta no resultado para o chat mostrar.
+export async function editarPersonaDoChat(
+  personaId: string,
+  mudancas: Partial<DadosPersona>,
+  ligacao: Ligacao,
+  forcaPedida?: "alta" | "media" | "baixa" | "calculada",
+) {
+  const db = await getDb();
+  const { p, calc } = await personaECalculo(personaId, ligacao);
+  if (mudancas.nome) await nomeLivre(p.clienteId, mudancas.nome, p.id);
   const mudouApoio = ligacao.evidenciaIds !== undefined || ligacao.compraIds !== undefined || ligacao.sinal !== undefined;
-  const forca = forcaDoBreno ?? (mudouApoio ? calc.forca : p.forca);
+  const forca = forcaPedida === "calculada" ? calc.forca : (forcaPedida ?? p.forca);
   const [nova] = await db
     .update(personas)
     .set({
@@ -128,11 +146,21 @@ export async function editarPersonaDoChat(
     })
     .where(eq(personas.id, personaId))
     .returning();
-  return resumo(nova, {
-    ...calc,
-    forca,
-    porque: forcaDoBreno ? "força definida pelo Breno" : mudouApoio ? calc.porque : "força mantida (evidências não mudaram)",
-  });
+  return {
+    ...resumo(nova, {
+      ...calc,
+      forca,
+      porque:
+        forcaPedida === "calculada"
+          ? `recalculada a pedido do Breno: ${calc.porque}`
+          : forcaPedida
+            ? "força definida pelo Breno"
+            : "força de hoje mantida (só muda se o Breno pedir)",
+    }),
+    forcaAntes: p.forca,
+    forcaCalculada: calc.forca,
+    porqueDaCalculada: calc.porque,
+  };
 }
 
 function resumo(p: Persona, calc: { forca: string; porque: string; hipotese: boolean; apoio: unknown; avisos: string[] }) {
