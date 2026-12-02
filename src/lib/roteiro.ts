@@ -108,11 +108,13 @@ export const SaidaChecagem = z.object({
   ),
 });
 
-export type ItemChecagem = { regra: string; ok: boolean; detalhe: string };
+// `aviso`: item que chama a atenção sem reprovar (vem com ok = true); a tela mostra à parte.
+export type ItemChecagem = { regra: string; ok: boolean; detalhe: string; aviso?: boolean };
 
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
+Os fatos do produto são o que PODE ser dito, não uma lista para usar inteira: use os marcados "da ligação" (os que o conceito escolheu) e no máximo mais um ou dois; o resto fica de fora. Roteiro que vira lista de recursos perde a história.
 Número calculado (taxa sobre um valor, soma, total, diferença) só com os números desses fatos, e cada um vai em contas: o resultado como aparece no texto e a conta que leva a ele.
 No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")} (nem no plural), nem "motivo", "ligação" ou "item" no sentido de termo da agência: são palavras nossas, não do anúncio. Como fala comum ("por esse motivo", "uma ligação resolve") elas podem aparecer.
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
@@ -201,7 +203,16 @@ export function montarTexto(formato: string, c: ConteudoRoteiro): string {
 
 // ---------- Checagem por código (grátis) ----------
 
-function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: string, esperadas: Parte[]): ItemChecagem[] {
+// Palavras por segundo que cabem depois dos ganchos (Breno, 2026-12-01): acima disso, aviso sem reprovar.
+const PALAVRAS_POR_SEGUNDO = 2.7;
+
+// O fim da duração do conceito em segundos ("45 a 60 s" dá 60); null se não houver número.
+function segundosMaximos(duracao: string | null | undefined): number | null {
+  const numeros = (duracao ?? "").match(/\d+/g);
+  return numeros ? Number(numeros[numeros.length - 1]) : null;
+}
+
+function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: string, esperadas: Parte[], duracao: string | null = null): ItemChecagem[] {
   const itens: ItemChecagem[] = [];
   const noAr = [...c.ganchos, ...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n");
 
@@ -270,6 +281,23 @@ function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: strin
     ok: c.ganchos.length === 3,
     detalhe: `${c.ganchos.length} ganchos.`,
   });
+
+  // Vídeo: o texto depois dos ganchos cabe na duração máxima do conceito? Só avisa (Breno, 2026-12-01).
+  const segundos = formato.startsWith("video") ? segundosMaximos(duracao) : null;
+  if (segundos) {
+    const palavras = falasDepoisDosGanchos(c).reduce((s, f) => s + contarPalavras(f), 0);
+    const cabem = Math.floor(segundos * PALAVRAS_POR_SEGUNDO);
+    itens.push(
+      palavras > cabem
+        ? {
+            regra: "Texto cabe na duração",
+            ok: true,
+            aviso: true,
+            detalhe: `${palavras} palavras depois dos ganchos; em ${segundos} s cabem cerca de ${cabem} (${String(PALAVRAS_POR_SEGUNDO).replace(".", ",")} por segundo). Corte ${palavras - cabem} ou mais.`,
+          }
+        : { regra: "Texto cabe na duração", ok: true, detalhe: `${palavras} palavras depois dos ganchos; em ${segundos} s cabem cerca de ${cabem}.` },
+    );
+  }
 
   const limite = formato === "estatico" ? ESCRITA.palavrasMaxTituloEstatico : ESCRITA.palavrasMaxGancho;
   const longos = c.ganchos.map((g, i) => ({ i: i + 1, n: contarPalavras(g) })).filter((g) => g.n > limite);
@@ -363,7 +391,10 @@ type Contexto = {
 // Fatos do produto do conceito para a escrita e a checagem (D69, parte 6): os itens que podem ser prometidos do produto e
 // os que valem para todos, com códigos IF1, IF2...; o que não pode ser afirmado vai listado à parte. Nulo quando o
 // conceito não tem produto (anterior à D69, ou cliente sem ficha): aí vale a regra antiga, das evidências.
-export function fatosDoProduto(d: { produtoId: string | null; ligacao: string | null }, ficha: Contexto["ficha"]): { texto: string; corpus: string } | null {
+export function fatosDoProduto(
+  d: { produtoId: string | null; ligacao: string | null; ligacaoItens?: unknown },
+  ficha: Contexto["ficha"],
+): { texto: string; corpus: string } | null {
   const produto = d.produtoId ? ficha.produtos.find((p) => p.id === d.produtoId) : null;
   if (!produto) return null;
   const doProduto = ficha.itens.filter((i) => i.produtoId === produto.id || !i.produtoId);
@@ -371,11 +402,15 @@ export function fatosDoProduto(d: { produtoId: string | null; ligacao: string | 
   const naoPrometer = doProduto.filter((i) => i.tipo === "nao_prometer");
   const aConfirmar = doProduto.filter((i) => i.tipo !== "nao_prometer" && !podePrometer(i));
   const nome = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
+  // Os itens que o conceito escolheu para a ligação (D69): o redator usa estes e no máximo mais um ou dois.
+  const daLigacao = new Set(Array.isArray(d.ligacaoItens) ? (d.ligacaoItens as string[]) : []);
   const texto = [
     `\nPRODUTO DESTE CRIATIVO: ${produto.nome}`,
     d.ligacao ? `Por que ele atende a pessoa deste criativo: ${d.ligacao}` : "",
     "Fatos do produto que podem ser afirmados (os únicos fatos de oferta deste roteiro; cite o código em fatosUsados):",
-    ...(pode.length ? pode.map((i, n) => `- [IF${n + 1}] ${nome(i.tipo)}: ${i.texto}`) : ["- Nenhum: o roteiro não afirma fato de oferta."]),
+    ...(pode.length
+      ? pode.map((i, n) => `- [IF${n + 1}]${daLigacao.has(i.id) ? " (da ligação)" : ""} ${nome(i.tipo)}: ${i.texto}`)
+      : ["- Nenhum: o roteiro não afirma fato de oferta."]),
     naoPrometer.length ? `Não afirme nem sugira:\n${naoPrometer.map((i) => `- ${i.texto}`).join("\n")}` : "",
     aConfirmar.length ? `A confirmar (não afirme):\n${aConfirmar.map((i) => `- ${nome(i.tipo)}: ${i.texto}`).join("\n")}` : "",
   ]
@@ -726,7 +761,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
     {
       regra: "Escrito no chat",
       ok: false,
@@ -737,6 +772,38 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const [novo] = await db
     .insert(roteiros)
     .values({ conceitoId, versao, modo: "chat", conteudo, texto: montarTexto(d.midia, conteudo), checagem, instrucao })
+    .returning({ id: roteiros.id });
+  return { id: novo.id, versao, checagem };
+}
+
+// ---------- Versão editada sem chamada paga ----------
+
+// Guarda como versão nova um roteiro mexido à mão a partir de outro (cortes, troca de palavra), a pedido do Breno.
+// Não chama a API: roda só a checagem por código e avisa, sem reprovar, que a checagem pelo Claude não rodou de novo.
+// Mantém o modo da versão de origem.
+export async function guardarVersaoEditada(roteiroId: string, conteudo: ConteudoRoteiro, instrucao: string) {
+  const db = await getDb();
+  const [base] = await db.select().from(roteiros).where(eq(roteiros.id, roteiroId));
+  if (!base) throw new Error("Roteiro não encontrado.");
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, base.conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
+  const { contexto } = await montarContexto(d.loteId);
+  const { formatoDe } = await formatosDosConceitos();
+  const estrutura = (await estruturasDosConceitos([d]))(d);
+  const checagem: ItemChecagem[] = [
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}
+${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
+    {
+      regra: "Sem checagem pelo Claude",
+      ok: true,
+      aviso: true,
+      detalhe: `Versão editada a partir da versão ${base.versao}, sem chamada paga: só a checagem por código rodou de novo.`,
+    },
+  ];
+  const versao = await proximaVersao(d.id);
+  const [novo] = await db
+    .insert(roteiros)
+    .values({ conceitoId: d.id, versao, modo: base.modo, conteudo, texto: montarTexto(d.midia, conteudo), checagem, instrucao })
     .returning({ id: roteiros.id });
   return { id: novo.id, versao, checagem };
 }
@@ -835,7 +902,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d)))),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = gasto() - antes;
@@ -964,7 +1031,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d)))),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), d.duracao),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {

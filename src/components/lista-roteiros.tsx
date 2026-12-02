@@ -12,7 +12,7 @@ export type RoteiroTela = {
   versao: number;
   modo: string;
   texto: string;
-  checagem: { regra: string; ok: boolean; detalhe: string }[];
+  checagem: { regra: string; ok: boolean; detalhe: string; aviso?: boolean }[];
   instrucao: string | null;
   status: string;
   motivo: string | null;
@@ -190,7 +190,8 @@ function Documento({
   const [falado, notas = ""] = vista.texto.split("\n---\n");
   const st = STATUS[vista.status] ?? { nome: vista.status, tom: "cinza" as Tom };
   const falhas = vista.checagem.filter((c) => !c.ok);
-  const certas = vista.checagem.filter((c) => c.ok);
+  const avisos = vista.checagem.filter((c) => c.ok && c.aviso);
+  const certas = vista.checagem.filter((c) => c.ok && !c.aviso);
   const botao = "w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-900 hover:bg-zinc-100 disabled:opacity-50";
 
   return createPortal(
@@ -350,6 +351,7 @@ function Documento({
                 Checagem de regras{" "}
                 <span className="font-normal text-zinc-500">
                   {falhas.length ? `${falhas.length} a conferir` : "tudo ok"}
+                  {avisos.length ? ` · ${avisos.length} ${avisos.length === 1 ? "aviso" : "avisos"}` : ""}
                 </span>
               </h3>
               {falhas.length > 0 && (
@@ -357,6 +359,16 @@ function Documento({
                   {falhas.map((c, i) => (
                     <li key={i} className="rounded-xl border border-zinc-200 bg-white px-3 py-2.5">
                       <span className="font-medium text-amber-700">{c.regra}</span>
+                      {c.detalhe && <span className="mt-1 block leading-6 text-zinc-700">{c.detalhe}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {avisos.length > 0 && (
+                <ul className="space-y-2">
+                  {avisos.map((c, i) => (
+                    <li key={i} className="rounded-xl border border-dashed border-zinc-300 px-3 py-2.5">
+                      <span className="font-medium text-zinc-900">Aviso: {c.regra.charAt(0).toLowerCase() + c.regra.slice(1)}</span>
                       {c.detalhe && <span className="mt-1 block leading-6 text-zinc-700">{c.detalhe}</span>}
                     </li>
                   ))}
