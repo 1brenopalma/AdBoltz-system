@@ -101,6 +101,14 @@ export const SaidaChecagem = z.object({
   ),
   // Palavras que soam como termo interno do sistema, e não como fala do anúncio (D69).
   termoInterno: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
+  // Fala de resultado ou satisfação tirada de quem usou outra ferramenta (pedido do Breno, 2026-12-02).
+  resultadoDeOutro: z.array(
+    z.object({
+      trecho: z.string(),
+      explicacao: z.string(),
+      deOutro: z.boolean().describe("true só se a evidência de onde a fala vem é de quem usou outra ferramenta, outra empresa ou fez por conta própria."),
+    }),
+  ),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ explicacao: z.string(), ok: z.boolean() }),
   // Cada trecho apontado diz se é falta (D70): só falta = true reprova.
@@ -132,15 +140,17 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Quem fala e o que acontece em cena não dependem dos fatos do produto nem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que os fatos do produto (ou, sem produto, as evidências) não sustentam.
 - Comece pelo concreto que o conceito pede: a situação que a persona vive, uma demonstração, um número ou a fala do público. O detalhe que dói entra quando o conceito parte de uma dor. Ficha técnica (lista de características) não é corpo de anúncio.
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir ao conceito.
+- Fala literal do público pode dar a dor e a situação. Fala de resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") só vale como prova ou depoimento quando a evidência é sobre o produto do cliente; fala de quem usou outra ferramenta, outra empresa ou fez por conta própria nunca vira depoimento do produto do cliente. Confira na evidência de onde a fala vem antes de pô-la na boca de um cliente.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra quatro regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra cinco regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
 3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
-4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.`;
+4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.
+5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -373,6 +383,13 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
         : "Todos começam com frase falada.",
     },
     {
+      regra: "Resultado ou satisfação só do produto do cliente",
+      ok: !(s.resultadoDeOutro ?? []).some((r) => r.deOutro),
+      detalhe: (s.resultadoDeOutro ?? []).some((r) => r.deOutro)
+        ? s.resultadoDeOutro.filter((r) => r.deOutro).map((r) => `"${r.trecho}": ${r.explicacao}`).join(" ")
+        : "Nenhuma fala de resultado tirada de outra ferramenta.",
+    },
+    {
       regra: "Sem termo interno do sistema",
       ok: (s.termoInterno ?? []).length === 0,
       detalhe: s.termoInterno?.length ? s.termoInterno.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhum.",
@@ -538,6 +555,15 @@ async function montarContexto(
   };
 }
 
+// Limite de palavras da duração no pedido, antes da escrita (pedido do Breno, 2026-12-02); a checagem por código
+// avisa depois com a mesma conta.
+function blocoTamanho(d: Conceito): string {
+  const segundos = d.midia.startsWith("video") ? segundosMaximos(d.duracao) : null;
+  if (!segundos) return "";
+  const cabem = Math.floor(segundos * PALAVRAS_POR_SEGUNDO);
+  return `Tamanho: o texto depois dos 3 ganchos (todas as partes somadas) tem no máximo ${cabem} palavras (${segundos} s a ${String(PALAVRAS_POR_SEGUNDO).replace(".", ",")} palavras por segundo). Conte antes de entregar; se passar, corte, não acelere.`;
+}
+
 function pedidoDoRoteiro(
   d: Conceito,
   instrucao: string | null,
@@ -565,6 +591,7 @@ function pedidoDoRoteiro(
   return [
     "Escreva este criativo.",
     `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}`,
+    blocoTamanho(d),
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
     d.persona ? `Persona: ${d.persona}` : "",
     `Público: ${d.publico} (${d.consciencia})`,
