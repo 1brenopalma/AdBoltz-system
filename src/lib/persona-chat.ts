@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { and, desc, eq, inArray, isNull, max, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, evidencias, personas } from "@/db/schema";
@@ -218,3 +219,6 @@ export async function personasParaOChat(clienteId: string) {
     arquivadas: (await personasArquivadas(clienteId)).map((p) => ({ personaId: p.id, nome: p.nome, arquivadaEm: p.arquivadaEm })),
   };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/persona-chat.ts");

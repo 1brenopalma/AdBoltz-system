@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { asc, eq } from "drizzle-orm";
@@ -447,3 +448,6 @@ export async function executarAnalise(execucaoId: string): Promise<void> {
     liberarExecucao(execucaoId);
   }
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/analise.ts");

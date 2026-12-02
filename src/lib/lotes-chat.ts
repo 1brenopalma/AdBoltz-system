@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { asc, desc, eq, inArray } from "drizzle-orm";
@@ -193,3 +194,6 @@ export async function formatosSemReferencia() {
     semReferencia: (await listarFormatosAnuncio(true)).filter((f) => !comRef.has(f.id)).map((f) => ({ id: f.id, nome: f.nome, midia: f.midia })),
   };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/lotes-chat.ts");

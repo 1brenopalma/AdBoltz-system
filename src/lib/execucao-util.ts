@@ -5,6 +5,7 @@ import { eventosExecucao, execucoes } from "@/db/schema";
 import {
   type Carga,
   cargasDaChamada,
+  cargasRegistradas,
   cargasVelhas,
   paraParametros,
   textoDoAviso,
@@ -35,11 +36,12 @@ export function usd(v: number) {
 // Cria a linha da execução com o commit do código em `parametros` e, se houver arquivo alterado
 // sem commit, já grava o aviso como primeiro evento. Devolve a lista como o `.returning()` do
 // Drizzle, para quem chama continuar com `const [execucao] = await novaExecucao(...)`.
-// `cargas`: as de roteiro.ts e chat.ts que rodam esta execução (as do chat chegam pelo contexto).
+// `cargas`: as de roteiro.ts e chat.ts que rodam esta execução (as do chat chegam pelo contexto);
+// entram também as do registro (D74), de todos os módulos que as execuções pagas usam.
 // Se o arquivo mudou no disco depois da carga, o primeiro evento manda reiniciar o servidor.
 export async function novaExecucao(db: Db, valores: typeof execucoes.$inferInsert, cargas: Carga[] = []) {
   const versao = await versaoDoCodigo();
-  const todas = [...cargas, ...(cargasDaChamada.getStore() ?? [])];
+  const todas = [...cargas, ...(cargasDaChamada.getStore() ?? []), ...cargasRegistradas()];
   const velhas = cargasVelhas(todas);
   const parametros = {
     ...((valores.parametros ?? {}) as Record<string, unknown>),

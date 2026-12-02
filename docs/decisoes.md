@@ -1299,3 +1299,28 @@ Junto com isso:
 - **Ficha da Caixinha:** saiu o ponto "Sugerir que o app define dose de remédio" (nicho, D24), à mão, com cópia antes; o "O que evitar" ficou "Nada além do método e do esqueleto."
 
 **Servidor velho, causa corrigida (2026-12-02).** Depois de gravar os três formatos, o `opcional` não foi salvo: o servidor seguia com o `formato-anuncio.ts` antigo, embora o `roteiro.ts`, gravado pelo mesmo script 1,5 ms antes, tivesse sido recarregado. Uma mudança real no conteúdo do arquivo fez o servidor carregar a versão nova na hora. Causa: o vigia de arquivos do Turbopack no Windows perde o evento de um arquivo quando vários são gravados em rajada (os scripts de edição gravam vários arquivos em milissegundos). Isso explica os travamentos anteriores melhor que o Server Fast Refresh (D72), que fica desligado, mas não era a causa principal. Medidas: os arquivos alterados desde o último reinício foram regravados um por vez, com pausa; os scripts de edição passam a gravar um arquivo por vez com pausa e a conferir depois. Proposto ao Breno, sem construir: estender a carga da D72 a todos os módulos do servidor (hoje só `roteiro.ts` e `chat.ts` avisam).
+
+**Frente 2, mais cinco formatos (Breno aprovou com ajustes, 2026-12-02).** Regra: o que só uma referência faz não vira regra; com uma referência, só saem os limites que ela contradiz.
+- **Antes ou Depois** (1 referência, provisório): o antes pode ser cena, foto ou dito em voz; o depois aparece ao vivo. Saíram "mesmo ângulo e mesma luz" e "mesmo enquadramento". Esqueleto igual (ANTES, A MUDANÇA, DEPOIS, CTA). A prova ao vivo e a virada para o público da referência não entraram.
+- **Revelação** (2 referências): primeira pessoa, gancho de cena do dia a dia ou convite; o produto aparece logo depois do gancho, e o vídeo vive da reação e dos detalhes. Esqueleto: A REVELAÇÃO, OS DETALHES, OFERTA (opcional, só com oferta vigente nos fatos do produto), CTA. Saíram "só mostra no final" e a parte O SUSPENSE.
+- **Passo a passo** (2 referências): de dois a seis passos (era de três a cinco), um verbo por passo, ordem marcada. Esqueleto: PASSOS, O RESULTADO ("E pronto"), DÚVIDAS E OFERTA (opcional: requisito, custo ou condição, depois de demonstrar, só com fatos do produto), CTA.
+- **Erro Comum** (1 referência, provisório): pode trazer mais de um erro do mesmo assunto, cada um com o seu jeito certo (os outros entram na parte O JEITO CERTO). A CONSEQUÊNCIA virou opcional. Saiu "um erro só".
+- **Ranking** (1 referência, sem o "por quê" do Breno, provisório): as opções são produtos do próprio cliente ou tipos genéricos da categoria, nunca marca de outra empresa (a pergunta 6 da checagem reprovaria); o produto do cliente só fica em posição alta com fato confirmado do produto que sustente, dito junto. "De três a quatro posições" ficou. "5 de 10" e o corte em série da referência não viraram regra; falta mais uma referência.
+- **Estrutura "Revelação" renomeada para "O que ninguém conta".** O formato Revelação mostra o produto ao vivo; a estrutura conta um bastidor ou um dado pouco dito. O formato Revelação estava entre as equivalentes dela e saiu (ficam Fofoca e Reunião), no banco e em `ESTRUTURAS_INICIAIS`. Com isso o formato Revelação não tem estrutura equivalente: em conceito de vídeo com estrutura, o código não o sugere mais. Proposto ao Breno: ligá-lo à Demonstração.
+
+**Aviso de servidor velho estendido (2026-12-02, pedido do Breno).** O registro de cargas fica em `src/lib/versao-codigo.ts` (`registrarCarga`, `cargasRegistradas`, no `globalThis`): cada módulo que as execuções pagas usam se registra ao ser avaliado (conceitos, roteiro, análise, material, curadoria, rascunho da ficha, formato-anuncio, ficha, motivos, referência, estrutura, método, chat, ferramentas do chat, conceito-chat, persona-chat, lotes-chat), e `novaExecucao` confere todos, além das cargas passadas por quem chama. Módulo recarregado troca a própria linha; módulo que o servidor deixou de recarregar fica com a carga antiga, que não bate com o disco. `motivos.ts` também vai para o navegador e não pode importar código só do servidor: marca `globalThis.__adboltzAvaliados`, lido na próxima consulta. A "Refazer a ficha" (tabela `curadorias`) grava `servidorVelho` em `parametros` e põe o aviso no começo do resumo. O commit lido do git vale por 3 s, para não chamar o git uma vez por módulo. Conferido com rota temporária: 17 módulos registrados, nenhum velho; uma carga velha simulada gera o aviso.
+
+**Fichas a refazer (item 8), prévia sem custo:**
+
+| Formato | Por quê | Roteiros | Anotar | Estimativa | Teto |
+|---|---|---|---|---|---|
+| Respondendo comentários | esqueleto novo | 8 | 0 | US$ 0,039 | US$ 0,10 |
+| Mito x Verdade | esqueleto novo | 5 | 0 | US$ 0,034 | US$ 0,09 |
+| Revelação | esqueleto novo | 2 | 0 | US$ 0,031 | US$ 0,09 |
+| Passo a passo | esqueleto novo; a ficha condena o que só uma referência faz | 2 | 0 | US$ 0,030 | US$ 0,08 |
+| Narrado | a ficha diz 2 roteiros, são 3 | 3 | 1 | US$ 0,044 | US$ 0,10 |
+| Falando para câmera | a ficha condena "recomendo demais", que referências fazem | 10 | 0 | US$ 0,040 | US$ 0,10 |
+| Tela dividida | sem ficha, já tem 2 roteiros | 2 | 1 | US$ 0,043 | US$ 0,10 |
+| UGC | sem ficha, já tem 5 roteiros | 5 | 4 | US$ 0,090 | US$ 0,16 |
+
+Storytelling, Antes ou Depois, Erro Comum e Ranking têm uma referência só: não há ficha (precisa de duas) e o pedido do roteiro já manda se apoiar na referência. A Caixinha já foi refeita.

@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, conceitos, evidencias, lotes, type Conceito } from "@/db/schema";
@@ -232,3 +233,6 @@ export async function conferirCamposDoConceito(
 
   return { valores, avisos, analiseId };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/conceito-chat.ts");

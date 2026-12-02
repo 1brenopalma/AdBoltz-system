@@ -60,10 +60,15 @@ function hashDoArquivo(arquivo: string): string | null {
   }
 }
 
-export function cargaDoModulo(arquivo: string): Carga {
-  let commit: string | null = null;
+// Vários módulos são avaliados na mesma rajada (D74): o commit lido fica valendo por 3 s, para não
+// chamar o git uma vez por módulo.
+let commitRecente: { valor: string | null; em: number } | null = null;
+
+function commitAgora(): string | null {
+  if (commitRecente && Date.now() - commitRecente.em < 3000) return commitRecente.valor;
+  let valor: string | null = null;
   try {
-    commit =
+    valor =
       execFileSync("git", ["rev-parse", "--short", "HEAD"], {
         cwd: process.cwd(),
         timeout: 5000,
@@ -73,16 +78,48 @@ export function cargaDoModulo(arquivo: string): Carga {
   } catch {
     // Sem git: fica só o conteúdo do arquivo.
   }
-  return { arquivo, commit, hash: hashDoArquivo(arquivo), em: new Date().toISOString() };
+  commitRecente = { valor, em: Date.now() };
+  return valor;
+}
+
+export function cargaDoModulo(arquivo: string): Carga {
+  return { arquivo, commit: commitAgora(), hash: hashDoArquivo(arquivo), em: new Date().toISOString() };
 }
 
 // Cargas de quem chamou, para quem cria a execução mais adiante na mesma chamada (o chat põe a
 // dele em volta de cada ferramenta). Fica no globalThis: um contexto só para todo o servidor.
-const global_ = globalThis as unknown as { __adboltzCargas?: AsyncLocalStorage<Carga[]> };
+const global_ = globalThis as unknown as {
+  __adboltzCargas?: AsyncLocalStorage<Carga[]>;
+  __adboltzRegistro?: Map<string, Carga>;
+  __adboltzAvaliados?: string[];
+};
 export const cargasDaChamada = (global_.__adboltzCargas ??= new AsyncLocalStorage<Carga[]>());
 
+// Registro das cargas (D74): os módulos que as execuções pagas usam chamam `registrarCarga` ao ser
+// avaliados, e `novaExecucao` confere todos. Módulo recarregado troca a própria linha; módulo que o
+// servidor deixou de recarregar fica com a carga antiga, que não bate mais com o disco.
+const registro = (global_.__adboltzRegistro ??= new Map<string, Carga>());
+
+export function registrarCarga(arquivo: string): Carga {
+  const carga = cargaDoModulo(arquivo);
+  registro.set(arquivo, carga);
+  return carga;
+}
+
+// Módulo que também vai para o navegador (motivos.ts) não importa este arquivo: ao ser avaliado no
+// servidor, põe o caminho em `globalThis.__adboltzAvaliados`, e a carga é lida aqui na próxima consulta.
+export function cargasRegistradas(): Carga[] {
+  for (const arquivo of (global_.__adboltzAvaliados ?? []).splice(0)) registrarCarga(arquivo);
+  return [...registro.values()];
+}
+
 export function cargasVelhas(cargas: Carga[]): Carga[] {
-  return cargas.filter((c) => c.hash !== null && hashDoArquivo(c.arquivo) !== c.hash);
+  const vistos = new Set<string>();
+  return cargas.filter((c) => {
+    if (c.hash === null || vistos.has(c.arquivo) || hashDoArquivo(c.arquivo) === c.hash) return false;
+    vistos.add(c.arquivo);
+    return true;
+  });
 }
 
 export function textoServidorVelho(velhas: Carga[], commitDoDisco: string | null): string {

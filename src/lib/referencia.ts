@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { referencias, type Referencia } from "@/db/schema";
@@ -152,3 +153,6 @@ export function validarReferencia(dados: { titulo: string; formatoAnuncioId: str
   const titulo = dados.titulo.trim().slice(0, 120) || texto.split("\n")[0].slice(0, 60);
   return { titulo, formatoAnuncioId: dados.formatoAnuncioId || null, texto, porque: dados.porque.trim().slice(0, 600) };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/referencia.ts");

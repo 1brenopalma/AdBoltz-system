@@ -8,7 +8,7 @@ import { clientes, conversas, mensagensChat, type MensagemChat } from "@/db/sche
 import { ferramenta, ferramentasParaApi, resultadoComoTexto, validarEntrada, type Ferramenta } from "@/lib/chat-ferramentas";
 import type { Confirmacao, EventoChat, MensagemTela, ParteTela } from "@/lib/chat-modelos";
 import { encurtar, mensagemDeErro } from "@/lib/execucao-util";
-import { cargaDoModulo, cargasDaChamada } from "@/lib/versao-codigo";
+import { registrarCarga, cargasDaChamada } from "@/lib/versao-codigo";
 import { lerTexto, limparTexto } from "@/lib/material";
 import { custoUsd } from "@/lib/precos";
 
@@ -34,7 +34,7 @@ export const CHAT = {
 const PASTA = path.join(process.cwd(), "data", "chat");
 // Commit e conteúdo deste arquivo quando o servidor o carregou (D72): vai para cada execução
 // que uma ferramenta do chat criar.
-const CARGA = cargaDoModulo("src/lib/chat.ts");
+const CARGA = registrarCarga("src/lib/chat.ts");
 const BETA_RACIOCINIO = "thinking-binding-controls-2026-08-01";
 const MARCA_CONTEXTO = "[contexto do sistema]";
 const IMAGENS: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };

@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { estruturas, type Estrutura } from "@/db/schema";
@@ -110,7 +111,8 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
     equivalentes: [18, 5, 15, 61],
   },
   {
-    nome: "Revelação",
+    // Era "Revelação" (D63); renomeada na D74 para não se confundir com o formato Revelação (mostrar o produto ao vivo).
+    nome: "O que ninguém conta",
     descricao: "Quando há algo que quase ninguém conta: um bastidor, um dado, um funcionamento.",
     partes: [
       { rotulo: "O QUE QUASE NINGUÉM CONTA", instrucao: "Anuncia que vai contar algo pouco dito, já com o assunto no começo. Uma ou duas frases, sem enrolar." },
@@ -118,8 +120,8 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
       { rotulo: "O QUE ISSO MUDA", instrucao: "O que isso muda para a pessoa, com o produto entrando como a forma de aproveitar." },
       CTA,
     ],
-    // Revelação, Fofoca, Reunião
-    equivalentes: [37, 41, 49],
+    // Fofoca, Reunião (o formato Revelação, 37, saiu na D74: mostra o produto ao vivo, não conta um bastidor)
+    equivalentes: [41, 49],
   },
   {
     nome: "Lista",
@@ -224,3 +226,6 @@ export function validarEstrutura(dados: { nome: string; descricao: string; parte
   if (rotulos[rotulos.length - 1] !== "CTA") throw new Error("Toda estrutura termina em CTA.");
   return { nome, descricao: dados.descricao.trim().slice(0, 400), partes, formatosEquivalentes: [...new Set(dados.formatosEquivalentes)] };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/estrutura.ts");

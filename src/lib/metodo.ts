@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { metodos, type Metodo } from "@/db/schema";
@@ -178,3 +179,6 @@ export async function historicoMetodo(clienteId: string | null): Promise<Metodo[
     .where(clienteId ? eq(metodos.clienteId, clienteId) : isNull(metodos.clienteId))
     .orderBy(desc(metodos.versao));
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/metodo.ts");

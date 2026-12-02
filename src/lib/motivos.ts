@@ -121,3 +121,7 @@ export function blocoMotivos(motivos: Motivo[]): string {
     })
     .join("\n");
 }
+
+// Carga do módulo (D72, D74). Este arquivo também vai para o navegador (lista de conceitos), então não importa
+// versao-codigo: no servidor, marca que foi avaliado, e o registro lê a carga na próxima consulta.
+if (typeof window === "undefined") ((globalThis as { __adboltzAvaliados?: string[] }).__adboltzAvaliados ??= []).push("src/lib/motivos.ts");

@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { formatosAnuncio, type FormatoAnuncio } from "@/db/schema";
@@ -125,3 +126,6 @@ export function validarFormatoAnuncio(dados: {
     ...(dados.ganchos !== undefined ? { ganchos: dados.ganchos as GanchosDoFormato } : {}),
   };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/formato-anuncio.ts");

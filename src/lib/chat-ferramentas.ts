@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { and, asc, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -1599,3 +1600,6 @@ export function resultadoComoTexto(valor: unknown): string {
     ? `${texto.slice(0, LIMITE_RESULTADO)}\n[cortado: o resultado tinha ${texto.length} caracteres; refine o pedido para ver o resto]`
     : texto;
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/chat-ferramentas.ts");

@@ -34,10 +34,10 @@ import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, novaExecucao, usd } from "@/lib/execucao-util";
-import { cargaDoModulo } from "@/lib/versao-codigo";
+import { registrarCarga } from "@/lib/versao-codigo";
 
 // Commit e conteúdo deste arquivo quando o servidor o carregou (D72).
-const CARGA = cargaDoModulo("src/lib/roteiro.ts");
+const CARGA = registrarCarga("src/lib/roteiro.ts");
 export const cargaDoRoteiro = () => CARGA;
 
 // Escrita dos roteiros a partir dos conceitos aprovados.

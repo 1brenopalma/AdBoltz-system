@@ -1,4 +1,5 @@
 import "server-only";
+import { registrarCarga } from "@/lib/versao-codigo";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { itensFicha, produtos } from "@/db/schema";
@@ -84,3 +85,6 @@ export async function fichaParaPedido(clienteId: string): Promise<FichaDoPedido>
   grupo(null, "Vale para todos os produtos");
   return { produtos: produtosDoPedido, itens: prometiveis, texto: linhas.join("\n").trim() };
 }
+
+// Carga do módulo (D72, D74): o aviso "servidor com código velho" das execuções pagas confere este arquivo.
+registrarCarga("src/lib/ficha.ts");
