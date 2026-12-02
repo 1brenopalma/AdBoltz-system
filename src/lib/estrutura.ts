@@ -47,8 +47,8 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
       { rotulo: "O RESULTADO", instrucao: "O que se vê no fim, como prova. Número só se estiver nas evidências." },
       CTA,
     ],
-    // Antes ou Depois, Passo a passo, Papel e Caneta, Estudo Fictício, A + B + C
-    equivalentes: [8, 55, 4, 42, 44],
+    // Antes ou Depois, Passo a passo, Papel e Caneta, Estudo Fictício, A + B + C, Revelação (este na D74)
+    equivalentes: [8, 55, 4, 42, 44, 37],
   },
   {
     nome: "Depoimento",
@@ -128,7 +128,8 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
     descricao: "Quando o conceito são vários itens curtos: dicas, sinais, motivos.",
     partes: [
       { rotulo: "ITENS", instrucao: "De três a cinco itens, um por fala, cada um com uma frase de explicação; em vídeo de 20 a 30 s, três." },
-      { rotulo: "A LIGAÇÃO", instrucao: "O que liga os itens ao produto, em uma ou duas frases." },
+      // Era "A LIGAÇÃO" (termo nosso), renomeada na D74.
+      { rotulo: "O PRODUTO", instrucao: "O que liga os itens ao produto, em uma ou duas frases." },
       CTA,
     ],
     // Lista, Checklist, Ranking, Framework

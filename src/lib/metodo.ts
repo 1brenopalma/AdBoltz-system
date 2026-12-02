@@ -130,6 +130,13 @@ export function metodoParaEscrita(m: Metodo): string {
 ${b.escrita.trim()}` : m.texto;
 }
 
+// Pedido enxuto do redator (D74, item 10): só o bloco "Escrita" (desde a v9, os 8 princípios). O que era do "Vale
+// para os dois" foi para o bloco do que pode e não pode ser afirmado, ou saiu do redator.
+export function metodoParaEscritaEnxuta(m: Metodo): string {
+  const b = blocosDe(m);
+  return b ? b.escrita.trim() : m.texto;
+}
+
 export async function metodoAtual(clienteId: string | null): Promise<Metodo | null> {
   const db = await getDb();
   const [atual] = await db

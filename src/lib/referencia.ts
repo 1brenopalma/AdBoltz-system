@@ -110,6 +110,28 @@ export function blocoReferencias(lista: Referencia[], nomeDoFormato: (id: string
   ].join("\n");
 }
 
+// Pedido enxuto (D74, item 10): as referências são o guia principal do redator. Do "O que NÃO imitar" fica só o que o
+// Breno escreveu na nota (sem `anotado_por`); o rascunho da curadoria sai.
+export function blocoReferenciasEnxuto(lista: Referencia[], nomeDoFormato: (id: string | null) => string | null): string {
+  if (lista.length === 0) return "";
+  const doBreno = (r: Referencia) => ((r.dados as Record<string, unknown> | null)?.anotado_por ? "" : evitarDa(r));
+  return [
+    "ROTEIROS DE REFERÊNCIA: o guia principal deste anúncio. Imite a forma, o ritmo, o tamanho das frases, o jeito de falar e a densidade. Não copie frase, fato, número nem assunto: eles podem ser de outro cliente e de outro nicho.",
+    ...lista.map((r, i) =>
+      [
+        `--- Referência ${i + 1}: ${r.titulo}${nomeDoFormato(r.formatoAnuncioId) ? ` (formato ${nomeDoFormato(r.formatoAnuncioId)})` : ""}`,
+        r.porque.trim() ? `O que ela tem de bom: ${r.porque.trim()}` : "",
+        mecanismoDa(r) && MECANISMOS[mecanismoDa(r) as Mecanismo] ? `Mecanismo do gancho: ${MECANISMOS[mecanismoDa(r) as Mecanismo].nome}` : "",
+        doBreno(r) ? `O que NÃO imitar nela: ${doBreno(r)}` : "",
+        r.texto.slice(0, REFERENCIA.caracteresNoPedido),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+    "--- Fim das referências",
+  ].join("\n");
+}
+
 // Um texto pode trazer vários roteiros, cada um começando por uma linha "ROTEIRO:" e, antes dela,
 // linhas opcionais "FORMATO: nome" e "POR QUE É BOM: motivo". Sem nenhuma dessas marcas, é um roteiro só.
 export function separarRoteiros(texto: string): { formato: string | null; porque: string; texto: string }[] {

@@ -22,12 +22,12 @@ import {
 } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import { NOME_MIDIA } from "@/lib/conceitos";
-import { metodoParaEscrita } from "@/lib/metodo";
+import { metodoParaEscrita, metodoParaEscritaEnxuta } from "@/lib/metodo";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { aberturaComRotulo, CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, PALAVRAS_MAX_ROTULO, type Mecanismo } from "@/lib/mecanismos";
 import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato, REFERENCIAS_PARA_FIRMAR } from "@/lib/formato-anuncio";
-import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
+import { blocoReferencias, blocoReferenciasEnxuto, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
 import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
@@ -52,7 +52,12 @@ export const ESCRITA = {
   reservaMinimaUsd: 0.2,
   palavrasMaxGancho: 20,
   palavrasMaxTituloEstatico: 8,
+  // Versão do pedido do redator nas execuções novas (D74, item 10). "atual" é o pedido de antes, guardado como versão;
+  // execução sem `pedido` em parametros (anterior à D74) roda com ele.
+  pedidoPadrao: "enxuto" as VersaoPedido,
 };
+
+export type VersaoPedido = "atual" | "enxuto";
 
 export const SaidaRoteiro = z.object({
   ganchos: z
@@ -86,6 +91,37 @@ export const SaidaRoteiro = z.object({
   duvidas: z.array(z.string()).describe("O que faltou de fato da oferta ou precisa ser confirmado."),
 });
 export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
+
+// Pedido enxuto (D74, item 10): os mesmos campos, com as regras de forma ditas uma vez aqui (gancho falado, mecanismos,
+// gancho visual, dúvidas) em vez de no texto de sistema e no método. Lê-se com o mesmo SaidaRoteiro.
+const SaidaRoteiroEnxuta = SaidaRoteiro.extend({
+  ganchos: z
+    .array(z.string())
+    .describe(
+      `Exatamente 3. Vídeo: 3 ganchos falados (H1, H2, H3) para o mesmo texto. Cada um começa com uma frase falada, com verbo, como alguém fala; nunca com o nome do assunto seguido da frase (com dois-pontos, vírgula ou travessão), e sem dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras. Abertura falada como "Olha só" pode vir com vírgula. Estático: 3 títulos. Carrossel: 3 opções de primeiro cartão.`,
+    ),
+  partes: z
+    .array(z.object({ rotulo: z.string(), falas: z.array(z.string()) }))
+    .describe("As partes depois dos ganchos, na ordem e com os rótulos pedidos; parte opcional que a ideia não pede fica fora. Em falas, uma frase por item."),
+  direcaoDeCena: z
+    .array(z.object({ fala: z.string(), cena: z.string(), textoNaTela: z.string(), som: z.string() }))
+    .describe(
+      "Vídeo: uma linha por fala; na do primeiro gancho, um gancho visual (cenário, objeto ou ação que prende o olho no primeiro segundo; nada de parede branca). Estático e carrossel: descrição visual de cada peça em cena; fala vazia.",
+    ),
+  mecanismosGanchos: z
+    .array(z.string())
+    .describe(
+      `Exatamente 3, um por gancho, na ordem: a chave do mecanismo. Lista: ${CHAVES_MECANISMO.map((k) => `${k} (${MECANISMOS[k].nome}: ${MECANISMOS[k].descricao})`).join("; ")}. O contraste "não é X, é Y" conta como contrario. Os 3 são diferentes, salvo quando o pedido disser que são a mesma pergunta.`,
+    ),
+  fatosUsados: z
+    .array(z.object({ fato: z.string(), evidencia: z.string() }))
+    .describe("Todo fato da oferta usado (número, preço, taxa, parcela, prazo, garantia, condição, resultado prometido), com o código de onde veio: IF1... ou, sem produto no pedido, E1..."),
+  duvidas: z.array(z.string()).describe("Fato da oferta que faltou ou que só valeria com ressalva: fica fora do texto e vem aqui."),
+});
+
+// Texto de sistema do pedido enxuto. Os princípios de escrita vêm do método (bloco Escrita, v9).
+const SISTEMA_ENXUTO = `Você é redator sênior de uma agência de anúncios para Meta Ads no Brasil. Escreve UM anúncio por vez, a partir de uma ideia já aprovada pelo diretor de criação: pessoa, público, ângulo, promessa e formato vêm dela e não mudam.
+O pedido traz, nesta ordem: a ideia; o formato, com as partes e o tamanho; os roteiros de referência, que são o guia principal; os padrões do formato; o que pode e o que não pode ser afirmado; e o que a pesquisa traz desta ideia.`;
 
 // A regra "produto ou categoria no início do gancho" saiu na D70 (decisão do Breno).
 // Em todo item, a explicação vem antes do veredito (D69, pedido do Breno): o modelo escreve na ordem do esquema e,
@@ -282,18 +318,27 @@ function checarPorCodigo(
   // fala depois deles contam: com porta-voz em primeira pessoa (D58), "eu sou o..." no meio do texto é fala normal.
   const comeco = [...c.ganchos, c.partes[0]?.falas[0] ?? ""].join("\n");
   const apresentacao = comeco.match(/(meu nome é|eu sou o |eu sou a |hoje (eu )?vim|neste vídeo|nesse vídeo|fala, galera|olá, pessoal)[^.?!\n]*/i);
+  // Estilo (D74, item 10): apresentação, travessão e contraste montado só avisam, sem reprovar.
   itens.push({
     regra: "Sem apresentação no começo",
-    ok: !apresentacao,
+    ok: true,
+    ...(apresentacao && { aviso: true }),
     detalhe: apresentacao ? `"${apresentacao[0]}"` : "Nenhuma.",
   });
 
   const travessoes = (noAr.match(/[—–]/g) ?? []).length;
   itens.push({
     regra: "Sem travessão",
-    ok: travessoes === 0,
+    ok: true,
+    ...(travessoes > 0 && { aviso: true }),
     detalhe: travessoes ? `${travessoes} travessão(ões) no texto que vai ao ar.` : "Nenhum.",
   });
+
+  // Contraste montado "não é X, é Y" (D59): mais de um no texto é aviso.
+  const contrastes = (noAr.match(/(?<!\p{L})não (?:é|são|foi|era)(?!\p{L})[^.?!\n]{1,80}?(?<!\p{L})(?:é|são|foi|era|e sim)(?!\p{L})/giu) ?? []).length;
+  if (contrastes > 1) {
+    itens.push({ regra: "No máximo um contraste \"não é X, é Y\"", ok: true, aviso: true, detalhe: `${contrastes} no texto que vai ao ar. Deixe um.` });
+  }
 
   // Os 3 ganchos com mecanismos diferentes (D62), para o teste em campo dizer qual mecanismo prende.
   // Roteiros anteriores não trazem o mecanismo: a regra só aparece quando ele veio. Formato em que os 3 ganchos são a
@@ -466,6 +511,8 @@ type Contexto = {
   textoEvidencias: string;
   // Cada evidência pelo código da análise (E1...) e o bloco da campanha, para o dossiê do conceito (D69, item 5).
   evidenciaPorCodigo: Map<string, string>;
+  // A mesma evidência só com o código, a fonte e o trecho, para o pedido enxuto (D74).
+  trechoPorCodigo: Map<string, string>;
   campanha: string | null;
   compliance: string | null;
   // Ficha do produto do cliente (D69): o produto de cada conceito e os fatos que o roteiro pode afirmar.
@@ -474,6 +521,9 @@ type Contexto = {
   ganchoFixo: string | null;
   // Nome do cliente: a marca que a checagem não conta como marca de terceiro.
   cliente: string;
+  // Pedido enxuto (D74, item 10): texto de sistema curto e as frases literais do público que a análise separou.
+  sistemaEnxuto: Anthropic.TextBlockParam[];
+  frases: { frase: string; evidencia: string; tema: string }[];
 };
 
 // O gancho do Breno vale para o conceito enquanto o começo do gancho dele for esse gancho (se o Breno trocar o começo
@@ -494,6 +544,8 @@ function ganchoComparavel(t: string): string {
 export function fatosDoProduto(
   d: { produtoId: string | null; ligacao: string | null; ligacaoItens?: unknown },
   ficha: Contexto["ficha"],
+  // Pedido enxuto (D74): os mesmos fatos e a mesma numeração (IF1...), com rótulos sem as palavras internas.
+  enxuto = false,
 ): { texto: string; corpus: string } | null {
   const produto = d.produtoId ? ficha.produtos.find((p) => p.id === d.produtoId) : null;
   if (!produto) return null;
@@ -504,6 +556,21 @@ export function fatosDoProduto(
   const nome = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
   // Os itens que o conceito escolheu para a ligação (D69): o redator usa estes e no máximo mais um (D74).
   const daLigacao = new Set(Array.isArray(d.ligacaoItens) ? (d.ligacaoItens as string[]) : []);
+  if (enxuto) {
+    const textoEnxuto = [
+      `Produto: ${produto.nome}`,
+      d.ligacao ? `Por que ele atende esta pessoa: ${d.ligacao}` : "",
+      "Fatos que podem ser afirmados, os únicos fatos de oferta deste anúncio (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto). Cite o código em fatosUsados. Os marcados (escolhido) são os que a ideia escolheu.",
+      ...(pode.length
+        ? pode.map((i, n) => `- [IF${n + 1}]${daLigacao.has(i.id) ? " (escolhido)" : ""} ${nome(i.tipo)}: ${i.texto}`)
+        : ["- Nenhum: o texto não afirma fato de oferta."]),
+      naoPrometer.length ? `Não afirme nem sugira:\n${naoPrometer.map((i) => `- ${i.texto}`).join("\n")}` : "",
+      aConfirmar.length ? `A confirmar (não afirme):\n${aConfirmar.map((i) => `- ${nome(i.tipo)}: ${i.texto}`).join("\n")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return { texto: textoEnxuto, corpus: pode.map((i) => i.texto).join("\n") };
+  }
   const texto = [
     `\nPRODUTO DESTE CRIATIVO: ${produto.nome}`,
     d.ligacao ? `Por que ele atende a pessoa deste criativo: ${d.ligacao}` : "",
@@ -546,12 +613,14 @@ async function montarContexto(
   const porId = new Map(lista.map((e) => [e.id, e]));
   const linhasEv: string[] = [];
   const evidenciaPorCodigo = new Map<string, string>();
+  const trechoPorCodigo = new Map<string, string>();
   for (const [codigo, id] of Object.entries(conteudo.codigos)) {
     const e = porId.get(id);
     if (!e) continue;
     const linha = `[${codigo}] ${e.fonte} | ${e.titulo ?? ""} | ${e.url}\n${e.trecho}`;
     linhasEv.push(linha);
     evidenciaPorCodigo.set(codigo, linha);
+    trechoPorCodigo.set(codigo, `[${codigo}] (${e.fonte}) ${e.trecho}`);
   }
   // Lote de campanha: oferta, regras e materiais da campanha entram como fatos, junto das evidências.
   const campanha = await blocoCampanha(lote.campanhaId);
@@ -586,6 +655,28 @@ async function montarContexto(
       cache_control: { type: "ephemeral" },
     },
   ];
+  // Pedido enxuto (D74): sem a análise inteira nem as evidências todas; cada roteiro recebe o próprio dossiê no pedido.
+  const sistemaEnxuto: Anthropic.TextBlockParam[] = [
+    { type: "text", text: SISTEMA_ENXUTO },
+    {
+      type: "text",
+      text: [
+        metodoParaEscritaEnxuta(mGlobal),
+        mCliente?.texto?.trim() ? `# REGRAS DESTE CLIENTE\n${mCliente.texto.trim()}` : "",
+        compliance ? `# COMPLIANCE DESTE CLIENTE (obrigatório, vale acima de tudo)\n${compliance}` : "",
+        "# CLIENTE",
+        `Nome: ${cliente?.nome}`,
+        cliente?.site ? `Site: ${cliente.site}` : "",
+        cliente?.descricao ? `O que vende: ${cliente.descricao}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+  const frases = (conteudo.frases ?? [])
+    .filter((f) => f.literal && !f.contraCliente)
+    .map((f) => ({ frase: f.frase, evidencia: f.evidencia, tema: f.tema }));
   const corpusFatos = [textoEvidencias, cliente?.descricao ?? "", cliente?.site ?? ""].join("\n");
   const ficha = await fichaDoCliente(lote.clienteId);
   return {
@@ -594,11 +685,14 @@ async function montarContexto(
       corpusFatos,
       textoEvidencias,
       evidenciaPorCodigo,
+      trechoPorCodigo,
       campanha: campanha || null,
       compliance,
       ficha,
       ganchoFixo: (lote.pedido as { ganchoFixo?: string | null } | null)?.ganchoFixo?.trim() || null,
       cliente: cliente?.nome ?? "",
+      sistemaEnxuto,
+      frases,
     },
     clienteId: lote.clienteId,
   };
@@ -683,6 +777,139 @@ function pedidoDoRoteiro(
     .join("\n");
 }
 
+// ---------- Pedido enxuto (D74, item 10) ----------
+// Só o que o redator precisa: a ideia, o formato (partes e tamanho), as referências como guia principal, os padrões do
+// formato, o que pode e não pode ser afirmado e o dossiê da ideia com as frases do público. Não usa as palavras
+// internas da agência ("conceito" vira "ideia"). O pedido de antes continua como a versão "atual" (`pedidoDoRoteiro`).
+
+const MAX_FRASES_ENXUTO = 10;
+
+// Ficha do formato sem a linha de resumo (fala de "ficha") e sem "Diferenças da descrição" (assunto da curadoria).
+function padroesEnxutos(ficha: string, semComoSeDesenvolvem: boolean): string {
+  const secoes = (semComoSeDesenvolvem ? semDesenvolvimento(ficha) : ficha).split(/^(?=## )/m);
+  return secoes
+    // "O que evitar" vazio ("Nada além do método e do esqueleto") também sai.
+    .filter((s) => s.startsWith("## ") && !/^## Diferenças da descrição/.test(s) && !/^## O que evitar\s+Nada além/.test(s))
+    .join("")
+    .trim();
+}
+
+// Frases literais do público (análise), as das evidências desta ideia primeiro; lista curta.
+function frasesDaIdeia(ctx: Contexto, d: Conceito): string {
+  const daIdeia = new Set([...((d.evidencias as string[]) ?? []), d.falaQueAbreEvidencia ?? ""].filter(Boolean));
+  const ordenadas = [...ctx.frases.filter((f) => daIdeia.has(f.evidencia)), ...ctx.frases.filter((f) => !daIdeia.has(f.evidencia))];
+  return ordenadas
+    .slice(0, MAX_FRASES_ENXUTO)
+    .map((f) => `- "${f.frase}" (${f.evidencia}; ${f.tema})`)
+    .join("\n");
+}
+
+function linhaTamanhoEnxuta(d: Conceito): string {
+  if (d.midia === "estatico")
+    return `Estático: os 3 ganchos são 3 títulos de até ${ESCRITA.palavrasMaxTituloEstatico} palavras; nas partes, o texto de apoio curto na imagem; a legenda do anúncio (título e texto principal) e a descrição da imagem na direção de cena.`;
+  if (d.midia === "carrossel") return "Carrossel: de 3 a 6 cartões, cada um com uma ideia; o primeiro funciona como gancho.";
+  const segundos = segundosMaximos(d.duracao);
+  const corpo = segundos
+    ? ` O texto depois dos 3 ganchos (todas as partes somadas) tem no máximo ${Math.floor(segundos * PALAVRAS_POR_SEGUNDO)} palavras (${segundos} s a ${String(PALAVRAS_POR_SEGUNDO).replace(".", ",")} por segundo): conte antes de entregar e, se passar, corte.`
+    : "";
+  return `Tamanho: cada gancho mira em até 12 palavras, ${ESCRITA.palavrasMaxGancho} no máximo.${corpo}`;
+}
+
+function pedidoEnxuto(
+  ctx: Contexto,
+  d: Conceito,
+  instrucao: string | null,
+  estrutura: Estrutura | null,
+  formato: FormatoAnuncio | null,
+  apoio: Apoio,
+): string {
+  const referencias = referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem);
+  const doFormato = formato ? apoio.referencias.filter((r) => r.formatoAnuncioId === formato.id && r.ativa).length : null;
+  const provisorio = formato && doFormato !== null && doFormato < REFERENCIAS_PARA_FIRMAR;
+  const daEstrutura = d.midia.startsWith("video") && Boolean(formato?.usaEstrutura && estrutura);
+  const forma = d.formaCta ? FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta : null;
+  // A parte CTA ganha a instrução daqui: a do esqueleto repete o método e fala de "conceito".
+  const partes = partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formato)).map((p) =>
+    p.rotulo === "CTA"
+      ? {
+          ...p,
+          instrucao: `Continua o que acabou de ser dito, na voz de quem fala e para a pessoa deste anúncio, e diz o próximo passo concreto: o que ela encontra depois do clique e o que faz lá.${forma ? ` Forma: ${forma}.` : ""} Filtro de público e nome do botão só quando ajudam.`,
+        }
+      : p,
+  );
+  const fatos = fatosDoProduto(d, ctx.ficha, true);
+  const dossie = dossieDoConceito(ctx, d, true);
+  const frases = frasesDaIdeia(ctx, d);
+  // Seções separadas por linha em branco; dentro de cada uma, a linha que não se aplica some.
+  const secoes: string[][] = [
+    ["Escreva este anúncio."],
+    [
+      "A IDEIA APROVADA",
+      `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}`,
+      d.persona ? `Pessoa: ${d.persona}` : "",
+      `Público: ${d.publico} (${d.consciencia})`,
+      d.motivo
+        ? `O que move esta pessoa${d.tipoMotivo ? ` (${TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo})` : ""}: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}`
+        : "",
+      `Ângulo: ${d.angulo}`,
+      d.situacao ? `Situação que a pessoa vive: ${d.situacao}` : "",
+      d.provaAMostrar ? `O que se vê ou se prova: ${d.provaAMostrar}` : "",
+      d.falaQueAbre
+        ? `Fala do público que abre a ideia${d.falaQueAbreEvidencia ? ` (${d.falaQueAbreEvidencia})` : ""}: "${d.falaQueAbre}"${d.falaVerificada === false ? " (não achada no trecho da evidência: use como inspiração, não como citação)" : ""}`
+        : "",
+      d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
+      `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}`,
+      `Começo do gancho aprovado (a ideia do gancho; ajuste a abertura ao formato): ${d.inicioGancho}`,
+      `Promessa: ${d.promessa}`,
+      // "Por quê" fica fora: é a justificativa para o diretor de criação e costuma trazer palavras nossas.
+    ],
+    [
+      "O FORMATO",
+      formato ? `${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
+      provisorio
+        ? doFormato
+          ? `Formato provisório: só ${doFormato} roteiro(s) de referência. O esqueleto e os padrões dele ainda são rascunho: apoie-se mais nas referências.`
+          : "Formato provisório: ainda sem roteiro de referência. Siga o esqueleto e o como executar sem tratá-los como fórmula."
+        : "",
+      mesmaPergunta(formato)
+        ? "Ganchos deste formato: os 3 ganchos são a MESMA pergunta do público, dita de 3 jeitos (outras palavras, outro jeito de chegar a ela: lida da caixinha, dita por quem pergunta, com o nome de quem responde). Em mecanismosGanchos, o mesmo mecanismo nos 3. O texto começa pela resposta, sem repetir a pergunta."
+        : "",
+      // Só o nome da estrutura: a descrição dela fala de "conceito".
+      daEstrutura ? `Forma da história: ${estrutura!.nome}. As partes abaixo são as dela; o formato diz só como gravar.` : "",
+      "Depois dos 3 ganchos, escreva estas partes, nesta ordem e com estes rótulos exatos:",
+      ...partes.map(
+        (p, i) => `${i + 1}. ${p.rotulo}${p.opcional ? " (opcional: escreva só se a ideia pedir; se não, deixe a parte fora, sem o rótulo)" : ""}: ${p.instrucao}`,
+      ),
+      linhaTamanhoEnxuta(d),
+    ],
+    [blocoReferenciasEnxuto(referencias, apoio.nomeDoFormato)],
+    [
+      formato?.ficha?.trim()
+        ? `PADRÕES DO FORMATO ${formato.nome} (tirados dos roteiros de referência do Breno; apoio às referências: quando discordarem, valem as referências; siga a forma, nunca o assunto):\n${padroesEnxutos(formato.ficha, daEstrutura)}`
+        : "",
+    ],
+    [
+      "O QUE PODE E O QUE NÃO PODE SER AFIRMADO",
+      fatos?.texto ??
+        "Sem produto definido: fato da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto) só das evidências abaixo, com o código (E1...) em fatosUsados.",
+      "Quem fala e a cena são livres: porta-voz em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), situação vivida, cliente encenado, reação e demonstração. Se o formato pressupõe uma situação (caixinha, conversa, resposta a comentário), escreva como se tivesse acontecido. O limite é só o fato da oferta.",
+      "Pergunta ou objeção cuja resposta depende de algo a confirmar, ou que não está nos fatos, fica fora do texto.",
+      'Fala de resultado ou satisfação ("resolveu", "fiquei satisfeita") só vira prova ou depoimento quando a evidência é sobre o produto do cliente; de quem usou outra ferramenta ou fez por conta própria, dá só a dor e a situação.',
+      "Marca de outra empresa (ferramenta, app, plataforma, concorrente) não aparece no texto: use a categoria. A marca do cliente pode.",
+    ],
+    [
+      "O QUE A PESQUISA TRAZ DESTA IDEIA",
+      dossie ? `Evidências:\n${dossie}` : "Nenhuma evidência citada.",
+      frases ? `Frases literais do público (use quando servir):\n${frases}` : "",
+    ],
+    [instrucao ? `Ajuste pedido pelo Breno nesta versão: ${instrucao}` : ""],
+  ];
+  return secoes
+    .map((linhas) => linhas.filter(Boolean).join("\n"))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 function paramsRoteiro(
   ctx: Contexto,
   d: Conceito,
@@ -690,7 +917,19 @@ function paramsRoteiro(
   estrutura: Estrutura | null,
   formato: FormatoAnuncio | null,
   apoio: Apoio,
+  pedido: VersaoPedido = "atual",
 ): Anthropic.MessageCreateParamsNonStreaming {
+  if (pedido === "enxuto") {
+    return {
+      model: ESCRITA.modelo,
+      max_tokens: ESCRITA.maxTokensRoteiro,
+      system: ctx.sistemaEnxuto,
+      output_config: { effort: "medium", format: zodOutputFormat(SaidaRoteiroEnxuta) },
+      messages: [
+        { role: "user", content: pedidoEnxuto(ctx, d, instrucao, estrutura, formato, apoio) + blocoGanchoFixo(ganchoFixoDe(ctx, d), mesmaPergunta(formato)) },
+      ],
+    };
+  }
   return {
     model: ESCRITA.modelo,
     max_tokens: ESCRITA.maxTokensRoteiro,
@@ -730,9 +969,10 @@ function blocoGanchoFixo(gancho: string | null, mesma = false): string {
 
 // Dossiê do conceito (D69, item 5): só as evidências citadas no conceito (as de base e a da fala que abre), mais a
 // campanha quando houver, no lugar de todas as evidências da análise.
-function dossieDoConceito(ctx: Contexto, d: Conceito): string {
+function dossieDoConceito(ctx: Contexto, d: Conceito, curto = false): string {
   const codigos = [...new Set([...((d.evidencias as string[]) ?? []), d.falaQueAbreEvidencia ?? ""].filter(Boolean))];
-  return [...codigos.map((k) => ctx.evidenciaPorCodigo.get(k)).filter(Boolean), ctx.campanha].filter(Boolean).join("\n\n");
+  const porCodigo = curto ? ctx.trechoPorCodigo : ctx.evidenciaPorCodigo;
+  return [...codigos.map((k) => porCodigo.get(k)).filter(Boolean), ctx.campanha].filter(Boolean).join("\n\n");
 }
 
 // Evidências que a checagem pelo Claude recebe. Padrão desde 2026-12-01 (D69): o dossiê do conceito, porque os fatos
@@ -775,6 +1015,21 @@ function lerJson<T>(resposta: Anthropic.Message, schema: z.ZodType<T>): T {
 }
 
 // Estrutura de cada conceito (D63; nos conceitos antigos, a estrutura da D32). Vale mesmo se foi arquivada depois.
+// Prévia sem custo do que o redator recebe (D74): o texto de sistema e o pedido de um conceito, na versão escolhida e
+// com o método dado (sem método, o gravado no lote). Para conferir o pedido e estimar o teste às cegas.
+export async function previaDoPedido(conceitoId: string, pedido: VersaoPedido, usados: MetodosUsados = {}) {
+  const db = await getDb();
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
+  const { contexto } = await montarContexto(d.loteId, usados);
+  const estrutura = (await estruturasDosConceitos([d]))(d);
+  const { formatoDe, apoio } = await formatosDosConceitos();
+  const p = paramsRoteiro(contexto, d, null, estrutura, formatoDe(d), apoio, pedido);
+  const sistema = (p.system as Anthropic.TextBlockParam[]).map((b) => b.text).join("\n\n");
+  const mensagem = String(p.messages[0].content);
+  return { sistema, mensagem, tokensEntrada: tokensDe(sistema.length + mensagem.length) };
+}
+
 async function estruturasDosConceitos(lista: Conceito[]): Promise<(d: Conceito) => Estrutura | null> {
   void lista;
   const todas = new Map((await listarEstruturas()).map((e) => [e.id, e]));
@@ -810,10 +1065,14 @@ async function formatosDosConceitos(): Promise<{ formatoDe: (d: Conceito) => For
 
 // ---------- Estimativa ----------
 
-export async function estimarEscrita(loteId: string, quantidade: number, usados: MetodosUsados = {}) {
+export async function estimarEscrita(loteId: string, quantidade: number, usados: MetodosUsados = {}, pedido: VersaoPedido = ESCRITA.pedidoPadrao) {
   const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
-  const tokensSistema = tokensDe(contexto.sistema.map((b) => b.text).join("").length);
+  // Pedido enxuto (D74): sistema curto, mais o dossiê, as frases do público e os fatos de cada roteiro (até 2.500 tokens).
+  const tokensSistema =
+    pedido === "enxuto"
+      ? tokensDe(contexto.sistemaEnxuto.map((b) => b.text).join("").length) + 2500
+      : tokensDe(contexto.sistema.map((b) => b.text).join("").length);
   // Evidências da checagem: o maior dossiê do lote (ou todas, se algum conceito não tem produto).
   const db = await getDb();
   const doLote = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId));
@@ -1010,6 +1269,8 @@ type Parametros = {
   modo: "imediato" | "lote";
   instrucao?: string | null;
   batchId?: string;
+  // Versão do pedido do redator (D74). Sem ela (execução anterior), "atual".
+  pedido?: VersaoPedido;
 } & MetodosUsados;
 
 function criarConsumo() {
@@ -1071,7 +1332,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const doFormato = partesDoFormato(formatoDe(d));
       if (doFormato) registrar("nota", `Partes do formato ${formatoDe(d)?.nome}: ${doFormato.map((x) => x.rotulo).join(", ")}.`);
       else if (estrutura) registrar("nota", `Conceito antigo, sem formato: estrutura ${estrutura.nome}.`);
-      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura, formatoDe(d), apoio), {
+      const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura, formatoDe(d), apoio, par.pedido ?? "atual"), {
         signal: controle.signal,
       });
       streamAtual = stream;
@@ -1171,7 +1432,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const batch = await anthropic.messages.batches.create({
         requests: lista.map((d) => ({
           custom_id: d.id,
-          params: paramsRoteiro(contexto, d, par.instrucao ?? null, estruturaDe(d), formatoDe(d), apoio),
+          params: paramsRoteiro(contexto, d, par.instrucao ?? null, estruturaDe(d), formatoDe(d), apoio, par.pedido ?? "atual"),
         })),
       });
       batchId = batch.id;

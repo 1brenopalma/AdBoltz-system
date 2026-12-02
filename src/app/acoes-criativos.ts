@@ -456,6 +456,8 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
         conceitoIds: pendentes,
         modo,
         ...usados,
+        // Versão do pedido do redator (D74, item 10).
+        pedido: ESCRITA.pedidoPadrao,
         tetoUsd: modo === "lote" ? estimativa.loteMax : Math.min(ESCRITA.tetoUsd, estimativa.imediatoMax),
       },
     }, [cargaDoRoteiro()]);
@@ -483,6 +485,7 @@ export async function reescreverRoteiro(conceitoId: string, instrucao: string) {
         modo: "imediato",
         ...usados,
         instrucao: instrucao.trim().slice(0, 1500) || null,
+        pedido: ESCRITA.pedidoPadrao,
         tetoUsd: estimativa.imediatoMax,
       },
     }, [cargaDoRoteiro()]);
