@@ -16,12 +16,14 @@ export async function estimarRefazerFicha(formatoId: string): Promise<PreviaFich
   return estimarFichaDoFormato(formatoId);
 }
 
-export async function iniciarRefazerFicha(formatoId: string): Promise<{ id: string }> {
+// `tetoMaximo`: o teto que o Breno aprovou, quando é menor que o calculado pela prévia.
+export async function iniciarRefazerFicha(formatoId: string, tetoMaximo?: number): Promise<{ id: string }> {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
   const db = await getDb();
   const [rodando] = await db.select({ id: curadorias.id }).from(curadorias).where(eq(curadorias.status, "rodando"));
   if (rodando) throw new Error("Já há uma curadoria rodando. Espere terminar.");
   const previa = await estimarFichaDoFormato(formatoId);
+  const teto = Math.min(previa.tetoUsd, tetoMaximo ?? Infinity);
   const [linha] = await db
     .insert(curadorias)
     .values({
@@ -29,17 +31,18 @@ export async function iniciarRefazerFicha(formatoId: string): Promise<{ id: stri
       tipo: "ficha_formato",
       status: "rodando",
       modelo: CURADORIA.modelo,
-      tetoUsd: previa.tetoUsd,
+      tetoUsd: teto,
       parametros: { roteiros: previa.roteiros, anotar: previa.anotar, ...paraParametros(await versaoDoCodigo()) },
     })
     .returning({ id: curadorias.id });
   after(async () => {
     try {
-      const r = await refazerFichaDoFormato(formatoId, previa.tetoUsd);
+      const r = await refazerFichaDoFormato(formatoId, teto);
       const resumo = [
         r.fichas.length ? `Ficha reescrita: ${r.fichas.join(", ")}.` : "A ficha não foi reescrita.",
         r.notasAnotadas ? `${r.notasAnotadas} roteiro(s) anotado(s).` : "",
-        r.parouNoTeto ? `Parou no teto de ${usd(previa.tetoUsd)}.` : "",
+        r.evitarTirados.length ? `Tirados do O que evitar: ${r.evitarTirados.join("; ")}.` : "",
+        r.parouNoTeto ? `Parou no teto de ${usd(teto)}.` : "",
         r.falhas.length ? `Falhas: ${r.falhas.join("; ")}` : "",
       ]
         .filter(Boolean)
