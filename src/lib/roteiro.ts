@@ -212,8 +212,24 @@ function segundosMaximos(duracao: string | null | undefined): number | null {
   return numeros ? Number(numeros[numeros.length - 1]) : null;
 }
 
-function checarPorCodigo(formato: string, c: ConteudoRoteiro, corpusFatos: string, esperadas: Parte[], duracao: string | null = null): ItemChecagem[] {
+function checarPorCodigo(
+  formato: string,
+  c: ConteudoRoteiro,
+  corpusFatos: string,
+  esperadas: Parte[],
+  opcoes: { duracao?: string | null; ganchoFixo?: string | null } = {},
+): ItemChecagem[] {
+  const { duracao = null, ganchoFixo = null } = opcoes;
   const itens: ItemChecagem[] = [];
+  // Gancho do Breno (D71, item 4): o H1 tem que ser ele, palavra por palavra.
+  if (ganchoFixo) {
+    const igual = ganchoComparavel(c.ganchos[0] ?? "") === ganchoComparavel(ganchoFixo);
+    itens.push({
+      regra: "H1 é o gancho do Breno",
+      ok: igual,
+      detalhe: igual ? `"${ganchoFixo}"` : `O H1 veio "${c.ganchos[0] ?? ""}"; o pedido era "${ganchoFixo}".`,
+    });
+  }
   const noAr = [...c.ganchos, ...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n");
 
   // As partes vieram na ordem e com os rótulos da estrutura, e nenhuma está vazia?
@@ -386,7 +402,21 @@ type Contexto = {
   compliance: string | null;
   // Ficha do produto do cliente (D69): o produto de cada conceito e os fatos que o roteiro pode afirmar.
   ficha: { produtos: ProdutoNaTela[]; itens: ItemNaTela[] };
+  // Gancho do Breno do lote (D71, item 4): vira o H1 palavra por palavra nos conceitos que abrem com ele.
+  ganchoFixo: string | null;
 };
+
+// O gancho do Breno vale para o conceito enquanto o começo do gancho dele for esse gancho (se o Breno trocar o começo
+// do gancho no cartão, o conceito volta à regra de sempre).
+export function ganchoFixoDe(ctx: { ganchoFixo: string | null }, d: { inicioGancho: string }): string | null {
+  const g = ctx.ganchoFixo?.trim();
+  return g && d.inicioGancho.trim() === g ? g : null;
+}
+
+// Texto comparável do gancho: espaços juntos e sem a pontuação do fim.
+function ganchoComparavel(t: string): string {
+  return t.replace(/\s+/g, " ").trim().replace(/[.!?…]+$/u, "");
+}
 
 // Fatos do produto do conceito para a escrita e a checagem (D69, parte 6): os itens que podem ser prometidos do produto e
 // os que valem para todos, com códigos IF1, IF2...; o que não pode ser afirmado vai listado à parte. Nulo quando o
@@ -489,7 +519,16 @@ async function montarContexto(
   const corpusFatos = [textoEvidencias, cliente?.descricao ?? "", cliente?.site ?? ""].join("\n");
   const ficha = await fichaDoCliente(lote.clienteId);
   return {
-    contexto: { sistema, corpusFatos, textoEvidencias, evidenciaPorCodigo, campanha: campanha || null, compliance, ficha },
+    contexto: {
+      sistema,
+      corpusFatos,
+      textoEvidencias,
+      evidenciaPorCodigo,
+      campanha: campanha || null,
+      compliance,
+      ficha,
+      ganchoFixo: (lote.pedido as { ganchoFixo?: string | null } | null)?.ganchoFixo?.trim() || null,
+    },
     clienteId: lote.clienteId,
   };
 }
@@ -576,10 +615,22 @@ function paramsRoteiro(
           referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem),
           apoio.nomeDoFormato,
           fatosDoProduto(d, ctx.ficha),
-        ),
+        ) + blocoGanchoFixo(ganchoFixoDe(ctx, d)),
       },
     ],
   };
+}
+
+// Gancho do Breno (D71, item 4): o H1 é ele, palavra por palavra; H2 e H3 com outros mecanismos.
+function blocoGanchoFixo(gancho: string | null): string {
+  if (!gancho) return "";
+  return [
+    "",
+    "GANCHO DO BRENO (vale acima da linha \"Começo do gancho aprovado\"):",
+    `- O H1 é exatamente esta frase, palavra por palavra, sem mudar nem acrescentar nada: "${gancho}"`,
+    "- Em mecanismosGanchos, o primeiro é o mecanismo dessa frase. H2 e H3 usam mecanismos diferentes do H1 e entre si.",
+    "- Na direção de cena, a primeira linha é a fala do H1 igual a ela.",
+  ].join("\n");
 }
 
 // Dossiê do conceito (D69, item 5): só as evidências citadas no conceito (as de base e a da fala que abre), mais a
@@ -761,7 +812,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
     {
       regra: "Escrito no chat",
       ok: false,
@@ -791,8 +842,7 @@ export async function guardarVersaoEditada(roteiroId: string, conteudo: Conteudo
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}
-${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
     {
       regra: "Sem checagem pelo Claude",
       ok: true,
@@ -902,7 +952,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), d.duracao),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = gasto() - antes;
@@ -1031,7 +1081,7 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), d.duracao),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {

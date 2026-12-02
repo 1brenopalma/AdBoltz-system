@@ -35,7 +35,7 @@ export function FormConceitos({
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
   // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
-  personas?: { nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
+  personas?: { id: string; nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
   editarPersonas?: string;
 }) {
   const [quantidade, setQuantidade] = useState(8);
@@ -48,13 +48,19 @@ export function FormConceitos({
   const [durs, setDurs] = useState<string[]>([...duracoes]);
   const [observacao, setObservacao] = useState("");
   const [campanhaId, setCampanhaId] = useState("");
+  // Persona e gancho fixos (D71, item 4): opcionais; com algum deles, o lote não tem exploração.
+  const [personaFixaId, setPersonaFixaId] = useState("");
+  const [ganchoFixo, setGanchoFixo] = useState("");
+  const fixo = Boolean(personaFixaId || ganchoFixo.trim());
   const [maximo, setMaximo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
   const usd = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
   const pedido = (): Pedido => ({
     quantidade,
-    exploracao,
+    exploracao: fixo ? 0 : exploracao,
+    personaFixaId: personaFixaId || null,
+    ganchoFixo: ganchoFixo.trim() || null,
     midias: fmts,
     formatosAnuncio: fas,
     duracoes: durs,
@@ -78,7 +84,7 @@ export function FormConceitos({
     return () => {
       vivo = false;
     };
-  }, [campanhaId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta muda o texto do pedido de forma relevante
+  }, [campanhaId, personaFixaId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta e a persona fixa mudam o texto do pedido de forma relevante
 
   if (desabilitado) {
     return (
@@ -116,6 +122,9 @@ export function FormConceitos({
             <span>Cada conceito aprovado vira um roteiro</span>
             <span>10</span>
           </div>
+          {fixo ? (
+            <p className="pt-1 text-xs leading-5 text-zinc-500">Com persona ou gancho fixos, o lote não tem conceitos de exploração: vale o seu pedido.</p>
+          ) : (
           <label className="flex flex-wrap items-center gap-2 pt-1">
             <span className="text-zinc-700">Conceitos de exploração</span>
             <input
@@ -132,6 +141,7 @@ export function FormConceitos({
               Os outros seguem as dores fortes.
             </span>
           </label>
+          )}
         </div>
 
         <label className="block space-y-2">
@@ -243,6 +253,39 @@ export function FormConceitos({
           </ul>
         </details>
       )}
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="block space-y-2">
+          <span className={ROTULO}>
+            Persona fixa <span className="font-normal text-zinc-400">(opcional)</span>
+          </span>
+          <Lista
+            value={personaFixaId}
+            onChange={(v) => {
+              setMaximo(null);
+              setPersonaFixaId(v);
+            }}
+            opcoes={[
+              { valor: "", nome: "Nenhuma: o lote escolhe" },
+              ...(personas ?? []).map((p) => ({ valor: p.id, nome: `${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
+            ]}
+          />
+          <span className="block text-xs leading-5 text-zinc-500">Todos os conceitos falam com ela, qualquer que seja a força.</span>
+        </label>
+        <label className="block space-y-2">
+          <span className={ROTULO}>
+            Gancho fixo <span className="font-normal text-zinc-400">(opcional)</span>
+          </span>
+          <input
+            value={ganchoFixo}
+            onChange={(e) => setGanchoFixo(e.target.value)}
+            maxLength={300}
+            placeholder="A frase falada que abre todos os conceitos"
+            className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2"
+          />
+          <span className="block text-xs leading-5 text-zinc-500">Vira o primeiro gancho de cada roteiro, palavra por palavra. Os conceitos variam motivo, estrutura e situação.</span>
+        </label>
+      </div>
 
       <label className="block space-y-2">
         <span className={ROTULO}>

@@ -72,6 +72,10 @@ export type PedidoLote = {
   // Conceitos de exploração (D66, D69): testam motivos de força média que ainda não tiveram conceito neste cliente.
   // Padrão: 2 em 10. Lotes anteriores não têm (nenhum).
   exploracao?: number;
+  // Persona e gancho fixos (D71, item 4): todos os conceitos falam com essa persona e abrem com esse gancho, que vira
+  // o H1 palavra por palavra. O pedido do Breno vale acima das regras de força e de exploração do lote automático.
+  personaFixaId?: string | null;
+  ganchoFixo?: string | null;
   observacao: string;
 };
 
@@ -151,7 +155,8 @@ Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
 O gancho começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."): não é como alguém fala. Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras do gancho.
 Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
-Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.`;
+Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.
+Se o PEDIDO trouxer PERSONA FIXA ou GANCHO FIXO, é pedido direto do Breno e vale acima das regras de força e de exploração: todos os criativos falam com a persona fixa (mesmo de força baixa ou hipótese) e abrem com o gancho fixo. A diversidade fica no motivo, na estrutura e na situação: nenhum motivo, estrutura ou situação se repete. Os outros limites de variedade continuam.`;
 
 // Estruturas narrativas com códigos curtos para o Claude (S1, S2...), na ordem da biblioteca (D63).
 export function codigosDasEstruturas(lista: Estrutura[]): { codigo: string; estrutura: Estrutura }[] {
@@ -235,17 +240,30 @@ export async function motivosJaUsados(clienteId: string, excetoLoteId?: string):
   return [...new Set(linhas.filter((l) => l.motivo && l.loteId !== excetoLoteId).map((l) => l.motivo!.trim()))];
 }
 
+// Persona fixa do pedido (D71, item 4): deixa só ela nas personas do pedido, qualquer que seja a força, e a devolve.
+export async function aplicarPersonaFixa(clienteId: string, analise: AnaliseGuardada, personaFixaId?: string | null): Promise<PersonaDoPedido | null> {
+  if (!personaFixaId) return null;
+  const linha = (await personasAtivas(clienteId)).find((p) => p.id === personaFixaId);
+  const fixa = linha ? ((analise.personas ?? []) as PersonaDoPedido[]).find((p) => p.nome === linha.nome) : null;
+  if (!fixa) throw new Error("A persona escolhida não está entre as ativas do cliente.");
+  analise.personas = [fixa];
+  return fixa;
+}
+
 // Motivos e ficha do pedido (D69, partes 4 e 5): os mesmos na estimativa e na execução.
 // `semHipotese`: lote sem exploração, em que persona hipótese não entra; os motivos dela também ficam de fora.
+// `soPersonaId`: lote de persona fixa (D71, item 4): só os motivos dessa persona e os da análise.
 export async function motivosEFicha(
   clienteId: string,
   analise: AnaliseGuardada,
   excetoLoteId?: string,
-  opcoes: { semHipotese?: boolean } = {},
+  opcoes: { semHipotese?: boolean; soPersonaId?: string | null } = {},
 ): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
   const codigoDoId = new Map(Object.entries(analise.codigos ?? {}).map(([codigo, id]) => [id, codigo]));
   const fora = opcoes.semHipotese ? await idsDePersonasHipotese(clienteId) : new Set<string>();
-  const personas = (await personasAtivas(clienteId)).filter((p) => !fora.has(p.id)).map((p) => ({
+  const personas = (await personasAtivas(clienteId))
+    .filter((p) => !fora.has(p.id) && (!opcoes.soPersonaId || p.id === opcoes.soPersonaId))
+    .map((p) => ({
     id: p.id,
     nome: p.nome,
     forca: p.forca,
@@ -276,6 +294,8 @@ export function textoDoPedido(args: {
   // Motivos numerados (M1, M2...) e a ficha do produto (D69).
   motivos: Motivo[];
   ficha: FichaDoPedido;
+  // Nome da persona fixa do pedido (D71, item 4).
+  personaFixa?: string | null;
 }): string {
   const { codigos: _codigos, ...analiseSemCodigos } = args.analise;
   void _codigos;
@@ -324,7 +344,18 @@ export function textoDoPedido(args: {
       : "# FICHA DO PRODUTO\nEste cliente ainda não tem ficha: deixe produto, ligacao e ligacaoItens vazios; fatos da oferta só da análise.\n",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos (menos, se faltarem motivos sem repetir).`,
-    `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (motivo de força média que ainda não teve conceito neste cliente, ou persona de força média, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelos motivos de força alta primeiro.`,
+    ...(args.personaFixa || args.pedido.ganchoFixo
+      ? [
+          args.personaFixa ? `PERSONA FIXA: todos os criativos falam com a persona "${args.personaFixa}" (campo persona com esse nome). Escolha os motivos da lista que essa persona vive.` : "",
+          args.pedido.ganchoFixo
+            ? `GANCHO FIXO: todos os criativos abrem com este gancho do Breno, palavra por palavra: "${args.pedido.ganchoFixo}". Em inicioGancho, copie-o igual; em tipoGancho, a chave do mecanismo dele. Ele vira o primeiro gancho do roteiro; os outros dois o redator escreve com outros mecanismos.`
+            : "",
+          "Sem conceitos de exploração (exploracao = false em todos): é pedido do Breno, e a regra de força e de exploração não vale.",
+          "Cada criativo com motivo, estrutura e situação diferentes dos outros.",
+        ].filter(Boolean)
+      : [
+          `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (motivo de força média que ainda não teve conceito neste cliente, ou persona de força média, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelos motivos de força alta primeiro.`,
+        ]),
     `Mídias permitidas: ${midias}.`,
     `Durações de vídeo permitidas: ${args.pedido.duracoes.join(", ") || "qualquer"}.`,
     textoDosLimites(limitesDeVariedade(args.pedido.quantidade)),
@@ -377,6 +408,8 @@ export function conferirLote(
   exploracao: { pedidos: number } = { pedidos: 0 },
   // A lista de motivos do pedido (D69): repetição, tipos, força média antes de acabar a alta, exploração.
   motivos: Motivo[] = [],
+  // Lote de persona ou gancho fixos (D71, item 4): o mecanismo é o do gancho do Breno em todos e a persona é a dele.
+  fixos: { persona?: boolean; gancho?: boolean } = {},
 ): string[] {
   const avisos: string[] = [];
   const contar = (valores: (string | null)[]) => {
@@ -397,7 +430,11 @@ export function conferirLote(
   }
   const ctas = acima(contar(lista.map((c) => c.formaCta)), l.porFormaCta);
   if (ctas.length) avisos.push(`Forma de CTA repetida demais (máximo ${l.porFormaCta}): ${ctas.join(", ")}.`);
-  const mecanismos = acima(contar(lista.map((c) => c.mecanismo)), l.porMecanismo);
+  const mecanismos = fixos.gancho ? [] : acima(contar(lista.map((c) => c.mecanismo)), l.porMecanismo);
+  if (fixos.gancho || fixos.persona) {
+    const situacoes = acima(contar(lista.map((c) => c.situacao || null)), 1);
+    if (situacoes.length) avisos.push(`Situação repetida no lote: ${situacoes.length} situação(ões) aparecem em mais de um conceito.`);
+  }
   if (mecanismos.length) avisos.push(`Mecanismo de gancho repetido demais (máximo ${l.porMecanismo}): ${mecanismos.join(", ")}.`);
   const foraDaLista = lista.filter((c) => !c.mecanismo).length + lista.filter((c) => !c.formaCta).length;
   if (foraDaLista) avisos.push(`${foraDaLista} mecanismo(s) de gancho ou forma(s) de CTA vieram fora da lista fixa.`);
@@ -435,7 +472,7 @@ export function conferirLote(
   if (explorando.length !== exploracao.pedidos) avisos.push(`Exploração: o pedido era ${exploracao.pedidos} conceito(s), vieram ${explorando.length}.`);
   const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media" && !c.personaHipotese).length;
   if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de motivo nem de persona de força média ou hipótese.`);
-  const hipoteseFora = lista.filter((c) => c.personaHipotese && !c.exploracao).length;
+  const hipoteseFora = fixos.persona ? 0 : lista.filter((c) => c.personaHipotese && !c.exploracao).length;
   if (hipoteseFora) avisos.push(`${hipoteseFora} conceito(s) fora da exploração falam com persona marcada como hipótese, que só vai para exploração.`);
   const repetidoDeAntes = explorando.filter((c) => c.personaForca !== "media" && c.motivo && porCodigo.get(c.motivo)?.jaUsado).length;
   if (repetidoDeAntes) avisos.push(`${repetidoDeAntes} conceito(s) de exploração repetem um motivo que já teve conceito neste cliente.`);
@@ -533,8 +570,14 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     };
     // Personas: as ativas da tabela, na versão editada pelo Breno (D68); sem tabela, as da análise.
     const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada);
+    // Persona fixa (D71, item 4): só ela no pedido, qualquer que seja a força; o pedido do Breno vale acima da regra.
+    const personaFixa = await aplicarPersonaFixa(lote.clienteId, analiseDoPedido, pedido.personaFixaId);
+    if (personaFixa) {
+      registrar("nota", `Persona fixa pelo Breno: ${personaFixa.nome}${personaFixa.hipotese ? " (hipótese)" : ""}.`);
+    }
+    if (pedido.ganchoFixo) registrar("nota", `Gancho fixo pelo Breno em todos os conceitos: "${pedido.ganchoFixo}".`);
     // Persona hipótese só entra em conceito de exploração: sem exploração no pedido, fica fora (com os motivos dela).
-    const semExploracao = (pedido.exploracao ?? 0) === 0;
+    const semExploracao = (pedido.exploracao ?? 0) === 0 && !personaFixa;
     const hipoteses = ((analiseDoPedido.personas ?? []) as PersonaDoPedido[]).filter((p) => p.hipotese);
     if (semExploracao && hipoteses.length) {
       analiseDoPedido.personas = ((analiseDoPedido.personas ?? []) as PersonaDoPedido[]).filter((p) => !p.hipotese);
@@ -549,7 +592,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       );
     }
     // Motivos numerados e ficha do produto (D69).
-    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id, { semHipotese: semExploracao });
+    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id, { semHipotese: semExploracao, soPersonaId: personaFixa ? pedido.personaFixaId : null });
     const tiposNaLista = new Set(motivos.map((m) => m.tipo)).size;
     registrar(
       "nota",
@@ -575,6 +618,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       campanha: await blocoCampanha(lote.campanhaId),
       motivos,
       ficha,
+      personaFixa: personaFixa?.nome ?? null,
     });
 
     // Quais códigos de evidência da análise são fala do público, para contar em cada conceito (D38).
@@ -631,8 +675,10 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
             .map((c) => ficha.itens.find((i) => i.codigo === c))
             .filter((i): i is FichaDoPedido["itens"][number] => Boolean(i && (!i.produtoId || i.produtoId === produto.id)))
         : [];
-      // Persona: a que o Claude escolheu; motivo de persona sem persona escolhida fala com a persona do motivo.
-      const nomePersona = (d.persona.trim() || (motivo?.origem.tipo === "persona" ? motivo.origem.persona : "")).toLowerCase();
+      // Persona: a fixa do Breno; senão, a que o Claude escolheu; motivo de persona sem persona escolhida fala com a persona do motivo.
+      const nomePersona = (personaFixa?.nome ?? (d.persona.trim() || (motivo?.origem.tipo === "persona" ? motivo.origem.persona : ""))).toLowerCase();
+      // Gancho fixo do Breno: vai igual em todos, mesmo se o Claude mexeu (D71, item 4).
+      const inicioGancho = pedido.ganchoFixo?.trim() || d.inicioGancho;
       doLote.push({
         estrutura: estrutura?.nome ?? null,
         formaCta,
@@ -645,7 +691,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
         forca: motivo?.forca ?? null,
         personaForca: personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.forca ?? null,
         personaHipotese: Boolean(personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.hipotese),
-        inicioGancho: d.inicioGancho,
+        inicioGancho,
         semLigacao: ficha.texto ? !produto || itensLigacao.length === 0 : null,
         palavrasInternas: palavrasInternas([d.angulo, d.situacao, d.provaAMostrar, d.falaQueAbre, d.promessa, d.inicioGancho, d.ligacao, d.porque].join("\n")),
       });
@@ -675,7 +721,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           angulo: d.angulo,
           // Mecanismo da lista fixa (chave); fora da lista, fica o texto que veio.
           tipoGancho: mecanismo ?? d.tipoGancho,
-          inicioGancho: d.inicioGancho,
+          inicioGancho,
           promessa: d.promessa,
           evidencias: d.evidencias,
           porque: d.porque,
@@ -688,7 +734,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           formaCta: formaCta ?? (d.formaCta.trim() || null),
           rotuloPersona: d.rotuloPersona.trim() || null,
           rotuloMotivo: d.rotuloMotivo.trim() || null,
-          exploracao: d.exploracao,
+          exploracao: personaFixa || pedido.ganchoFixo ? false : d.exploracao,
           // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
           estruturaId: estrutura?.id ?? null,
         });
@@ -727,7 +773,11 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     if (!cortada && salvas < pedido.quantidade) {
       registrar("aviso", `Vieram ${salvas} de ${pedido.quantidade} conceitos: faltaram motivos de força alta ou média sem repetir (${motivos.length} na lista).`);
     }
-    for (const aviso of conferirLote(doLote, limitesDeVariedade(salvas), { pedidos: pedido.exploracao ?? 0 }, motivos)) registrar("aviso", aviso);
+    for (const aviso of conferirLote(doLote, limitesDeVariedade(salvas), { pedidos: pedido.exploracao ?? 0 }, motivos, {
+      persona: Boolean(personaFixa),
+      gancho: Boolean(pedido.ganchoFixo),
+    }))
+      registrar("aviso", aviso);
     const resumo = `${salvas} conceitos propostos. Escolha o formato de cada um e aprove.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(CONCEITOS.modelo, consumo))}.`);
     await aguardar();

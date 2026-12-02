@@ -14,6 +14,7 @@ import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaM
 import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
 import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type BlocosMetodo } from "@/lib/metodo";
 import {
+  aplicarPersonaFixa,
   codigosDasEstruturas,
   custoMaximoConceitos,
   DURACOES,
@@ -73,11 +74,17 @@ function validarPedido(p: PedidoLote): PedidoLote {
   if (temVideo && duracoes.length === 0) throw new Error("Escolha pelo menos uma duração para os vídeos.");
   const formatosPedidos = (p.formatosAnuncio ?? []).filter((id) => typeof id === "string").slice(0, 200);
   const campanhaId = typeof p.campanhaId === "string" && p.campanhaId ? p.campanhaId : null;
+  // Persona e gancho fixos (D71, item 4): pedido direto do Breno, sem exploração.
+  const personaFixaId = typeof p.personaFixaId === "string" && /^[0-9a-f-]{36}$/i.test(p.personaFixaId) ? p.personaFixaId : null;
+  const ganchoFixo = typeof p.ganchoFixo === "string" ? p.ganchoFixo.replace(/\s+/g, " ").trim().slice(0, 300) || null : null;
   // Exploração (D66): padrão de 2 em 10; no máximo metade do lote, para a maior parte continuar nas dores fortes.
-  const exploracao = Math.min(Math.floor(quantidade / 2), Math.max(0, Math.round(Number(p.exploracao ?? quantidade / 5)) || 0));
+  const exploracao =
+    personaFixaId || ganchoFixo ? 0 : Math.min(Math.floor(quantidade / 2), Math.max(0, Math.round(Number(p.exploracao ?? quantidade / 5)) || 0));
   return {
     quantidade,
     exploracao,
+    personaFixaId,
+    ganchoFixo,
     midias,
     formatosAnuncio: formatosPedidos,
     duracoes,
@@ -87,13 +94,16 @@ function validarPedido(p: PedidoLote): PedidoLote {
 }
 
 // Estimativa do custo máximo da criação de conceitos, sem chamar a API.
-export async function estimarConceitos(clienteId: string, pedido: PedidoLote): Promise<number | null> {
+export async function estimarConceitos(clienteId: string, pedidoBruto: PedidoLote): Promise<number | null> {
+  const pedido = validarPedido(pedidoBruto);
   const { cliente, analise, maisAntigos } = await montarEntradaConceitos(clienteId);
   if (!cliente || !analise) return null;
   const global = await metodoGlobal();
   const doCliente = await metodoAtual(clienteId);
   const analiseDoPedido = await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada);
-  const { motivos, ficha } = await motivosEFicha(clienteId, analiseDoPedido);
+  // Persona fixa (D71, item 4): só ela no pedido.
+  const personaFixa = await aplicarPersonaFixa(clienteId, analiseDoPedido, pedido.personaFixaId);
+  const { motivos, ficha } = await motivosEFicha(clienteId, analiseDoPedido, undefined, { soPersonaId: pedido.personaFixaId });
   const texto = textoDoPedido({
     metodoGlobal: metodoParaConceitos(global),
     metodoCliente: doCliente?.texto ?? null,
@@ -107,6 +117,7 @@ export async function estimarConceitos(clienteId: string, pedido: PedidoLote): P
     campanha: await blocoCampanha(pedido.campanhaId),
     motivos,
     ficha,
+    personaFixa: personaFixa?.nome ?? null,
   });
   return custoMaximoConceitos(tokensDoTexto(texto));
 }

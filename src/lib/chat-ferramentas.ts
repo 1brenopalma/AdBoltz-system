@@ -319,12 +319,16 @@ export const FERRAMENTAS: Ferramenta[] = [
   }),
   definir({
     nome: "ver_lote",
-    descricao: "Os conceitos de um lote de criativos, com mídia, formato escolhido e sugerido, persona, ângulo, gancho, status e se já têm roteiro.",
+    descricao:
+      "Os conceitos de um lote de criativos, completos: mídia, formato escolhido e sugerido (com as alternativas), estrutura, persona, motivo (tipo e força), produto, ligação e os itens da ficha que a provam, situação, prova a mostrar, fala que abre (e se foi encontrada na evidência), quem fala, forma do CTA, ângulo, gancho, promessa, exploração, status e se já têm roteiro. Traz também a persona e o gancho fixos do lote, quando houver.",
     entrada: z.object({ loteId: id("do lote") }),
     rotulo: () => "Abrindo o lote de criativos",
     executar: async ({ loteId }) => {
       const db = await getDb();
       const lote = await clienteDoLote(loteId);
+      const ficha = await fichaDoCliente(lote.clienteId);
+      const nomeProduto = new Map(ficha.produtos.map((p) => [p.id, p.nome]));
+      const itemPorId = new Map(ficha.itens.map((i) => [i.id, i]));
       const lista = await db.select().from(conceitos).where(eq(conceitos.loteId, loteId)).orderBy(asc(conceitos.ordem));
       const formatos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f.nome]));
       const estruturasPorId = new Map((await listarEstruturas()).map((e) => [e.id, e.nome]));
@@ -353,7 +357,21 @@ export const FERRAMENTAS: Ferramenta[] = [
             motivo: d.motivo,
             tipoMotivo: d.tipoMotivo,
             forcaMotivo: d.forcaMotivo,
+            produto: d.produtoId ? nomeProduto.get(d.produtoId) ?? "(produto apagado)" : null,
             ligacao: d.ligacao,
+            itensDaLigacao: ((d.ligacaoItens as string[]) ?? []).map((i) => {
+              const it = itemPorId.get(i);
+              return it ? { id: i, tipo: TIPOS_ITEM[it.tipo as TipoItem]?.nome ?? it.tipo, texto: it.texto, situacao: it.situacao } : { id: i, apagado: true };
+            }),
+            exploracao: d.exploracao,
+            situacao: d.situacao,
+            provaAMostrar: d.provaAMostrar,
+            falaQueAbre: d.falaQueAbre ? { texto: d.falaQueAbre, evidencia: d.falaQueAbreEvidencia, encontradaNaEvidencia: d.falaVerificada } : null,
+            portaVoz: d.portaVoz,
+            formaCta: d.formaCta,
+            rotuloPersona: d.rotuloPersona,
+            rotuloMotivo: d.rotuloMotivo,
+            formatosAlternativos: ((d.formatosAlternativos as string[]) ?? []).map((f) => ({ id: f, nome: formatos.get(f) })),
             falasDoPublico: d.falasPublico,
             duracao: d.duracao,
             publico: d.publico,
@@ -910,10 +928,12 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "iniciar_conceitos",
     descricao:
-      "PAGA. Pede ao sistema um lote de conceitos (de 1 a 10) para o cliente, com persona, ângulo, gancho e formato sugerido, pelo fluxo normal (método, análise, aprendizado de formatos). Os conceitos ficam para o Breno revisar.",
+      "PAGA. Pede ao sistema um lote de conceitos (de 1 a 10) para o cliente pelo fluxo normal (método, análise, motivos, ficha do produto, estruturas, aprendizado de formatos): cada conceito sai completo, com motivo, produto e ligação, estrutura, formato sugerido, situação e fala que abre. Quando o Breno pedir conceitos para uma persona ou com um gancho dele (\"faça 3 conceitos para essa persona com este gancho\"), passe personaId (ver_personas) e ganchoFixo (o gancho dele, palavra por palavra): o pedido dele vale acima das regras de força e de exploração; os conceitos variam motivo, estrutura e situação, e o gancho vira o H1 de cada roteiro. Se faltarem motivos diferentes, o lote sai menor e os eventos avisam. Quando a execução terminar, mostre os conceitos com ver_lote antes de qualquer roteiro; aprovar, escolher o formato e escrever só quando o Breno pedir.",
     entrada: z.object({
       clienteId: id("do cliente"),
       quantidade: z.number().int().min(1).max(10),
+      personaId: id("da persona fixa (ativa)").optional().describe("Só quando o Breno escolher a persona"),
+      ganchoFixo: z.string().max(300).optional().describe("O gancho do Breno, copiado palavra por palavra"),
       midias: z.array(z.enum(["video", "estatico", "carrossel"])).min(1),
       duracoes: z.array(z.enum(DURACOES)).describe("Obrigatório se houver vídeo"),
       formatosAnuncio: z.array(z.string()).optional().describe("Ids dos formatos permitidos; vazio = todos os ativos"),
@@ -921,7 +941,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       observacao: z.string().optional().describe("Pedido do Breno para este lote"),
     }),
     rotulo: (e) => `Criação de ${e.quantidade} conceito(s)`,
-    estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
+    estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo }) => {
       const maximo = await estimarConceitos(clienteId, {
         quantidade,
         midias,
@@ -929,11 +949,17 @@ export const FERRAMENTAS: Ferramenta[] = [
         formatosAnuncio,
         campanhaId: campanhaId || null,
         observacao: observacao ?? "",
+        personaFixaId: personaId ?? null,
+        ganchoFixo: ganchoFixo ?? null,
       });
       if (maximo === null) throw new Error("O cliente ainda não tem análise. Rode a análise antes.");
-      return `Criação de ${quantidade} conceito(s) para ${await nomeDoCliente(clienteId)}: até ${usd(maximo)} (API do Claude).`;
+      const fixos = [
+        personaId ? `persona fixa “${(await personasAtuais(clienteId)).find((p) => p.id === personaId)?.nome ?? "?"}”` : "",
+        ganchoFixo ? `gancho fixo “${ganchoFixo.trim()}”` : "",
+      ].filter(Boolean);
+      return `Criação de ${quantidade} conceito(s) para ${await nomeDoCliente(clienteId)}${fixos.length ? `, com ${fixos.join(" e ")}` : ""}: até ${usd(maximo)} (API do Claude).`;
     },
-    executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao }) => {
+    executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo }) => {
       await iniciarConceitos(clienteId, {
         quantidade,
         midias,
@@ -941,6 +967,8 @@ export const FERRAMENTAS: Ferramenta[] = [
         formatosAnuncio,
         campanhaId: campanhaId || null,
         observacao: observacao ?? "",
+        personaFixaId: personaId ?? null,
+        ganchoFixo: ganchoFixo ?? null,
       });
       return execucaoIniciada(clienteId, ["conceitos"]);
     },
