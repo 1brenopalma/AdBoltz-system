@@ -26,7 +26,7 @@ import { metodoParaEscrita } from "@/lib/metodo";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { aberturaComRotulo, CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, PALAVRAS_MAX_ROTULO, type Mecanismo } from "@/lib/mecanismos";
-import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato } from "@/lib/formato-anuncio";
+import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato, REFERENCIAS_PARA_FIRMAR } from "@/lib/formato-anuncio";
 import { blocoReferencias, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
@@ -109,6 +109,14 @@ export const SaidaChecagem = z.object({
       deOutro: z.boolean().describe("true só se a evidência de onde a fala vem é de quem usou outra ferramenta, outra empresa ou fez por conta própria."),
     }),
   ),
+  // O corpo continua bem depois de cada gancho (D74): gancho que puxa assunto que o corpo não responde reprova.
+  corpoDepoisDoGancho: z.array(
+    z.object({
+      gancho: z.number().describe("1, 2 ou 3"),
+      explicacao: z.string(),
+      ok: z.boolean(),
+    }),
+  ),
   // Fatos do produto usados fora da ligação (D74): mais de um vira falta leve (aviso, sem reprovar).
   fatosForaDaLigacao: z.array(z.object({ codigo: z.string().describe("IF1, IF2..."), trecho: z.string() })),
   // Marca de terceiro no texto que vai ao ar (pedido do Breno, 2026-12-02): troca-se pela categoria.
@@ -151,14 +159,15 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra sete regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra oito regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
 3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
 4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.
 5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.
 6. Marca de terceiro: o texto que vai ao ar cita marca de terceiro (outra ferramenta, app, plataforma, rede, concorrente; por exemplo Gympass, Canva, Google)? Liste cada trecho, com a categoria que deveria entrar no lugar. A marca do cliente (MARCA DO CLIENTE) não conta. Lista vazia se não houver.
-7. Fatos além da ligação: liste cada fato dos FATOS DO PRODUTO que o texto usa e que NÃO está marcado "(da ligação)", com o código (IF1, IF2...) e o trecho do texto. Os marcados "(da ligação)" não entram. Sem FATOS DO PRODUTO, lista vazia.`;
+7. Fatos além da ligação: liste cada fato dos FATOS DO PRODUTO que o texto usa e que NÃO está marcado "(da ligação)", com o código (IF1, IF2...) e o trecho do texto. Os marcados "(da ligação)" não entram. Sem FATOS DO PRODUTO, lista vazia.
+8. Corpo depois de cada gancho: leia H1 seguido do texto completo, depois H2 e depois H3. O texto continua bem depois de cada um? Um item por gancho, com ok = false quando o gancho puxa um assunto, faz uma pergunta ou promete algo que o texto não responde, ou quando a primeira frase do texto não faz sentido logo depois dele.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -257,7 +266,8 @@ function checarPorCodigo(
 
   // As partes vieram na ordem e com os rótulos da estrutura, e nenhuma está vazia?
   const recebidas = c.partes.map((p) => p.rotulo.trim().toUpperCase());
-  const pedidas = esperadas.map((p) => p.rotulo);
+  // Parte opcional (D74) que não veio não conta; se veio, tem que estar no lugar dela.
+  const pedidas = esperadas.filter((p) => !p.opcional || recebidas.includes(p.rotulo)).map((p) => p.rotulo);
   const vazias = c.partes.filter((p) => p.falas.every((f) => !f.trim())).map((p) => p.rotulo);
   const estruturaOk = recebidas.join("|") === pedidas.join("|") && vazias.length === 0;
   itens.push({
@@ -405,6 +415,13 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
       detalhe: s.ganchoFalado.some((g) => !g.ok)
         ? s.ganchoFalado.filter((g) => !g.ok).map((f) => `H${f.gancho}: ${f.explicacao}`).join(" ")
         : "Todos começam com frase falada.",
+    },
+    {
+      regra: "O corpo continua depois de cada gancho",
+      ok: (s.corpoDepoisDoGancho ?? []).every((g) => g.ok),
+      detalhe: (s.corpoDepoisDoGancho ?? []).some((g) => !g.ok)
+        ? s.corpoDepoisDoGancho.filter((g) => !g.ok).map((g) => `H${g.gancho}: ${g.explicacao}`).join(" ")
+        : "Os 3 ganchos levam ao texto.",
     },
     {
       regra: "Resultado ou satisfação só do produto do cliente",
@@ -604,8 +621,11 @@ function pedidoDoRoteiro(
   referencias: Referencia[] = [],
   nomeDoFormato: (id: string | null) => string | null = () => null,
   fatos: { texto: string } | null = null,
+  // Roteiros de referência ativos do formato (D74): abaixo de REFERENCIAS_PARA_FIRMAR, o formato é provisório.
+  referenciasDoFormato: number | null = null,
 ): string {
   const esqueleto = partesDoFormato(formato);
+  const provisorio = formato && referenciasDoFormato !== null && referenciasDoFormato < REFERENCIAS_PARA_FIRMAR;
   const partes = partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formato));
   // Formato que é só um jeito de gravar, com conceito que tem estrutura: as partes vêm da estrutura (D63).
   const daEstrutura = d.midia.startsWith("video") && Boolean(formato?.usaEstrutura && estrutura);
@@ -618,13 +638,18 @@ function pedidoDoRoteiro(
           ? `\nEstrutura: ${estrutura.nome}.`
           : "",
     "Depois dos 3 ganchos, escreva estas partes, nesta ordem e com estes rótulos exatos:",
-    ...partes.map((p, i) => `${i + 1}. ${p.rotulo}: ${p.instrucao}`),
+    ...partes.map((p, i) => `${i + 1}. ${p.rotulo}${p.opcional ? " (opcional: escreva só se o conceito pedir; se não, deixe a parte fora, sem o rótulo)" : ""}: ${p.instrucao}`),
   ];
   return [
     "Escreva este criativo.",
     `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}`,
     blocoTamanho(d),
     formato ? `Formato do anúncio: ${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
+    provisorio
+      ? referenciasDoFormato
+        ? `Formato provisório: só ${referenciasDoFormato} roteiro(s) de referência. O esqueleto e a ficha dele ainda são rascunho: apoie-se mais nos roteiros de referência (forma, jeito de falar) do que na ficha.`
+        : "Formato provisório: ainda sem roteiro de referência. Siga o esqueleto e o como executar sem tratá-los como fórmula."
+      : "",
     mesmaPergunta(formato)
       ? "Ganchos deste formato: os 3 ganchos são a MESMA pergunta do público, dita de 3 jeitos (outras palavras, outro jeito de chegar a ela: lida da caixinha, dita por quem pergunta, com o nome de quem responde). Vale acima da regra de mecanismos diferentes: em mecanismosGanchos, o mesmo mecanismo nos 3. O corpo começa pela resposta, sem repetir a pergunta."
       : "",
@@ -682,6 +707,7 @@ function paramsRoteiro(
           referenciasDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem),
           apoio.nomeDoFormato,
           fatosDoProduto(d, ctx.ficha),
+          formato ? apoio.referencias.filter((r) => r.formatoAnuncioId === formato.id && r.ativa).length : null,
         ) + blocoGanchoFixo(ganchoFixoDe(ctx, d), mesmaPergunta(formato)),
       },
     ],

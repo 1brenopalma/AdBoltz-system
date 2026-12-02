@@ -5,7 +5,10 @@ import { formatosAnuncio, type FormatoAnuncio } from "@/db/schema";
 import { ESQUELETO_PADRAO, ESQUELETOS_INICIAIS } from "@/lib/esqueletos-iniciais";
 import { FORMATOS_INICIAIS, type MidiaDoFormato } from "@/lib/formatos-iniciais";
 
-export type ParteDoFormato = { rotulo: string; instrucao: string };
+export type ParteDoFormato = { rotulo: string; instrucao: string; opcional?: boolean };
+
+// Formato com menos referências que isto é provisório (D74): a tela marca e o pedido do roteiro avisa.
+export const REFERENCIAS_PARA_FIRMAR = 3;
 
 // Biblioteca de formatos de anúncio (Falando para câmera, Depoimento, Tela Verde...): quem aparece, como o
 // criativo é executado e o esqueleto do vídeo (as partes depois dos 3 ganchos). Não confundir com a mídia
@@ -103,8 +106,9 @@ export function validarFormatoAnuncio(dados: {
   const comoExecutar = dados.comoExecutar.trim().slice(0, 800);
   if (!comoExecutar) throw new Error("Descreva como executar o formato: é o que o Claude lê para escolher e escrever.");
   const partes = (dados.partes ?? [])
-    .map((p) => ({ rotulo: p.rotulo.trim().toUpperCase().slice(0, 40), instrucao: p.instrucao.trim().slice(0, 1500) }))
+    .map((p) => ({ rotulo: p.rotulo.trim().toUpperCase().slice(0, 40), instrucao: p.instrucao.trim().slice(0, 1500), ...(p.opcional ? { opcional: true } : {}) }))
     .filter((p) => p.rotulo);
+  if (partes.length && partes[partes.length - 1].opcional) throw new Error("A última parte (o CTA) não pode ser opcional.");
   const rotulos = partes.map((p) => p.rotulo);
   if (new Set(rotulos).size !== rotulos.length) throw new Error("Duas partes com o mesmo nome. Use nomes diferentes.");
   if (rotulos.some((r) => /^HOOK/.test(r))) throw new Error("Os 3 ganchos já vêm antes; não inclua HOOK nas partes.");

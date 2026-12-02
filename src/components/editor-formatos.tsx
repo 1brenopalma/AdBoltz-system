@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { definirFormatoAnuncioAtivo, salvarFormatoAnuncio } from "@/app/acoes-criativos";
 import type { UltimaCuradoria } from "@/components/refazer-ficha";
 
-type Parte = { rotulo: string; instrucao: string };
+type Parte = { rotulo: string; instrucao: string; opcional?: boolean };
 export type FormatoTela = {
   // Ficha de padrões vinda do Obsidian (só leitura aqui).
   ficha?: string | null;
@@ -141,7 +141,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           {inicial.usaEstrutura ? (
             <span className="text-xs text-zinc-500">usa a estrutura do conceito</span>
           ) : (
-            inicial.partes.length > 0 && <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
+            inicial.partes.length > 0 && <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => (x.opcional ? `(${x.rotulo})` : x.rotulo)).join(" · ")}</span>
           )}
           {inicial.ganchos === "mesma_pergunta" && <span className="text-xs text-zinc-500">ganchos: a mesma pergunta</span>}
           {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
@@ -214,6 +214,16 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
                   className="rounded-md border border-zinc-300 bg-white px-2 py-1.5"
                 />
                 <span className="flex items-start gap-2 text-zinc-500">
+                  {i < partes.length - 1 && (
+                    <label className="flex items-center gap-1" title="O redator escreve esta parte só se o conceito pedir">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(x.opcional)}
+                        onChange={(e) => setPartes((l) => l.map((y, j) => (j === i ? { ...y, opcional: e.target.checked } : y)))}
+                      />
+                      opcional
+                    </label>
+                  )}
                   <button type="button" onClick={() => moverParte(i, -1)} disabled={i === 0} className="hover:text-zinc-900 disabled:opacity-30" aria-label="Subir">
                     ↑
                   </button>

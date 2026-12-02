@@ -11,7 +11,8 @@ import { listarFormatosAnuncio } from "@/lib/formato-anuncio";
 // As estruturas antigas da D32 ("Clássica" e "Promessa e CTA antecipado") ficam inativas, para os conceitos antigos
 // que apontam para elas continuarem abrindo. Editáveis na tela Formatos.
 
-export type Parte = { rotulo: string; instrucao: string };
+// `opcional` (D74): o redator escreve a parte só se o conceito pedir; ausente, a checagem não cobra.
+export type Parte = { rotulo: string; instrucao: string; opcional?: boolean };
 
 // Mesma parte CTA dos esqueletos (src/lib/esqueletos-iniciais.ts).
 const CTA: Parte = {

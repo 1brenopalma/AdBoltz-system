@@ -86,8 +86,9 @@ export function TelaFormatos({
             nome={f.nome}
             marca={MIDIAS[f.midia] ?? f.midia}
             quantidade={doFormato(f.id).length}
-            esqueleto={f.partes.map((p) => p.rotulo)}
+            esqueleto={f.partes.map((p) => (p.opcional ? `(${p.rotulo}, opcional)` : p.rotulo))}
             arquivado={!f.ativa}
+            provisorio={f.ativa && doFormato(f.id).filter((r) => r.ativa).length < 3}
             descricao={f.comoExecutar}
           >
             {f.ficha && (
@@ -134,6 +135,7 @@ function Linha({
   quantidade,
   esqueleto,
   arquivado,
+  provisorio,
   descricao,
   children,
 }: {
@@ -142,6 +144,8 @@ function Linha({
   quantidade: number;
   esqueleto?: string[];
   arquivado?: boolean;
+  // Menos de 3 roteiros de referência ativos (D74): esqueleto e ficha ainda são rascunho.
+  provisorio?: boolean;
   descricao: string;
   children: React.ReactNode;
 }) {
@@ -158,6 +162,11 @@ function Linha({
         <span className="font-medium">{nome}</span>
         <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{marca}</span>
         {arquivado && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
+        {provisorio && (
+          <span className="rounded-full bg-amber-100 px-2 text-xs text-amber-800" title="Menos de 3 roteiros de referência: o esqueleto e a ficha ainda são rascunho">
+            provisório
+          </span>
+        )}
         <span className={`ml-auto text-xs ${quantidade ? "font-medium text-zinc-900" : "text-zinc-400"}`}>
           {quantidade === 0 ? "sem roteiros" : quantidade === 1 ? "1 roteiro" : `${quantidade} roteiros`}
         </span>
