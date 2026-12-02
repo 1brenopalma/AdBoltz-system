@@ -138,14 +138,6 @@ export const SaidaChecagem = z.object({
   ),
   // Palavras que soam como termo interno do sistema, e não como fala do anúncio (D69).
   termoInterno: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
-  // Fala de resultado ou satisfação tirada de quem usou outra ferramenta (pedido do Breno, 2026-12-02).
-  resultadoDeOutro: z.array(
-    z.object({
-      trecho: z.string(),
-      explicacao: z.string(),
-      deOutro: z.boolean().describe("true só se a evidência de onde a fala vem é de quem usou outra ferramenta, outra empresa ou fez por conta própria."),
-    }),
-  ),
   // O corpo continua bem depois de cada gancho (D74): gancho que puxa assunto que o corpo não responde reprova.
   corpoDepoisDoGancho: z.array(
     z.object({
@@ -156,8 +148,6 @@ export const SaidaChecagem = z.object({
   ),
   // Fatos do produto usados fora da ligação (D74): mais de um vira falta leve (aviso, sem reprovar).
   fatosForaDaLigacao: z.array(z.object({ codigo: z.string().describe("IF1, IF2..."), trecho: z.string() })),
-  // Marca de terceiro no texto que vai ao ar (pedido do Breno, 2026-12-02): troca-se pela categoria.
-  marcaDeTerceiro: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ explicacao: z.string(), ok: z.boolean() }),
   // Cada trecho apontado diz se é falta (D70): só falta = true reprova.
@@ -176,6 +166,7 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string; aviso?
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
+Preço vai sempre com a condição dele (no plano anual, no primeiro ano, por mês com pagamento anual...), em qualquer parte do texto, inclusive nos ganchos. Preço que não cabe com a condição fica fora.
 Os fatos do produto são o que PODE ser dito, não uma lista para usar inteira: use os marcados "da ligação" (os que o conceito escolheu) e no máximo mais um; o resto fica de fora, mesmo que seja verdade e caiba. Roteiro que vira lista de recursos perde a história.
 Número calculado (taxa sobre um valor, soma, total, diferença) só com os números desses fatos, e cada um vai em contas: o resultado como aparece no texto e a conta que leva a ele.
 No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")} (nem no plural), nem "motivo", "ligação" ou "item" no sentido de termo da agência: são palavras nossas, não do anúncio. Como fala comum ("por esse motivo", "uma ligação resolve") elas podem aparecer.
@@ -183,28 +174,25 @@ Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do
 Quando o conceito traz um formato de anúncio, o roteiro inteiro é escrito para ele: quem fala, como fala e a direção de cena seguem o "como executar" do formato. Se o formato pedir outra forma de fala que a mídia indicada (com ou sem alguém falando para a câmera), vale o formato.
 O começo do gancho aprovado é a ideia do gancho: mantenha a ideia, mas ajuste as palavras para o gancho abrir do jeito que o formato pede (o formato foi escolhido depois do conceito).
 Cada um dos 3 ganchos começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."), nem se o começo aprovado vier assim. Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras de um gancho.
+Os 3 ganchos abrem o mesmo texto: o corpo continua bem depois de cada um deles. Nenhum gancho puxa assunto, pergunta ou promessa que o texto não responde, e a primeira frase depois dos ganchos faz sentido logo depois de qualquer um.
 
 Como escrever (vale acima de qualquer regra do método que leve a um texto seco):
-- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar", "isso vale para o ciclo X". Um fato da oferta que está nos fatos do produto (ou, sem produto, nas evidências) é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
-- Quem fala e o que acontece em cena não dependem dos fatos do produto nem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que os fatos do produto (ou, sem produto, as evidências) não sustentam.
+- Escreva como gente fala, não como contrato. Nunca se proteja dentro do texto: nada de "o cliente afirma que", "segundo a empresa", "confira o valor na página antes de fechar". A condição de um preço não é ressalva: vai junto dele. Um fato da oferta que está nos fatos do produto (ou, sem produto, nas evidências) é dito de forma direta. Um fato da oferta que não está, ou que só vale com ressalva que estraga a frase, fica de fora do roteiro e vai para as dúvidas.
+- Quem fala e o que acontece em cena não dependem dos fatos do produto nem das evidências. O anúncio pode ter um porta-voz que fala em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), contar uma situação vivida, dar veredito, reagir e demonstrar o produto. Pode encenar um cliente contando a própria experiência, com nome, empresa e tempo de uso. A ferramenta, o app ou a marca que a pessoa usa ou usava pode aparecer como parte da cena e da dor. Se o formato pressupõe uma situação (caixinha de perguntas, conversa, reação a um comentário), escreva a situação como se tivesse acontecido. O limite é só o fato da oferta: o personagem não afirma preço, taxa, parcela, prazo, garantia ou resultado que os fatos do produto (ou, sem produto, as evidências) não sustentam.
 - Comece pelo concreto que o conceito pede: a situação que a persona vive, uma demonstração, um número ou a fala do público. O detalhe que dói entra quando o conceito parte de uma dor. Ficha técnica (lista de características) não é corpo de anúncio.
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir ao conceito.
-- Fala literal do público pode dar a dor e a situação. Fala de resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") só vale como prova ou depoimento quando a evidência é sobre o produto do cliente; fala de quem usou outra ferramenta, outra empresa ou fez por conta própria nunca vira depoimento do produto do cliente. Confira na evidência de onde a fala vem antes de pô-la na boca de um cliente.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
-- Não cite marca de terceiro (outras ferramentas, apps, plataformas, concorrentes) no texto que vai ao ar: troque pela categoria ("um criador de site grátis", "um app de academia"). A marca do cliente pode.
 - Pergunta ou objeção cuja resposta depende de um fato a confirmar (ou que não está nos fatos) sai do roteiro: não levante a dúvida para responder de lado, nem com uma resposta vaga.
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra oito regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra seis regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
-2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
+2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar", e o preço dito sem a condição que o acompanha nos fatos (no plano anual, no primeiro ano...), em qualquer parte, inclusive nos ganchos. Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado, com nome, empresa e tempo de uso), marca de outra empresa citada como parte da cena ou da dor, reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
 3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
 4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.
-5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.
-6. Marca de terceiro: o texto que vai ao ar cita marca de terceiro (outra ferramenta, app, plataforma, rede, concorrente; por exemplo Gympass, Canva, Google)? Liste cada trecho, com a categoria que deveria entrar no lugar. A marca do cliente (MARCA DO CLIENTE) não conta. Lista vazia se não houver.
-7. Fatos além da ligação: liste cada fato dos FATOS DO PRODUTO que o texto usa e que NÃO está marcado "(da ligação)", com o código (IF1, IF2...) e o trecho do texto. Os marcados "(da ligação)" não entram. Sem FATOS DO PRODUTO, lista vazia.
-8. Corpo depois de cada gancho: leia H1 seguido do texto completo, depois H2 e depois H3. O texto continua bem depois de cada um? Um item por gancho, com ok = false quando o gancho puxa um assunto, faz uma pergunta ou promete algo que o texto não responde, ou quando a primeira frase do texto não faz sentido logo depois dele.`;
+5. Fatos além da ligação: liste cada fato dos FATOS DO PRODUTO que o texto usa e que NÃO está marcado "(da ligação)", com o código (IF1, IF2...) e o trecho do texto. Os marcados "(da ligação)" não entram. Sem FATOS DO PRODUTO, lista vazia.
+6. Corpo depois de cada gancho: leia H1 seguido do texto completo, depois H2 e depois H3. O texto continua bem depois de cada um? Um item por gancho, com ok = false quando o gancho puxa um assunto, faz uma pergunta ou promete algo que o texto não responde, ou quando a primeira frase do texto não faz sentido logo depois dele.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -470,18 +458,6 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
         : "Os 3 ganchos levam ao texto.",
     },
     {
-      regra: "Resultado ou satisfação só do produto do cliente",
-      ok: !(s.resultadoDeOutro ?? []).some((r) => r.deOutro),
-      detalhe: (s.resultadoDeOutro ?? []).some((r) => r.deOutro)
-        ? s.resultadoDeOutro.filter((r) => r.deOutro).map((r) => `"${r.trecho}": ${r.explicacao}`).join(" ")
-        : "Nenhuma fala de resultado tirada de outra ferramenta.",
-    },
-    {
-      regra: "Sem marca de terceiro",
-      ok: (s.marcaDeTerceiro ?? []).length === 0,
-      detalhe: s.marcaDeTerceiro?.length ? s.marcaDeTerceiro.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhuma.",
-    },
-    {
       regra: "Sem termo interno do sistema",
       ok: (s.termoInterno ?? []).length === 0,
       detalhe: s.termoInterno?.length ? s.termoInterno.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhum.",
@@ -520,8 +496,6 @@ type Contexto = {
   ficha: { produtos: ProdutoNaTela[]; itens: ItemNaTela[] };
   // Gancho do Breno do lote (D71, item 4): vira o H1 palavra por palavra nos conceitos que abrem com ele.
   ganchoFixo: string | null;
-  // Nome do cliente: a marca que a checagem não conta como marca de terceiro.
-  cliente: string;
   // Pedido enxuto (D74, item 10): texto de sistema curto e as frases literais do público que a análise separou.
   sistemaEnxuto: Anthropic.TextBlockParam[];
   frases: { frase: string; evidencia: string; tema: string }[];
@@ -691,7 +665,6 @@ async function montarContexto(
       compliance,
       ficha,
       ganchoFixo: (lote.pedido as { ganchoFixo?: string | null } | null)?.ganchoFixo?.trim() || null,
-      cliente: cliente?.nome ?? "",
       sistemaEnxuto,
       frases,
     },
@@ -893,10 +866,9 @@ function pedidoEnxuto(
       "O QUE PODE E O QUE NÃO PODE SER AFIRMADO",
       fatos?.texto ??
         "Sem produto definido: fato da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto) só das evidências abaixo, com o código (E1...) em fatosUsados.",
-      "Quem fala e a cena são livres: porta-voz em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), situação vivida, cliente encenado, reação e demonstração. Se o formato pressupõe uma situação (caixinha, conversa, resposta a comentário), escreva como se tivesse acontecido. O limite é só o fato da oferta.",
+      "Quem fala e a cena são livres: porta-voz em primeira pessoa (dono, especialista, funcionário, cliente, pessoa comum), situação vivida, cliente encenado com nome, empresa e tempo de uso, reação e demonstração. A marca de outra ferramenta ou app pode aparecer como parte da cena e da dor. Se o formato pressupõe uma situação (caixinha, conversa, resposta a comentário), escreva como se tivesse acontecido. O limite é só o fato da oferta.",
       "Pergunta ou objeção cuja resposta depende de algo a confirmar, ou que não está nos fatos, fica fora do texto.",
-      'Fala de resultado ou satisfação ("resolveu", "fiquei satisfeita") só vira prova ou depoimento quando a evidência é sobre o produto do cliente; de quem usou outra ferramenta ou fez por conta própria, dá só a dor e a situação.',
-      "Marca de outra empresa (ferramenta, app, plataforma, concorrente) não aparece no texto: use a categoria. A marca do cliente pode.",
+      "Preço vai sempre com a condição dele (no plano anual, no primeiro ano...), em qualquer parte, inclusive nos ganchos.",
     ],
     [
       "O QUE A PESQUISA TRAZ DESTA IDEIA",
@@ -1001,7 +973,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito, todas = 
     messages: [
       {
         role: "user",
-        content: `MARCA DO CLIENTE: ${ctx.cliente || "não informada"}\n\nREGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${dossie ? ", as citadas no conceito" : ""}${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${dossie ? ", as citadas no conceito" : ""}${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };

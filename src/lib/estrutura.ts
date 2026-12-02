@@ -54,7 +54,7 @@ export const ESTRUTURAS_INICIAIS: { nome: string; descricao: string; partes: Par
     nome: "Depoimento",
     descricao: "Quando a força está na experiência de quem usou. Pode ser encenado; o compliance do cliente vale acima.",
     partes: [
-      { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público dão o jeito de falar. Quem conta não ganha nome, empresa, tempo de uso nem resultado que não estejam nas evidências." },
+      { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público dão o jeito de falar. Quem conta pode ter nome, empresa e tempo de uso; resultado prometido só dos fatos do produto." },
       { rotulo: "O QUE FEZ DECIDIR", instrucao: "O momento ou o motivo da decisão, na fala de quem conta." },
       { rotulo: "O QUE MUDOU", instrucao: "A mudança, com o detalhe concreto. Resultado com número, prazo ou valor só se estiver nas evidências." },
       CTA,

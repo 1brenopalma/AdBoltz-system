@@ -1,6 +1,6 @@
 import "server-only";
 import { registrarCarga } from "@/lib/versao-codigo";
-import { and, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { metodos, type Metodo } from "@/db/schema";
 
@@ -137,21 +137,22 @@ export function metodoParaEscritaEnxuta(m: Metodo): string {
   return b ? b.escrita.trim() : m.texto;
 }
 
-// Primeira versão do método global feita para o pedido enxuto (D74): o bloco Escrita são os 8 princípios. O pedido
-// "atual" usa a última versão anterior a ela, para continuar igual ao de antes.
+// A versão do método global feita para o pedido enxuto (D74): o bloco Escrita são os 8 princípios. Depois do teste
+// às cegas (D75), o enxuto ficou guardado preso a ela, e o "atual" usa a última versão que não é ela (a v10 voltou
+// ao bloco Escrita da v8, com a limpeza da D75).
 export const VERSAO_METODO_ENXUTO = 9;
 
 export async function metodoGlobalDoPedido(pedido: "atual" | "enxuto"): Promise<Metodo> {
   const ultimo = await metodoGlobal();
-  if (pedido === "enxuto" || ultimo.versao < VERSAO_METODO_ENXUTO) return ultimo;
   const db = await getDb();
-  const [anterior] = await db
+  const versao = pedido === "enxuto" ? eq(metodos.versao, VERSAO_METODO_ENXUTO) : ne(metodos.versao, VERSAO_METODO_ENXUTO);
+  const [m] = await db
     .select()
     .from(metodos)
-    .where(and(isNull(metodos.clienteId), lt(metodos.versao, VERSAO_METODO_ENXUTO)))
+    .where(and(isNull(metodos.clienteId), versao))
     .orderBy(desc(metodos.versao))
     .limit(1);
-  return anterior ?? ultimo;
+  return m ?? ultimo;
 }
 
 export async function metodoAtual(clienteId: string | null): Promise<Metodo | null> {

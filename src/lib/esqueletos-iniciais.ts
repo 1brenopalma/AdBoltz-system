@@ -177,7 +177,7 @@ export const ESQUELETOS_INICIAIS: Record<number, Parte[]> = {
   ],
   // Depoimento
   54: [
-    { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público das evidências dão o jeito de falar e as situações; a experiência pode ser encenada. Quem conta não ganha nome, empresa, tempo de uso nem resultado que não estejam nas evidências." },
+    { rotulo: "COMO ERA", instrucao: "Quem conta, em primeira pessoa, como era antes, com um detalhe concreto do dia a dia. As falas do público das evidências dão o jeito de falar e as situações; a experiência pode ser encenada. Quem conta pode ter nome, empresa e tempo de uso; resultado prometido só dos fatos do produto." },
     { rotulo: "O QUE FEZ DECIDIR", instrucao: "O momento ou o motivo da decisão, na fala do cliente." },
     { rotulo: "O QUE MUDOU", instrucao: "A mudança na fala de quem conta, com o detalhe concreto. Resultado com número, prazo ou valor só se estiver nas evidências; sem eles, descreva a mudança sem número." },
     CTA,
