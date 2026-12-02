@@ -1324,3 +1324,8 @@ Junto com isso:
 | UGC | sem ficha, já tem 5 roteiros | 5 | 4 | US$ 0,090 | US$ 0,16 |
 
 Storytelling, Antes ou Depois, Erro Comum e Ranking têm uma referência só: não há ficha (precisa de duas) e o pedido do roteiro já manda se apoiar na referência. A Caixinha já foi refeita.
+
+**Frente 3, auditoria das regras (item 9, 2026-12-02, sem mudar nada).** Tabela em `docs/auditoria-regras-d74.md`: 57 regras que chegam ao redator ou à checagem, com onde está cada uma, a origem e a categoria (20 travas, 30 de estilo, 21 repetidas, 4 sem origem), mais 2 pontos de contexto. Conflitos achados: tamanho (o método diz 3 palavras por segundo contando ganchos e CTA; o pedido, 2,7 só depois dos ganchos); exclamação proibida no método e usada nas referências; "promessa logo depois do gancho" contra esqueletos em que o produto entra depois; a pergunta 8 reprova o que o redator não ouve; o pedido usa as palavras internas que a checagem reprova; o método ainda descreve um formato de entrega em Markdown que o redator não escreve mais. A coluna "Proposta" e o esboço dos 8 princípios esperam o OK do Breno para o item 10.
+
+**Depois (só registro, pedido do Breno).** Revisão automática limitada: quando a checagem acha falha objetiva (fato fora da ficha, H1 diferente do gancho do Breno, tamanho passado), o redator reescreve uma vez, recebendo só o que falhou. Estilo nunca entra nesse laço.
+
