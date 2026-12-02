@@ -109,6 +109,8 @@ export const SaidaChecagem = z.object({
       deOutro: z.boolean().describe("true só se a evidência de onde a fala vem é de quem usou outra ferramenta, outra empresa ou fez por conta própria."),
     }),
   ),
+  // Marca de terceiro no texto que vai ao ar (pedido do Breno, 2026-12-02): troca-se pela categoria.
+  marcaDeTerceiro: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
   compliance: z.object({ explicacao: z.string(), ok: z.boolean() }),
   // Cada trecho apontado diz se é falta (D70): só falta = true reprova.
@@ -142,15 +144,18 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a voz do público. A análise traz frases literais de quem compra: pelo menos uma entra no roteiro, inteira ou adaptada para a fala, quando servir ao conceito.
 - Fala literal do público pode dar a dor e a situação. Fala de resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") só vale como prova ou depoimento quando a evidência é sobre o produto do cliente; fala de quem usou outra ferramenta, outra empresa ou fez por conta própria nunca vira depoimento do produto do cliente. Confira na evidência de onde a fala vem antes de pô-la na boca de um cliente.
 - O corpo tem que ter tensão: a pessoa precisa querer ouvir a frase seguinte. Se as partes pedidas forem curtas, cada frase carrega mais; não troque tensão por resumo.
+- Não cite marca de terceiro (outras ferramentas, apps, plataformas, concorrentes) no texto que vai ao ar: troque pela categoria ("um criador de site grátis", "um app de academia"). A marca do cliente pode.
+- Pergunta ou objeção cuja resposta depende de um fato a confirmar (ou que não está nos fatos) sai do roteiro: não levante a dúvida para responder de lado, nem com uma resposta vaga.
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra cinco regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra seis regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
 3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
 4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.
-5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.`;
+5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.
+6. Marca de terceiro: o texto que vai ao ar cita marca de terceiro (outra ferramenta, app, plataforma, rede, concorrente; por exemplo Gympass, Canva, Google)? Liste cada trecho, com a categoria que deveria entrar no lugar. A marca do cliente (MARCA DO CLIENTE) não conta. Lista vazia se não houver.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -390,6 +395,11 @@ function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: 
         : "Nenhuma fala de resultado tirada de outra ferramenta.",
     },
     {
+      regra: "Sem marca de terceiro",
+      ok: (s.marcaDeTerceiro ?? []).length === 0,
+      detalhe: s.marcaDeTerceiro?.length ? s.marcaDeTerceiro.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhuma.",
+    },
+    {
       regra: "Sem termo interno do sistema",
       ok: (s.termoInterno ?? []).length === 0,
       detalhe: s.termoInterno?.length ? s.termoInterno.map((t) => `"${t.trecho}": ${t.explicacao}`).join(" ") : "Nenhum.",
@@ -426,6 +436,8 @@ type Contexto = {
   ficha: { produtos: ProdutoNaTela[]; itens: ItemNaTela[] };
   // Gancho do Breno do lote (D71, item 4): vira o H1 palavra por palavra nos conceitos que abrem com ele.
   ganchoFixo: string | null;
+  // Nome do cliente: a marca que a checagem não conta como marca de terceiro.
+  cliente: string;
 };
 
 // O gancho do Breno vale para o conceito enquanto o começo do gancho dele for esse gancho (se o Breno trocar o começo
@@ -550,6 +562,7 @@ async function montarContexto(
       compliance,
       ficha,
       ganchoFixo: (lote.pedido as { ganchoFixo?: string | null } | null)?.ganchoFixo?.trim() || null,
+      cliente: cliente?.nome ?? "",
     },
     clienteId: lote.clienteId,
   };
@@ -697,7 +710,7 @@ function paramsChecagem(ctx: Contexto, c: ConteudoRoteiro, d: Conceito, todas = 
     messages: [
       {
         role: "user",
-        content: `REGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${dossie ? ", as citadas no conceito" : ""}${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
+        content: `MARCA DO CLIENTE: ${ctx.cliente || "não informada"}\n\nREGRAS DE COMPLIANCE DO CLIENTE:\n${ctx.compliance ?? "Nenhuma."}\n\n${fatos ? `FATOS DO PRODUTO (a única fonte de fato da oferta deste anúncio):${fatos.texto}\n\n` : ""}${blocoContas}EVIDÊNCIAS DO CLIENTE${dossie ? ", as citadas no conceito" : ""}${fatos ? " (só contexto: quem fala e a cena)" : ""}:\n${textoEvidencias}\n\nGANCHOS:\n${c.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO COMPLETO:\n${[...falasDepoisDosGanchos(c), c.legenda.titulo, c.legenda.textoPrincipal].join("\n")}`,
       },
     ],
   };
