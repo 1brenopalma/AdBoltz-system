@@ -56,12 +56,16 @@ import {
 } from "@/lib/coleta-publico";
 import { COLETA_WEB } from "@/lib/coleta-web";
 import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, type Midia } from "@/lib/conceitos";
+import { conferirCamposDoConceito, motivosParaOChat } from "@/lib/conceito-chat";
+import { CHAVES_MECANISMO } from "@/lib/mecanismos";
+import { CHAVES_FORMA_CTA } from "@/lib/formas-cta";
+import { TIPOS_MOTIVO } from "@/lib/motivos";
 import { usd } from "@/lib/execucao-util";
 import { listarFormatosAnuncio, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
 import { custoMaximoExtracao, limparTexto, MATERIAL } from "@/lib/material";
 import { metodoAtual, metodoGlobal, salvarMetodo } from "@/lib/metodo";
 import { listarReferencias } from "@/lib/referencia";
-import { estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
+import { estimarChecagem, estimarEscrita, guardarRoteiroDoChat, SaidaRoteiro } from "@/lib/roteiro";
 import { personasAtuais } from "@/lib/personas";
 import { criarPersonaDoChat, editarPersonaDoChat, personasParaOChat, previaDaForca } from "@/lib/persona-chat";
 import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona } from "@/app/acoes-personas";
@@ -150,15 +154,25 @@ async function confirmaveisHoje(clienteId: string, ids?: string[]) {
   return (await fichaDoCliente(clienteId)).itens.filter((i) => (!ids?.length || ids.includes(i.id)) && confirmavelEmBloco(i, hoje));
 }
 
-const ConceitoEditavel = {
-  publico: z.string().optional(),
-  consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
-  angulo: z.string().optional(),
-  tipoGancho: z.string().optional(),
-  inicioGancho: z.string().optional().describe("Começo do gancho, numa frase falada com verbo"),
-  promessa: z.string().optional(),
-  persona: z.string().optional().describe("Nome exato de uma persona da análise"),
-  duracao: z.enum(DURACOES).optional(),
+// Campos do conceito completo (D64, D69, D71 item 5), com as mesmas conferências do lote (src/lib/conceito-chat.ts).
+const CamposDoConceito = {
+  formatoSugeridoId: id("do formato sugerido").optional(),
+  estruturaId: id("da estrutura narrativa (listar_estruturas); só vídeo").optional(),
+  personaId: id("da persona (ver_personas)").optional(),
+  duracao: z.enum(DURACOES).optional().describe("Só para vídeo"),
+  situacao: z.string().optional().describe("A situação real que a persona vive, em uma frase: um momento concreto"),
+  provaAMostrar: z.string().optional().describe("O que se vê ou se prova no anúncio"),
+  falaQueAbre: z.string().optional().describe("Fala literal do público, copiada da evidência sem mudar palavras; vazio se nenhuma"),
+  falaQueAbreEvidencia: z.string().optional().describe("Código da evidência da fala (E1...)"),
+  portaVoz: z.string().optional().describe("Quem fala em primeira pessoa: dono, especialista, funcionário, cliente encenado ou pessoa comum"),
+  formaCta: z.enum(CHAVES_FORMA_CTA).optional(),
+  motivo: z.string().optional().describe("Código do motivo da lista de ver_motivos (M1...)"),
+  produtoId: z.string().optional().describe("Id do produto ativo da ficha (ver_ficha); vazio tira"),
+  ligacao: z.string().optional().describe("Por que esse produto atende esse motivo, em uma frase, só com o que a ficha confirma"),
+  ligacaoItens: z.array(z.string()).optional().describe("Ids dos itens confirmados da ficha que provam a ligação (do produto do conceito ou de todos)"),
+  rotuloPersona: z.string().optional().describe("A persona em até 3 palavras, para o nome do anúncio"),
+  rotuloMotivo: z.string().optional().describe("O motivo em até 3 palavras, para o nome do anúncio"),
+  exploracao: z.boolean().optional().describe("Conceito de exploração (motivo de força média ainda sem conceito, ou persona média ou hipótese)"),
 };
 
 export const FERRAMENTAS: Ferramenta[] = [
@@ -386,6 +400,42 @@ export const FERRAMENTAS: Ferramenta[] = [
           };
         }),
       };
+    },
+  }),
+  definir({
+    nome: "ver_motivos",
+    descricao:
+      "A lista de motivos (M1, M2...) que a criação de conceitos usa neste cliente: itens da análise e motivação e gatilho das personas ativas, com tipo, força (alta e média; força baixa não vira conceito), origem, se já teve conceito e quais falam do mesmo assunto. Os códigos servem para o campo motivo de criar_conceito e editar_conceito agora (podem mudar se a análise ou as personas mudarem). Com loteId, marca como já usados os motivos de outros lotes; com personaId, só os motivos dessa persona e os da análise.",
+    entrada: z.object({ clienteId: id("do cliente"), loteId: id("do lote").optional(), personaId: id("da persona").optional() }),
+    rotulo: () => "Lendo a lista de motivos",
+    executar: async ({ clienteId, loteId, personaId }) =>
+      (await motivosParaOChat(clienteId, loteId ?? null, personaId ?? null)).map((m) => ({
+        codigo: m.codigo,
+        motivo: m.texto,
+        detalhe: m.detalhe,
+        tipo: TIPOS_MOTIVO[m.tipo] ?? m.tipo,
+        forca: m.forca,
+        origem: m.origem,
+        evidencias: m.evidencias,
+        jaTeveConceito: m.jaUsado,
+        mesmoAssuntoQue: m.parecidos,
+      })),
+  }),
+  definir({
+    nome: "listar_estruturas",
+    descricao: "As estruturas narrativas de vídeo (História, Demonstração, Depoimento...), com id, quando usar, partes, se está ativa e os formatos de forma própria que combinam com cada uma.",
+    entrada: z.object({ incluirInativas: z.boolean().optional() }),
+    rotulo: () => "Listando as estruturas narrativas",
+    executar: async ({ incluirInativas }) => {
+      const formatos = new Map((await listarFormatosAnuncio()).map((f) => [f.id, f.nome]));
+      return (await listarEstruturas(!incluirInativas)).map((e) => ({
+        id: e.id,
+        nome: e.nome,
+        quandoUsar: e.descricao,
+        partes: e.partes,
+        ativa: e.ativa,
+        formatosEquivalentes: ((e.formatosEquivalentes as string[] | null) ?? []).map((f) => formatos.get(f) ?? f),
+      }));
     },
   }),
   definir({
@@ -663,109 +713,124 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "criar_conceito",
     descricao:
-      "Cria um conceito de criativo escrito aqui na conversa, já aprovado. Sem loteId, abre um lote novo no cliente. Exige que o cliente tenha análise. Use quando o Breno pedir um criativo direto no chat e quiser guardá-lo no sistema; depois use guardar_roteiro para o roteiro dele.",
+      "Cria um conceito escrito aqui na conversa, completo como os do lote: motivo da lista (ver_motivos), produto e ligação da ficha (ver_ficha), estrutura (listar_estruturas), formato escolhido e sugerido (listar_formatos), situação, prova, fala que abre, quem fala, mecanismo do gancho e forma do CTA. O código faz as mesmas conferências do lote: recusa motivo fora da lista, item da ficha que não pode ser prometido, formato que não serve à mídia ou não combina com a estrutura; avisa fala não encontrada na evidência, gancho com rótulo, palavras internas, sem ligação e motivo repetido. Sem loteId, abre um lote novo. Com formato escolhido (ou mídia sem formato que sirva), nasce aprovado; senão, proposto. Mostre os avisos ao Breno.",
     entrada: z.object({
       clienteId: id("do cliente"),
       loteId: id("do lote").optional(),
       midia: z.enum(["video", "estatico", "carrossel"]),
-      formatoAnuncioId: id("do formato de anúncio").optional(),
-      persona: z.string().optional().describe("Nome exato de uma persona da análise"),
-      duracao: z.enum(DURACOES).optional().describe("Só para vídeo"),
-      publico: z.string(),
+      formatoAnuncioId: id("do formato de anúncio escolhido").optional(),
+      publico: z.string().describe("Quem exatamente dentro da persona, em uma frase"),
       consciencia: z.enum(NIVEIS_CONSCIENCIA),
-      angulo: z.string(),
-      tipoGancho: z.string(),
-      inicioGancho: z.string().describe("Começo do gancho, numa frase falada com verbo"),
-      promessa: z.string(),
+      angulo: z.string().describe("A ideia central do criativo, em uma frase"),
+      tipoGancho: z.enum(CHAVES_MECANISMO).describe("Mecanismo do gancho principal"),
+      inicioGancho: z.string().describe("Começo do gancho, numa frase falada com verbo, sem rótulo e dois-pontos"),
+      promessa: z.string().describe("O que a pessoa ganha, só com fatos confirmados da ficha"),
       evidencias: z.array(z.string()).describe("Códigos da análise que sustentam o conceito (E1, E2...)"),
-      porque: z.string().describe("Por que este criativo, em uma ou duas frases"),
+      porque: z.string().describe("Por que este criativo, em uma frase"),
+      ...CamposDoConceito,
+      motivo: z.string().describe("Código do motivo da lista de ver_motivos (M1...)"),
     }),
     rotulo: () => "Criando o conceito",
     executar: async (e) => {
       const db = await getDb();
       await nomeDoCliente(e.clienteId);
-      const [analise] = await db
-        .select({ id: analises.id })
-        .from(analises)
-        .where(eq(analises.clienteId, e.clienteId))
-        .orderBy(desc(analises.criadoEm))
-        .limit(1);
-      if (!analise) throw new Error("O cliente ainda não tem análise. Sem ela não há evidências para sustentar o conceito.");
-      if (e.formatoAnuncioId) {
-        const f = (await listarFormatosAnuncio()).find((x) => x.id === e.formatoAnuncioId);
-        if (!f) throw new Error("Formato não encontrado. Use listar_formatos.");
-        if (!serveParaMidia(f, e.midia)) throw new Error(`${f.nome} não serve para esta mídia.`);
-      }
-      let loteId = e.loteId ?? null;
-      if (loteId) {
-        const lote = await clienteDoLote(loteId);
-        if (lote.clienteId !== e.clienteId) throw new Error("Este lote é de outro cliente.");
-      } else {
+      const { clienteId, loteId: loteIdPedido, ...campos } = e;
+      const { valores, avisos, analiseId } = await conferirCamposDoConceito(
+        clienteId,
+        loteIdPedido ?? null,
+        { ...campos, formatoAnuncioId: campos.formatoAnuncioId ?? null, evidencias: campos.evidencias },
+        null,
+      );
+      let loteId = loteIdPedido ?? null;
+      if (!loteId) {
         const global = await metodoGlobal();
-        const doCliente = await metodoAtual(e.clienteId);
+        const doCliente = await metodoAtual(clienteId);
         const [novo] = await db
           .insert(lotes)
           .values({
-            clienteId: e.clienteId,
-            analiseId: analise.id,
+            clienteId,
+            analiseId,
             metodoGlobalId: global.id,
             metodoClienteId: doCliente?.id ?? null,
             pedido: { quantidade: 1, midias: [e.midia as Midia], duracoes: e.duracao ? [e.duracao] : [], observacao: "Lote aberto pelo chat." },
-            numero: await proximoNumeroDeLote(db, e.clienteId),
+            numero: await proximoNumeroDeLote(db, clienteId),
           })
           .returning({ id: lotes.id });
         loteId = novo.id;
       }
+      // Aprovado só com formato escolhido, como na tela (D30), ou quando nenhum formato ativo serve à mídia.
+      const servem = (await listarFormatosAnuncio(true)).some((f) => serveParaMidia(f, e.midia));
+      const status = e.formatoAnuncioId || !servem ? "aprovado" : "proposto";
       const existentes = await db.select({ ordem: conceitos.ordem }).from(conceitos).where(eq(conceitos.loteId, loteId));
       const [d] = await db
         .insert(conceitos)
         .values({
-          loteId,
-          ordem: Math.max(0, ...existentes.map((x) => x.ordem)) + 1,
-          midia: e.midia,
-          formatoAnuncioId: e.formatoAnuncioId ?? null,
-          persona: e.persona?.trim() || null,
-          duracao: e.midia.startsWith("video") ? e.duracao ?? null : null,
           publico: e.publico,
           consciencia: e.consciencia,
           angulo: e.angulo,
           tipoGancho: e.tipoGancho,
           inicioGancho: e.inicioGancho,
           promessa: e.promessa,
-          evidencias: e.evidencias,
           porque: e.porque,
-          status: "aprovado",
+          evidencias: [],
+          ...valores,
+          loteId,
+          ordem: Math.max(0, ...existentes.map((x) => x.ordem)) + 1,
+          midia: e.midia,
+          status,
           editado: true,
           // Não foi sugestão do sistema seguida de escolha do Breno: fica fora do aprendizado de formatos.
           foraDoAprendizado: true,
         })
         .returning({ id: conceitos.id, ordem: conceitos.ordem });
       revalidatePath("/clientes/[id]", "layout");
-      return { loteId, conceitoId: d.id, ordem: d.ordem, midia: MIDIAS[e.midia as Midia], status: "aprovado" };
+      return {
+        loteId,
+        conceitoId: d.id,
+        ordem: d.ordem,
+        midia: MIDIAS[e.midia as Midia],
+        status,
+        avisos,
+        ...(status === "proposto" ? { falta: "Escolher o formato (editar_conceito com formatoAnuncioId) antes de aprovar." } : {}),
+      };
     },
   }),
   definir({
     nome: "editar_conceito",
     descricao:
-      "Altera um conceito: textos, persona, duração, o formato de anúncio escolhido (formatoAnuncioId; texto vazio tira a escolha) e o status (proposto, aprovado, descartado). Só os campos enviados mudam. Conceito de vídeo sem formato escolhido não pode ser aprovado.",
+      "Altera um conceito, com as mesmas conferências da criação (motivo da lista, produto e itens da ficha, estrutura e formato que combinam, mecanismo e CTA das listas fixas, fala conferida na evidência). Só os campos enviados mudam. Também troca o formato escolhido (formatoAnuncioId; vazio tira), a estrutura (estruturaId; vazio tira) e o status: aprovar (exige formato em vídeo), descartar ou voltar a proposto. Mostre os avisos ao Breno.",
     entrada: z.object({
       conceitoId: id("do conceito"),
-      ...ConceitoEditavel,
+      publico: z.string().optional(),
+      consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
+      angulo: z.string().optional(),
+      tipoGancho: z.enum(CHAVES_MECANISMO).optional(),
+      inicioGancho: z.string().optional().describe("Começo do gancho, numa frase falada com verbo"),
+      promessa: z.string().optional(),
+      evidencias: z.array(z.string()).optional(),
+      porque: z.string().optional(),
+      ...CamposDoConceito,
+      estruturaId: z.string().optional().describe("Id da estrutura (listar_estruturas); vazio tira; só vídeo"),
+      personaId: z.string().optional().describe("Id da persona (ver_personas); vazio tira"),
       formatoAnuncioId: z.string().optional().describe("Id do formato escolhido; vazio tira a escolha"),
       status: z.enum(["proposto", "aprovado", "descartado"]).optional(),
     }),
     rotulo: () => "Alterando o conceito",
-    executar: async ({ conceitoId, formatoAnuncioId, status, ...campos }) => {
-      await conceitoComLote(conceitoId);
-      const mudancas = Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined));
-      if (Object.keys(mudancas).length) {
+    executar: async ({ conceitoId, status, ...campos }) => {
+      const { d, lote } = await conceitoComLote(conceitoId);
+      const limpos = Object.fromEntries(
+        Object.entries(campos)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, ["estruturaId", "personaId", "formatoAnuncioId", "formatoSugeridoId", "produtoId", "motivo"].includes(k) && v === "" ? null : v]),
+      );
+      const { valores, avisos } = await conferirCamposDoConceito(lote.clienteId, lote.id, limpos, d);
+      if (Object.keys(valores).length) {
         const db = await getDb();
-        await db.update(conceitos).set({ ...mudancas, editado: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
+        await db.update(conceitos).set({ ...valores, editado: true, atualizadoEm: new Date() }).where(eq(conceitos.id, conceitoId));
       }
-      if (formatoAnuncioId !== undefined) await escolherFormato(conceitoId, formatoAnuncioId.trim() || null);
       if (status) await definirStatusConceito(conceitoId, status);
       revalidatePath("/clientes/[id]", "layout");
-      return { alterados: [...Object.keys(mudancas), ...(formatoAnuncioId !== undefined ? ["formato"] : []), ...(status ? ["status"] : [])] };
+      return { alterados: [...Object.keys(valores), ...(status ? ["status"] : [])], avisos };
     },
   }),
   definir({
@@ -783,17 +848,21 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "guardar_roteiro",
     descricao:
-      "Guarda no sistema, como versão nova, o roteiro de um conceito escrito aqui na conversa. As partes devem ter exatamente os rótulos e a ordem do esqueleto do formato do conceito (ver_formato). O código monta o texto de entrega e roda a checagem automática por código; o resultado da checagem volta para você corrigir se algo falhar. Use só depois que o Breno aprovar o texto na conversa ou pedir para guardar.",
+      "PAGA. Guarda no sistema, como versão nova, o roteiro de um conceito escrito aqui na conversa. As partes devem ter exatamente os rótulos e a ordem do esqueleto do formato do conceito (ver_formato). O código monta o texto de entrega e roda a checagem por código e a checagem pelo Claude contra os fatos do produto do conceito, a mesma do lote (gancho falado, compliance, fatos da oferta pela ficha, termo interno). O resultado volta para você mostrar ao Breno. Use só depois que o Breno aprovar o texto na conversa ou pedir para guardar. Para um roteiro pelo redator do sistema, use reescrever_roteiro ou iniciar_escrita.",
     entrada: z.object({
       conceitoId: id("do conceito"),
       roteiro: SaidaRoteiro,
       instrucao: z.string().optional().describe("O que o Breno pediu, em uma frase"),
     }),
     rotulo: () => "Guardando o roteiro no conceito",
+    estimar: async ({ conceitoId }) => {
+      const { d } = await conceitoComLote(conceitoId);
+      return `Guardar o roteiro do conceito #${d.ordem} com a checagem pelo Claude (fatos pela ficha): até ${usd(await estimarChecagem(conceitoId))} (API do Claude).`;
+    },
     executar: async ({ conceitoId, roteiro, instrucao }) => {
       const r = await guardarRoteiroDoChat(conceitoId, roteiro, instrucao?.trim().slice(0, 1500) || null);
       revalidatePath("/clientes/[id]", "layout");
-      return { roteiroId: r.id, versao: r.versao, checagem: r.checagem };
+      return { roteiroId: r.id, versao: r.versao, checagem: r.checagem, custo: usd(r.custoUsd) };
     },
   }),
   definir({

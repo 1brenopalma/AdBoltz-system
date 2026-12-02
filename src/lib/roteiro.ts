@@ -802,29 +802,75 @@ export async function rechecarRoteiro(roteiroId: string, opcoes: { todas?: boole
 
 // ---------- Roteiro escrito no chat ----------
 
-// Guarda como versão nova um roteiro que o Claude escreveu na conversa do chat (D33). Não chama a API:
-// roda só a checagem por código e avisa, na própria checagem, que as regras conferidas pelo Claude ficaram de fora.
-export async function guardarRoteiroDoChat(conceitoId: string, conteudo: ConteudoRoteiro, instrucao: string | null) {
+// Máximo da checagem pelo Claude de um roteiro deste conceito (entrada da checagem + saída máxima), sem chamar a API.
+export async function estimarChecagem(conceitoId: string): Promise<number> {
   const db = await getDb();
   const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
   if (!d) throw new Error("Conceito não encontrado.");
   const { contexto } = await montarContexto(d.loteId);
+  const p = PRECOS[ESCRITA.modelo];
+  // Evidências da checagem (o dossiê, quando o conceito tem produto), os fatos do produto e o roteiro: até 2.500 tokens além delas.
+  const tokens = tokensDe(evidenciasDaChecagem(contexto, d).texto.length) + 2500 + 3000;
+  return (p.entrada * tokens + p.saida * ESCRITA.maxTokensChecagem) / 1e6;
+}
+
+// Guarda como versão nova um roteiro que o Claude escreveu na conversa do chat (D33). Roda a checagem por código e a
+// checagem pelo Claude contra os fatos do produto do conceito, a mesma do lote (D71, item 6: gancho falado,
+// compliance, fatos da oferta pela ficha, termo interno). Paga: quem chama mostra o custo antes. A chamada vira
+// uma linha em `execucoes` (tipo "checagem_chat"). Fica o aviso de que o texto não passou pelo redator do sistema.
+export async function guardarRoteiroDoChat(conceitoId: string, conteudo: ConteudoRoteiro, instrucao: string | null) {
+  const db = await getDb();
+  const [d] = await db.select().from(conceitos).where(eq(conceitos.id, conceitoId));
+  if (!d) throw new Error("Conceito não encontrado.");
+  const { contexto, clienteId } = await montarContexto(d.loteId);
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
+  const [execucao] = await db
+    .insert(execucoes)
+    .values({ clienteId, tipo: "checagem_chat", status: "rodando", modelo: ESCRITA.modelo, parametros: { conceitoId, tetoUsd: await estimarChecagem(conceitoId) } })
+    .returning({ id: execucoes.id });
+  const { consumo, somar } = criarConsumo();
+  let itensClaude: ItemChecagem[];
+  try {
+    const resposta = await new Anthropic().messages.create(paramsChecagem(contexto, conteudo, d));
+    somar(resposta.usage);
+    itensClaude = itensDaChecagemClaude(lerJson(resposta, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha)));
+  } catch (erro) {
+    await db
+      .update(execucoes)
+      .set({ status: "erro", concluidoEm: new Date(), erro: mensagemDeErro(erro), custoUsd: custoUsd(ESCRITA.modelo, consumo) })
+      .where(eq(execucoes.id, execucao.id));
+    throw erro;
+  }
+  const custo = custoUsd(ESCRITA.modelo, consumo);
   const checagem: ItemChecagem[] = [
     ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d) }),
+    ...itensClaude,
     {
       regra: "Escrito no chat",
-      ok: false,
-      detalhe: "Gancho falado sem rótulo, compliance, promessas com fato e termo interno não passaram pela conferência automática. Confira antes de aprovar.",
+      ok: true,
+      aviso: true,
+      detalhe: "O texto foi escrito na conversa, não pelo redator do sistema (método da escrita, roteiros de referência e ficha do formato). As regras acima foram conferidas.",
     },
   ];
   const versao = await proximaVersao(conceitoId);
   const [novo] = await db
     .insert(roteiros)
-    .values({ conceitoId, versao, modo: "chat", conteudo, texto: montarTexto(d.midia, conteudo), checagem, instrucao })
+    .values({ conceitoId, execucaoId: execucao.id, versao, modo: "chat", conteudo, texto: montarTexto(d.midia, conteudo), checagem, instrucao, custoUsd: custo })
     .returning({ id: roteiros.id });
-  return { id: novo.id, versao, checagem };
+  const falhas = checagem.filter((c) => !c.ok).length;
+  await db
+    .update(execucoes)
+    .set({
+      status: "concluida",
+      concluidoEm: new Date(),
+      custoUsd: custo,
+      tokensEntrada: consumo.entrada,
+      tokensSaida: consumo.saida,
+      resumo: `Checagem do roteiro #${d.ordem} escrito no chat (versão ${versao}): ${falhas ? `${falhas} regra(s) a conferir` : "todas as regras ok"}.`,
+    })
+    .where(eq(execucoes.id, execucao.id));
+  return { id: novo.id, versao, checagem, custoUsd: custo };
 }
 
 // ---------- Versão editada sem chamada paga ----------

@@ -164,7 +164,7 @@ export function codigosDasEstruturas(lista: Estrutura[]): { codigo: string; estr
 }
 
 // Em vídeo, o formato combina com a estrutura quando usa a estrutura do conceito ou é de forma própria equivalente.
-function combina(f: FormatoAnuncio, e: Estrutura): boolean {
+export function combina(f: FormatoAnuncio, e: Estrutura): boolean {
   return f.usaEstrutura || ((e.formatosEquivalentes as string[] | null) ?? []).includes(f.id);
 }
 
