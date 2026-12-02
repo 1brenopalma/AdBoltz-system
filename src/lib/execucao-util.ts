@@ -2,7 +2,15 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Db } from "@/db";
 import { eventosExecucao, execucoes } from "@/db/schema";
-import { paraParametros, textoDoAviso, versaoDoCodigo } from "@/lib/versao-codigo";
+import {
+  type Carga,
+  cargasDaChamada,
+  cargasVelhas,
+  paraParametros,
+  textoDoAviso,
+  textoServidorVelho,
+  versaoDoCodigo,
+} from "@/lib/versao-codigo";
 
 // Peças comuns a toda execução paga (coleta, análise e as próximas).
 
@@ -27,15 +35,26 @@ export function usd(v: number) {
 // Cria a linha da execução com o commit do código em `parametros` e, se houver arquivo alterado
 // sem commit, já grava o aviso como primeiro evento. Devolve a lista como o `.returning()` do
 // Drizzle, para quem chama continuar com `const [execucao] = await novaExecucao(...)`.
-export async function novaExecucao(db: Db, valores: typeof execucoes.$inferInsert) {
+// `cargas`: as de roteiro.ts e chat.ts que rodam esta execução (as do chat chegam pelo contexto).
+// Se o arquivo mudou no disco depois da carga, o primeiro evento manda reiniciar o servidor.
+export async function novaExecucao(db: Db, valores: typeof execucoes.$inferInsert, cargas: Carga[] = []) {
   const versao = await versaoDoCodigo();
-  const parametros = { ...((valores.parametros ?? {}) as Record<string, unknown>), ...paraParametros(versao) };
+  const todas = [...cargas, ...(cargasDaChamada.getStore() ?? [])];
+  const velhas = cargasVelhas(todas);
+  const parametros = {
+    ...((valores.parametros ?? {}) as Record<string, unknown>),
+    ...paraParametros(versao),
+    ...(todas.length > 0 && { commitNaCarga: Object.fromEntries(todas.map((c) => [c.arquivo, c.commit])) }),
+    ...(velhas.length > 0 && { servidorVelho: velhas.map((c) => c.arquivo) }),
+  };
   const linhas = await db
     .insert(execucoes)
     .values({ ...valores, parametros })
     .returning({ id: execucoes.id });
-  const aviso = textoDoAviso(versao);
-  if (aviso) await db.insert(eventosExecucao).values({ execucaoId: linhas[0].id, tipo: "aviso", texto: aviso });
+  const avisos = [velhas.length > 0 ? textoServidorVelho(velhas, versao.commit) : null, textoDoAviso(versao)];
+  for (const texto of avisos) {
+    if (texto) await db.insert(eventosExecucao).values({ execucaoId: linhas[0].id, tipo: "aviso", texto });
+  }
   return linhas;
 }
 

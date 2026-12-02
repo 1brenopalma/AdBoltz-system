@@ -34,6 +34,11 @@ import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
 import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, novaExecucao, usd } from "@/lib/execucao-util";
+import { cargaDoModulo } from "@/lib/versao-codigo";
+
+// Commit e conteúdo deste arquivo quando o servidor o carregou (D72).
+const CARGA = cargaDoModulo("src/lib/roteiro.ts");
+export const cargaDoRoteiro = () => CARGA;
 
 // Escrita dos roteiros a partir dos conceitos aprovados.
 // O Claude devolve as partes do roteiro em saída estruturada; o código monta o texto no formato
@@ -825,7 +830,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   const { contexto, clienteId } = await montarContexto(d.loteId);
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
-  const [execucao] = await novaExecucao(db, { clienteId, tipo: "checagem_chat", status: "rodando", modelo: ESCRITA.modelo, parametros: { conceitoId, tetoUsd: await estimarChecagem(conceitoId) } });
+  const [execucao] = await novaExecucao(db, { clienteId, tipo: "checagem_chat", status: "rodando", modelo: ESCRITA.modelo, parametros: { conceitoId, tetoUsd: await estimarChecagem(conceitoId) } }, [CARGA]);
   const { consumo, somar } = criarConsumo();
   let itensClaude: ItemChecagem[];
   try {

@@ -11,7 +11,7 @@ import { validarReferencia } from "@/lib/referencia";
 import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
 import { codigosDosFormatos, formatosDoPedido, listarFormatosAnuncio, serveParaMidia, validarFormatoAnuncio } from "@/lib/formato-anuncio";
-import { ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
+import { cargaDoRoteiro, ESCRITA, estimarEscrita, executarEscritaImediata, executarEscritaLote } from "@/lib/roteiro";
 import { metodoAtual, metodoGlobal, metodoParaConceitos, salvarMetodo, type BlocosMetodo } from "@/lib/metodo";
 import {
   aplicarPersonaFixa,
@@ -458,7 +458,7 @@ export async function iniciarEscrita(loteId: string, modo: "imediato" | "lote") 
         ...usados,
         tetoUsd: modo === "lote" ? estimativa.loteMax : Math.min(ESCRITA.tetoUsd, estimativa.imediatoMax),
       },
-    });
+    }, [cargaDoRoteiro()]);
   after(() => (modo === "lote" ? executarEscritaLote(execucao.id) : executarEscritaImediata(execucao.id)));
   revalidatePath("/clientes/[id]", "layout");
 }
@@ -485,7 +485,7 @@ export async function reescreverRoteiro(conceitoId: string, instrucao: string) {
         instrucao: instrucao.trim().slice(0, 1500) || null,
         tetoUsd: estimativa.imediatoMax,
       },
-    });
+    }, [cargaDoRoteiro()]);
   after(() => executarEscritaImediata(execucao.id));
   revalidatePath("/clientes/[id]", "layout");
 }

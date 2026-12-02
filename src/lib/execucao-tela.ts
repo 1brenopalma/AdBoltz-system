@@ -27,6 +27,7 @@ export function paraPainel(e: Execucao): ResumoExecucao {
     commit?: string | null;
     alteradosSemCommit?: string[];
     totalAlteradosSemCommit?: number;
+    servidorVelho?: string[];
   };
   return {
     id: e.id,
@@ -50,5 +51,6 @@ export function paraPainel(e: Execucao): ResumoExecucao {
     commit: parametros.commit ?? null,
     alteradosSemCommit: parametros.alteradosSemCommit ?? [],
     totalAlteradosSemCommit: parametros.totalAlteradosSemCommit ?? 0,
+    servidorVelho: parametros.servidorVelho ?? [],
   };
 }

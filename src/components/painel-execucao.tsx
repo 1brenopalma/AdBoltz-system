@@ -34,6 +34,7 @@ export type ResumoExecucao = {
   commit: string | null;
   alteradosSemCommit: string[];
   totalAlteradosSemCommit: number;
+  servidorVelho: string[];
 };
 
 const ROTULO: Record<string, { nome: string; cor: string }> = {
@@ -183,6 +184,14 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
         {inicial.commit && (
           <span className="font-mono text-xs text-zinc-500" title="Commit do código quando a execução começou">
             {inicial.commit}
+          </span>
+        )}
+        {inicial.servidorVelho.length > 0 && (
+          <span
+            className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800"
+            title={`Mudou no disco depois da carga: ${inicial.servidorVelho.join(", ")}`}
+          >
+            servidor com código velho
           </span>
         )}
         {inicial.totalAlteradosSemCommit > 0 && (
