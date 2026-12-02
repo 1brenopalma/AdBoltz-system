@@ -53,7 +53,9 @@ const SISTEMA_FICHA = `Você é diretor de criação de uma agência brasileira 
 
 Escreva a ficha de padrões do formato: o que esses roteiros têm em comum na FORMA, para um redator escrever um roteiro novo, de outro cliente e outro assunto, no mesmo nível.
 
-Os roteiros de referência foram escolhidos pelo dono e valem acima da descrição do formato. Quando a descrição (como executar, esqueleto, ganchos) disser uma coisa e os roteiros fizerem outra, a ficha segue os roteiros e aponta cada diferença na seção "Diferenças da descrição". Nunca condene no "O que evitar" algo que a maioria dos roteiros faz.
+Os roteiros de referência foram escolhidos pelo dono e valem acima da descrição do formato. Quando a descrição (como executar, esqueleto, ganchos) disser uma coisa e os roteiros fizerem outra, a ficha segue os roteiros e aponta cada diferença na seção "Diferenças da descrição".
+
+O que evitar: só entra o que nenhum roteiro de referência faz, ou o que vem "marcado pelo dono". Nunca condene o que dois ou mais roteiros fazem (por exemplo: responder "depende", fechar com "recomendo demais", trazer uma pergunta só), nem o que um roteiro só faz. O "O que evitar" de cada roteiro marcado "rascunho do Claude" é sugestão: use um ponto dele só se nenhum roteiro o faz.
 
 Use exatamente estas seções, em Markdown, com título "## ":
 ## Como abrem
@@ -65,7 +67,7 @@ Tamanho das frases, jeito de falar, quanto tempo até o produto aparecer.
 ## Como fecham
 O padrão do CTA.
 ## O que evitar
-Os vícios que apareceram.
+Só o que nenhum roteiro faz, ou o que o dono marcou.
 ## Diferenças da descrição
 Cada ponto em que a descrição do formato e os roteiros discordam: o que a descrição diz, o que os roteiros fazem e que a ficha seguiu os roteiros. Se não houver diferença, escreva "Nenhuma."
 
@@ -249,7 +251,13 @@ async function escreverFicha(rodada: Rodada, g: { formato: FormatoAnuncio; notas
     `Como são os 3 ganchos: ${GANCHOS_DO_FORMATO[g.formato.ganchos as keyof typeof GANCHOS_DO_FORMATO] ?? g.formato.ganchos}`,
     "",
     ...g.notas.map((n, i) =>
-      [`--- Roteiro ${i + 1}`, n.propriedades.porque ? `O que tem de bom: ${n.propriedades.porque}` : "", n.propriedades.evitar ? `O que evitar: ${n.propriedades.evitar}` : "", n.corpo]
+      [
+        `--- Roteiro ${i + 1}`,
+        n.propriedades.porque ? `O que tem de bom: ${n.propriedades.porque}` : "",
+        // Nota anotada pela curadoria: o "evitar" é rascunho do Claude; sem anotado_por, foi o Breno que escreveu (D74).
+        n.propriedades.evitar ? `O que evitar (${n.propriedades.anotado_por ? "rascunho do Claude" : "marcado pelo dono"}): ${n.propriedades.evitar}` : "",
+        n.corpo,
+      ]
         .filter(Boolean)
         .join("\n"),
     ),

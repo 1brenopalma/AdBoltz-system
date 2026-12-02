@@ -109,6 +109,8 @@ export const SaidaChecagem = z.object({
       deOutro: z.boolean().describe("true só se a evidência de onde a fala vem é de quem usou outra ferramenta, outra empresa ou fez por conta própria."),
     }),
   ),
+  // Fatos do produto usados fora da ligação (D74): mais de um vira falta leve (aviso, sem reprovar).
+  fatosForaDaLigacao: z.array(z.object({ codigo: z.string().describe("IF1, IF2..."), trecho: z.string() })),
   // Marca de terceiro no texto que vai ao ar (pedido do Breno, 2026-12-02): troca-se pela categoria.
   marcaDeTerceiro: z.array(z.object({ trecho: z.string(), explicacao: z.string() })),
   // Sem compliance cadastrado, vem ok = true e a regra não aparece na tela.
@@ -129,7 +131,7 @@ export type ItemChecagem = { regra: string; ok: boolean; detalhe: string; aviso?
 const SISTEMA_ESCRITA = `Você é redator sênior de uma agência de criativos de anúncio para Meta Ads no Brasil.
 Você escreve UM criativo por vez, a partir de um conceito já aprovado pelo diretor de criação.
 Siga o método da agência e as regras do cliente. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, qualquer número sobre o produto ou o serviço) saem só dos fatos do produto que o pedido traz (IF1, IF2...; cite os códigos); nunca afirme nem sugira o que o pedido manda não afirmar ou o que ainda está a confirmar. Se o pedido não trouxer produto, os fatos da oferta saem só das evidências do cliente (cite os códigos). Quem fala e o que acontece em cena são livres (veja abaixo).
-Os fatos do produto são o que PODE ser dito, não uma lista para usar inteira: use os marcados "da ligação" (os que o conceito escolheu) e no máximo mais um ou dois; o resto fica de fora. Roteiro que vira lista de recursos perde a história.
+Os fatos do produto são o que PODE ser dito, não uma lista para usar inteira: use os marcados "da ligação" (os que o conceito escolheu) e no máximo mais um; o resto fica de fora, mesmo que seja verdade e caiba. Roteiro que vira lista de recursos perde a história.
 Número calculado (taxa sobre um valor, soma, total, diferença) só com os números desses fatos, e cada um vai em contas: o resultado como aparece no texto e a conta que leva a ele.
 No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca use as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")} (nem no plural), nem "motivo", "ligação" ou "item" no sentido de termo da agência: são palavras nossas, não do anúncio. Como fala comum ("por esse motivo", "uma ligação resolve") elas podem aparecer.
 Não mude o conceito aprovado: persona, público, ângulo, promessa e formato do anúncio vêm dele.
@@ -149,13 +151,14 @@ Como escrever (vale acima de qualquer regra do método que leve a um texto seco)
 - Use a forma de CTA do conceito; se o conceito não trouxer, escolha a que nasce do que acabou de ser dito. O CTA fala com a persona do conceito, na voz de quem está falando no anúncio.
 - Quando o pedido trouxer roteiros de referência, eles mostram o nível que o Breno espera: imite ritmo, tamanho das frases e jeito de falar. Nunca copie fato, número, frase ou assunto deles.`;
 
-const SISTEMA_CHECAGEM = `Você confere um anúncio contra seis regras, sem opinar sobre gosto. Responda só o que se pede.
+const SISTEMA_CHECAGEM = `Você confere um anúncio contra sete regras, sem opinar sobre gosto. Responda só o que se pede.
 1. Compliance do cliente: o texto respeita todas as regras de compliance fornecidas? Aponte cada trecho que fere uma regra. Se nenhuma regra for fornecida, ok = true e explicacao "Sem regras de compliance".
 2. Promessas sem fato: liste fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido, afirmação sobre o que o produto faz) que não estão sustentados pelos FATOS DO PRODUTO fornecidos; quando eles não forem fornecidos, pelas evidências. Conte também como falta o que afirma ou sugere algo da lista "não afirme" ou "a confirmar". Não conte como falta: quem fala, a situação encenada, a experiência pessoal do personagem (inclusive um cliente encenado), reação, veredito e demonstração. O resultado de uma conta da lista CONTAS DO REDATOR está sustentado. Para cada trecho listado, diga se é falta: true só quando o trecho afirma ou sugere um fato da oferta que não está sustentado; se, ao explicar, você concluir que está sustentado ou que não é fato da oferta, falta = false. Lista vazia se todo fato da oferta estiver sustentado.
 3. Gancho falado: algum gancho começa pelo rótulo do assunto, sem verbo, seguido da frase, com qualquer pontuação (dois-pontos, vírgula, travessão), como "[Categoria]: ..." ou "[Categoria], ..."? Um item por gancho, com ok = false quando começa assim. Abertura falada como "Olha só, ..." não é rótulo.
 4. Termo interno: alguma palavra soa como termo interno do sistema de uma agência (ficha, conceito, motivo, ligação, item, e parecidos), e não como fala do anúncio? Liste cada trecho. "Por esse motivo" ou "uma ligação resolve", ditos como fala comum, não contam. Lista vazia se não houver.
 5. Resultado de outra ferramenta: alguma fala de resultado ou satisfação vem de quem usou outra ferramenta? Para cada fala do texto que conta resultado ou satisfação ("fiz e estou satisfeita", "resolveu", "ficou ótimo") e lembra uma evidência, confira a evidência: deOutro = true quando ela é de quem usou outra ferramenta, outra empresa ou fez por conta própria, e não o produto do cliente. Fala de dor ou de situação não conta. Lista vazia se não houver.
-6. Marca de terceiro: o texto que vai ao ar cita marca de terceiro (outra ferramenta, app, plataforma, rede, concorrente; por exemplo Gympass, Canva, Google)? Liste cada trecho, com a categoria que deveria entrar no lugar. A marca do cliente (MARCA DO CLIENTE) não conta. Lista vazia se não houver.`;
+6. Marca de terceiro: o texto que vai ao ar cita marca de terceiro (outra ferramenta, app, plataforma, rede, concorrente; por exemplo Gympass, Canva, Google)? Liste cada trecho, com a categoria que deveria entrar no lugar. A marca do cliente (MARCA DO CLIENTE) não conta. Lista vazia se não houver.
+7. Fatos além da ligação: liste cada fato dos FATOS DO PRODUTO que o texto usa e que NÃO está marcado "(da ligação)", com o código (IF1, IF2...) e o trecho do texto. Os marcados "(da ligação)" não entram. Sem FATOS DO PRODUTO, lista vazia.`;
 
 // ---------- Montagem do texto no formato de entrega ----------
 
@@ -380,7 +383,22 @@ function checarPorCodigo(
 function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean, comProduto = false): ItemChecagem[] {
   const faltas = s.promessasSemFato.filter((p) => p.falta);
   const descartados = s.promessasSemFato.filter((p) => !p.falta);
+  // Fatos fora da ligação (D74): até um é normal; mais de um é falta leve, aviso sem reprovar.
+  const foraDaLigacao = [...new Map((s.fatosForaDaLigacao ?? []).map((f) => [f.codigo.trim().toUpperCase(), f])).values()];
+  const itemFatosAMais: ItemChecagem[] = comProduto
+    ? [
+        {
+          regra: "Fatos da ligação e no máximo mais um",
+          ok: true,
+          aviso: foraDaLigacao.length > 1,
+          detalhe: foraDaLigacao.length
+            ? `${foraDaLigacao.length} fato(s) fora da ligação: ${foraDaLigacao.map((f) => `${f.codigo} ("${f.trecho}")`).join(", ")}.${foraDaLigacao.length > 1 ? " Corte até sobrar um." : ""}`
+            : "Só os fatos da ligação.",
+        },
+      ]
+    : [];
   const itens: ItemChecagem[] = [
+    ...itemFatosAMais,
     {
       regra: "Gancho começa com frase falada, sem rótulo",
       ok: s.ganchoFalado.every((g) => g.ok),
@@ -467,7 +485,7 @@ export function fatosDoProduto(
   const naoPrometer = doProduto.filter((i) => i.tipo === "nao_prometer");
   const aConfirmar = doProduto.filter((i) => i.tipo !== "nao_prometer" && !podePrometer(i));
   const nome = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
-  // Os itens que o conceito escolheu para a ligação (D69): o redator usa estes e no máximo mais um ou dois.
+  // Os itens que o conceito escolheu para a ligação (D69): o redator usa estes e no máximo mais um (D74).
   const daLigacao = new Set(Array.isArray(d.ligacaoItens) ? (d.ligacaoItens as string[]) : []);
   const texto = [
     `\nPRODUTO DESTE CRIATIVO: ${produto.nome}`,
