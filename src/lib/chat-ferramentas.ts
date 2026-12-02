@@ -1164,8 +1164,9 @@ export const FERRAMENTAS: Ferramenta[] = [
         sinal: sinalCompra === undefined ? undefined : sinalCompra === "nenhum" ? null : sinalCompra,
       });
       const nova = forca === "calculada" ? v.forcaCalculada : forca;
-      return `Persona “${v.nome}”: força de hoje ${v.forcaHoje}; nova ${nova}.
-Calculada pelas evidências: ${v.forcaCalculada} (${v.porque}).`;
+      const n = (f: string) => ({ alta: "alta", media: "média", baixa: "baixa" })[f] ?? f;
+      return `Persona “${v.nome}”: força de hoje ${n(v.forcaHoje)}; nova ${n(nova)}.
+Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
     },
     executar: async ({ personaId, evidenciaIds, evidenciasCompraIds, sinalCompra, forca, ...campos }) => {
       const r = await editarPersonaDoChat(
@@ -1342,7 +1343,7 @@ Calculada pelas evidências: ${v.forcaCalculada} (${v.porque}).`;
     confirmar: async ({ personaId }) => {
       const p = (await personasParaOChat((await personaDoCliente(personaId)).clienteId)).atuais.find((x) => x.personaId === personaId);
       if (!p) throw new Error("Persona não encontrada entre as atuais.");
-      return `Arquivar a persona “${p.nome}” (${p.ativa ? "ativa" : "desativada"}, força ${p.forca}). Ela volta com “reativar”.`;
+      return `Arquivar a persona “${p.nome}” (${p.ativa ? "ativa" : "desativada"}, força ${p.forca === "media" ? "média" : p.forca}). Ela volta com “reativar”.`;
     },
     executar: async ({ personaId }) => {
       await arquivarPersona(personaId);

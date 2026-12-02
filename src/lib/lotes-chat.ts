@@ -7,6 +7,7 @@ import { clientes, conceitos, execucoes, lotes, roteiros } from "@/db/schema";
 import { codigoDoRoteiro, nomesDosAnuncios } from "@/lib/codigo-anuncio";
 import { listarEstruturas } from "@/lib/estrutura";
 import { fichaDoCliente } from "@/lib/ficha";
+import { hojeLocal } from "@/lib/ficha-tipos";
 import { usd } from "@/lib/execucao-util";
 import { listarFormatosAnuncio } from "@/lib/formato-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
@@ -177,7 +178,7 @@ export async function exportarRoteiros(loteIds: string[]) {
   const arquivo = `roteiros-${limpo(clienteNome) || "cliente"}-${numeros.join("-")}.md`;
   const pasta = path.join(process.cwd(), "Claude outputs");
   await fs.mkdir(pasta, { recursive: true });
-  const md = `# Roteiros de ${clienteNome}: ${numeros.join(", ")}\n\nExportado em ${new Date().toISOString().slice(0, 10)}, pelo chat (só leitura do banco). Versão mais recente de cada conceito com roteiro.\n\n${blocos.join("\n\n---\n\n")}\n`;
+  const md = `# Roteiros de ${clienteNome}: ${numeros.join(", ")}\n\nExportado em ${hojeLocal()}, pelo chat (só leitura do banco). Versão mais recente de cada conceito com roteiro.\n\n${blocos.join("\n\n---\n\n")}\n`;
   await fs.writeFile(path.join(pasta, arquivo), md, "utf8");
   return { arquivo: `Claude outputs/${arquivo}`, roteiros: total };
 }
