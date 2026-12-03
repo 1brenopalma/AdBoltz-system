@@ -30,7 +30,7 @@ import { BotaoAbrirPainel } from "@/components/botao-abrir-painel";
 import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { BuscaEvidencias } from "@/components/busca-evidencias";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
-import { PainelCliente, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
+import { PainelCliente, TituloSecao, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
 import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
 import { definirAvatarPersona, definirNomeFicticioPersona } from "@/app/acoes-avatares";
 import { PainelEtapas } from "@/components/pastas-etapas";
@@ -295,7 +295,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <CabecalhoTela titulo="Painel">Quem compra, o que move e o que trava, e de onde veio cada coisa. A base de todos os conceitos do cliente.</CabecalhoTela>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Com a estimativa do "Sugerir personas" aberta, os botões descem para uma linha inteira e a caixa abre embaixo. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2 has-[[data-estimativa]]:basis-full">
           <ProdutoFoco
             produtos={produtosAtivos.map((p) => ({ id: p.id, nome: p.nome }))}
             atual={produtosAtivos.some((p) => p.id === cliente.produtoFocoId) ? cliente.produtoFocoId : null}
@@ -379,7 +380,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         }
         resumo={
           <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
-            <h3 className="font-display text-lg font-semibold text-zinc-900">Resumo da pesquisa</h3>
+            <h3 className="font-display text-lg font-semibold text-zinc-900">Resumo</h3>
             {!analise || !daAnalise ? (
               <p className="text-sm text-zinc-500">Ainda não há análise. Ela roda no fim da coleta.</p>
             ) : (
@@ -408,7 +409,11 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         blocos={
           <>
             {daAnalise && (
-              <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="O resto da análise">
+              <section className="space-y-4" aria-labelledby="titulo-mercado">
+                <TituloSecao id="titulo-mercado" titulo="Mercado e linguagem">
+                  concorrentes, o que todo mundo já diz, as frases do público e o que a pesquisa não respondeu
+                </TituloSecao>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <CartaoLista
                   titulo="Concorrentes"
                   itens={daAnalise.concorrentes.map((c) => ({ chave: c.nome, titulo: c.nome, texto: [c.promessa, c.preco && `Preço: ${c.preco}`].filter(Boolean).join(" · ") }))}
@@ -423,6 +428,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   itens={daAnalise.frases.map((f, n) => ({ chave: String(n), titulo: `“${f.frase}”`, texto: [f.tema, f.literal ? null : "não conferida no trecho", f.contraCliente ? "contra o cliente" : null].filter(Boolean).join(" · ") }))}
                 />
                 <CartaoLista titulo="Lacunas" apoio="O que a pesquisa não respondeu" itens={daAnalise.lacunas.map((l, n) => ({ chave: String(n), titulo: l, texto: "" }))} />
+                </div>
               </section>
             )}
             <details className="group/ev rounded-2xl border border-zinc-200 bg-white">
@@ -430,8 +436,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-open/ev:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                   <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                <span className="font-display text-lg font-semibold text-zinc-900">Evidências ({lista.length})</span>
-                <span className="text-sm text-zinc-500">{conferidas} conferidas na origem</span>
+                <TituloSecao titulo="Evidências">
+                  {lista.length} trechos coletados · {conferidas} conferidos na origem
+                </TituloSecao>
               </summary>
               <div className="border-t border-zinc-200 px-4 py-4">
                 {lista.length === 0 ? (

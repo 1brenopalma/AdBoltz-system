@@ -44,15 +44,19 @@ export function BotaoComEstimativa({
     );
   }
 
+  // Aberta, a caixa ocupa uma linha própria quando está numa fileira flex: o invólucro tem largura total (basis-full) e a
+  // caixa, o limite de leitura por dentro (com o limite no próprio item, o navegador a punha ao lado dos botões). No
+  // topo do Painel ela abria ao lado do produto em foco e desmontava o cabeçalho.
   return (
-    <div className="max-w-xl space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+    <div data-estimativa className="w-full basis-full">
+    <div className="max-w-2xl space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
       <p className="text-sm font-semibold text-amber-700">Esta execução gasta crédito da API.</p>
       <p className="text-sm text-zinc-600">
         Estimativa: <strong>{estimativa}</strong>
       </p>
       <p className="text-sm text-zinc-600">{detalhe}</p>
       {erro && <p className="text-sm text-red-700">{erro}</p>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           disabled={pendente}
           onClick={() =>
@@ -78,6 +82,7 @@ export function BotaoComEstimativa({
           Cancelar
         </button>
       </div>
+    </div>
     </div>
   );
 }

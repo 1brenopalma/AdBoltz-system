@@ -136,6 +136,15 @@ const NOME_FONTE: Record<string, string> = {
   mercado: "mercado",
 };
 
+// Título de seção do Painel (D76), no estilo de "Público": nome grande e, ao lado, o apoio em cinza.
+export function TituloSecao({ id, titulo, children }: { id?: string; titulo: string; children?: ReactNode }) {
+  return (
+    <h2 id={id} className="font-display text-2xl font-semibold text-zinc-900">
+      {titulo} {children && <span className="text-base font-normal text-zinc-500">{children}</span>}
+    </h2>
+  );
+}
+
 function usos(n: number, feminino: boolean) {
   return n === 0 ? (feminino ? "nunca usada" : "nunca usado") : `${n} ${n === 1 ? "conceito" : "conceitos"}`;
 }
@@ -337,7 +346,10 @@ export function PainelCliente({
         </div>
       </section>
 
-      <section className="space-y-4" aria-label="Dores, desejos e objeções">
+      <section className="space-y-4" aria-labelledby="titulo-motivos">
+        <TituloSecao id="titulo-motivos" titulo="Dores, desejos e objeções">
+          {itens.filter((i) => i.tipo !== "reclamacao").length} itens · os de força alta e média viram motivos dos conceitos
+        </TituloSecao>
         {pendenciaItens && (
           <Pendencia
             texto={`A análise de ${pendenciaItens.criadoEm} trouxe dores, desejos, objeções e reclamações novas. Você editou ou criou ${pendenciaItens.editados} dos atuais, por isso eles não foram trocados. Ao substituir, os atuais vão para os arquivados e podem ser reativados.`}
@@ -388,7 +400,11 @@ export function PainelCliente({
         )}
       </section>
 
-      <section className="grid items-start gap-4 lg:grid-cols-3" aria-label="Resumo da pesquisa e alertas">
+      <section className="space-y-4" aria-labelledby="titulo-resumo">
+        <TituloSecao id="titulo-resumo" titulo="Resumo da pesquisa">
+          o que a análise concluiu e as reclamações contra o cliente
+        </TituloSecao>
+        <div className="grid items-start gap-4 lg:grid-cols-3">
         {resumo}
         <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 lg:col-span-2">
           <div className="flex items-start justify-between gap-2">
@@ -429,6 +445,7 @@ export function PainelCliente({
               reativar={(id) => rodar(() => acoes.reativarItem(id))}
             />
           )}
+        </div>
         </div>
       </section>
 
