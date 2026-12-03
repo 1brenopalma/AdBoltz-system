@@ -14,6 +14,7 @@ import {
   eventosExecucao,
   evidencias,
   execucoes,
+  itensAnalise,
   lotes,
   materiais,
   personas,
@@ -97,6 +98,11 @@ import { confirmarItensDoSiteDeHoje, definirProdutoAtivo, iniciarRascunhoFicha, 
 import { maximoDoRascunhoSemLer } from "@/lib/rascunho-ficha";
 import { estimarRefazerFicha, iniciarRefazerFicha } from "@/app/acoes-curadoria";
 import { estimarRascunho, RASCUNHO_FICHA } from "@/lib/rascunho-custo";
+import { aprovarPersona, arquivarItemAnalise, definirProdutoFoco, descartarPersona, excluirItemAnalise, iniciarSugerirPersonas, procurarEvidencias, reativarItemAnalise } from "@/app/acoes-painel";
+import { conceitosDoItem, inserirItem, itensArquivados, itensAtuais } from "@/lib/itens-analise";
+import { alvosDoPedido, custoMaximoLigacao, entradaDaLigacao, gravarLigacaoItem, LIGACAO } from "@/lib/ligar-evidencias";
+import { estimarSugerir, SUGERIR } from "@/lib/sugerir-personas";
+import { definirNomeFicticio } from "@/lib/avatares";
 
 // Ferramentas do chat (D33): o que o Claude consegue ler e fazer no sistema durante uma conversa.
 // Cada uma reaproveita as mesmas leituras e ações das telas. As que gastam dinheiro têm `estimar`:
@@ -170,6 +176,26 @@ async function personaDoCliente(personaId: string) {
   if (!p) throw new Error("Persona não encontrada. Use ver_personas.");
   return p;
 }
+
+const NOME_ITEM: Record<string, string> = { dor: "a dor", desejo: "o desejo", objecao: "a objeção", reclamacao: "a reclamação" };
+
+async function itemDoPainel(itemId: string) {
+  const db = await getDb();
+  const [i] = await db.select().from(itensAnalise).where(eq(itensAnalise.id, itemId));
+  if (!i) throw new Error("Item não encontrado. Use ver_itens_analise.");
+  return i;
+}
+
+async function propostaDoChat(personaId: string) {
+  const db = await getDb();
+  const [p] = await db.select().from(personas).where(eq(personas.id, personaId));
+  if (!p) throw new Error("Persona não encontrada. Use ver_personas.");
+  if (!p.proposta) throw new Error("Esta persona não é uma proposta: use as ferramentas de persona.");
+  return p;
+}
+
+// "Nome · resumo" quando a persona tem nome fictício (D76).
+const rotuloPersona = (p: { nome: string; nomeFicticio: string | null }) => (p.nomeFicticio ? `${p.nomeFicticio} · ${p.nome}` : p.nome);
 
 async function itemDaFicha(clienteId: string, itemId: string) {
   const item = (await fichaDoCliente(clienteId)).itens.find((i) => i.id === itemId);
@@ -703,7 +729,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "salvar_material",
     descricao:
-      "Guarda um texto como material do cliente no Estudo: `interno` (call, briefing, o que o cliente contou) ou `publico` (reviews, depoimentos, comentários). Use para um anexo ou texto que o Breno mandou na conversa e quer manter no cliente. Guardar é grátis; extrair evidências dele é outra ação, paga.",
+      "Guarda um texto como material do cliente (página do cliente, aba Arquivos): `interno` (call, briefing, o que o cliente contou) ou `publico` (reviews, depoimentos, comentários). Use para um anexo ou texto que o Breno mandou na conversa e quer manter no cliente. Guardar é grátis; extrair evidências dele é outra ação, paga.",
     entrada: z.object({
       clienteId: id("do cliente"),
       nome: z.string().describe("Nome curto do material"),
@@ -1374,6 +1400,225 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
     executar: async ({ personaId }) => {
       await arquivarPersona(personaId);
       return { ok: true };
+    },
+  }),
+  // ---------- Painel (D76, fatia 6): dores, desejos, objeções e reclamações; propostas; produto em foco ----------
+  definir({
+    nome: "ver_itens_analise",
+    descricao:
+      "As dores, desejos, objeções e reclamações do cliente (tabela do Painel, a que vale para os motivos dos conceitos), com itemId, tipo, título, explicação, força, se foi editado por você, as evidências ligadas (id, fonte, trecho curto) e quantos conceitos partiram de cada um; com incluirArquivados, também os arquivados. Reclamação é contra o próprio cliente, não vira motivo e tem \"como responder\".",
+    entrada: z.object({ clienteId: id("do cliente"), incluirArquivados: z.boolean().optional() }),
+    rotulo: () => "Lendo dores, desejos, objeções e reclamações",
+    executar: async ({ clienteId, incluirArquivados }) => {
+      await nomeDoCliente(clienteId);
+      const lista = [...(await itensAtuais(clienteId)), ...(incluirArquivados ? await itensArquivados(clienteId) : [])];
+      const ids = [...new Set(lista.flatMap((i) => i.evidenciaIds))];
+      const db = await getDb();
+      const evs = ids.length ? await db.select({ id: evidencias.id, fonte: evidencias.fonte, trecho: evidencias.trecho }).from(evidencias).where(inArray(evidencias.id, ids)) : [];
+      const porId = new Map(evs.map((e) => [e.id, e]));
+      return Promise.all(
+        lista.map(async (i) => ({
+          itemId: i.id,
+          tipo: i.tipo,
+          titulo: i.titulo,
+          explicacao: i.explicacao,
+          forca: i.forca,
+          ...(i.tipo === "reclamacao" ? { comoResponder: i.comoResponder } : {}),
+          editado: i.editado,
+          arquivado: Boolean(i.arquivadoEm),
+          conceitos: await conceitosDoItem(clienteId, i.titulo),
+          evidencias: i.evidenciaIds.map((e) => ({ id: e, fonte: porId.get(e)?.fonte ?? null, trecho: porId.get(e)?.trecho.slice(0, 160) ?? null })),
+        })),
+      );
+    },
+  }),
+  definir({
+    nome: "criar_item_analise",
+    descricao:
+      "Cria uma dor, um desejo, uma objeção ou uma reclamação contra o cliente no Painel, a partir de uma ideia do Breno. Antes, procure com buscar_evidencias trechos que mostrem o item (de preferência fala do público) e passe os ids em evidenciaIds: com evidências, a força é calculada pelo código (regra da análise: 3 ou mais falas do público, ou 3 evidências de 2 fontes, é alta; uma só ou só contexto, baixa) e a força enviada só vale sem evidência. Dor, desejo e objeção de força alta e média viram motivos dos conceitos. Mostre ao Breno a força e o porquê.",
+    entrada: z.object({
+      clienteId: id("do cliente"),
+      tipo: z.enum(["dor", "desejo", "objecao", "reclamacao"]),
+      titulo: z.string().min(3).describe("Frase curta, como o público diria"),
+      explicacao: z.string().describe("O que é e por que importa, em uma ou duas frases"),
+      forca: z.enum(["alta", "media", "baixa"]).describe("Só vale sem evidências"),
+      comoResponder: z.string().optional().describe("Só em reclamação: como o cliente responde, só com fato do cliente"),
+      evidenciaIds: z.array(z.string()).optional().describe("Ids das evidências (buscar_evidencias); vazio = nenhuma"),
+    }),
+    rotulo: (e) => `Criando ${e.tipo === "objecao" ? "a objeção" : e.tipo === "desejo" ? "o desejo" : `a ${e.tipo === "dor" ? "dor" : "reclamação"}`} “${e.titulo}”`,
+    executar: async ({ clienteId, tipo, titulo, explicacao, forca, comoResponder, evidenciaIds }) => {
+      await nomeDoCliente(clienteId);
+      const itemId = await inserirItem(clienteId, tipo, { titulo: titulo.trim(), explicacao: explicacao.trim(), forca, comoResponder: comoResponder?.trim() || null });
+      const ligacao = evidenciaIds?.length ? await gravarLigacaoItem(itemId, evidenciaIds) : null;
+      revalidatePath("/clientes/[id]", "layout");
+      return {
+        itemId,
+        forca: ligacao?.depois ?? forca,
+        porque: ligacao ? ligacao.porque : "sem evidência ligada: vale a força escolhida",
+        ...(ligacao && evidenciaIds && evidenciaIds.length ? { evidenciasLigadas: evidenciaIds.length } : {}),
+      };
+    },
+  }),
+  definir({
+    nome: "editar_item_analise",
+    descricao:
+      "Edita uma dor, desejo, objeção ou reclamação do Painel (itemId de ver_itens_analise). Os campos não enviados ficam como estão. Com evidenciaIds, troca as evidências ligadas e a força é recalculada pelo código (a enviada não vale). Mudar a força só quando o Breno pedir. O item fica marcado como editado: a análise seguinte não o troca sem ele ver.",
+    entrada: z.object({
+      itemId: id("do item"),
+      titulo: z.string().min(3).optional(),
+      explicacao: z.string().optional(),
+      forca: z.enum(["alta", "media", "baixa"]).optional(),
+      comoResponder: z.string().optional().describe("Só em reclamação"),
+      evidenciaIds: z.array(z.string()).optional().describe("A lista inteira de evidências ligadas (substitui a de hoje)"),
+    }),
+    rotulo: () => "Editando um item do Painel",
+    executar: async ({ itemId, titulo, explicacao, forca, comoResponder, evidenciaIds }) => {
+      const db = await getDb();
+      const i = await itemDoPainel(itemId);
+      const mudar = {
+        ...(titulo !== undefined ? { titulo: titulo.trim() } : {}),
+        ...(explicacao !== undefined ? { explicacao: explicacao.trim() } : {}),
+        ...(forca !== undefined ? { forca } : {}),
+        ...(comoResponder !== undefined && i.tipo === "reclamacao" ? { comoResponder: comoResponder.trim() || null } : {}),
+      };
+      await db.update(itensAnalise).set({ ...mudar, editado: true, atualizadoEm: new Date() }).where(eq(itensAnalise.id, itemId));
+      const ligacao = evidenciaIds ? await gravarLigacaoItem(itemId, evidenciaIds) : null;
+      revalidatePath("/clientes/[id]", "layout");
+      return ligacao ? { ok: true, forcaAntes: ligacao.antes, forcaAgora: ligacao.depois, porque: ligacao.porque } : { ok: true };
+    },
+  }),
+  definir({
+    nome: "arquivar_item_analise",
+    descricao: "Arquiva uma dor, desejo, objeção ou reclamação do Painel: sai dos motivos dos conceitos (os conceitos que já partiram dela ficam) e volta com reativar_item_analise. Use no lugar de apagar quando o item já foi usado em conceito. Pede o ok do Breno na tela.",
+    entrada: z.object({ itemId: id("do item") }),
+    rotulo: () => "Arquivando um item do Painel",
+    confirmar: async ({ itemId }) => {
+      const i = await itemDoPainel(itemId);
+      if (i.arquivadoEm) throw new Error("Este item já está arquivado.");
+      const n = await conceitosDoItem(i.clienteId, i.titulo);
+      return `Arquivar ${NOME_ITEM[i.tipo] ?? i.tipo} “${i.titulo}” (força ${i.forca === "media" ? "média" : i.forca}${n ? `, usada em ${n} conceito(s)` : ""}). Sai dos motivos e volta com “reativar”.`;
+    },
+    executar: async ({ itemId }) => {
+      await arquivarItemAnalise(itemId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "reativar_item_analise",
+    descricao: "Traz de volta uma dor, desejo, objeção ou reclamação arquivada (ver_itens_analise com incluirArquivados).",
+    entrada: z.object({ itemId: id("do item") }),
+    rotulo: () => "Reativando um item do Painel",
+    executar: async ({ itemId }) => {
+      await reativarItemAnalise(itemId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "apagar_item_analise",
+    descricao:
+      "Apaga de verdade uma dor, desejo, objeção ou reclamação do Painel, sem desfazer. Só quando o Breno pedir para apagar. Se o item já foi usado em conceito, diga isso a ele e ofereça arquivar_item_analise no lugar (os conceitos guardam o texto do motivo, mas a contagem some). Pede o ok do Breno na tela, mostrando o que some.",
+    entrada: z.object({ itemId: id("do item") }),
+    rotulo: () => "Apagando um item do Painel",
+    confirmar: async ({ itemId }) => {
+      const i = await itemDoPainel(itemId);
+      const n = await conceitosDoItem(i.clienteId, i.titulo);
+      return [
+        `Apagar ${NOME_ITEM[i.tipo] ?? i.tipo} “${i.titulo}” de vez, com ${i.evidenciaIds.length} evidência(s) ligada(s). Não dá para desfazer.`,
+        n ? `Atenção: ${n} conceito(s) partiram deste item. Eles guardam o texto do motivo, mas perdem a ligação. Para guardar o item, recuse e peça para arquivar.` : "Nenhum conceito partiu deste item.",
+      ].join(" ");
+    },
+    executar: async ({ itemId }) => {
+      await excluirItemAnalise(itemId);
+      return { ok: true, apagado: true };
+    },
+  }),
+  definir({
+    nome: "procurar_evidencias",
+    descricao:
+      "PAGA. Procura nas evidências do cliente (sem notícia e mercado) as falas que mostram uma persona ou uma dor, desejo ou objeção, liga pelo id e recalcula a força pela regra de sempre (o botão \"Procurar evidências de novo\" da gaveta do Painel). Use quando o Breno pedir para procurar as evidências de um item ou persona, ou depois de criar um sem evidências, se ele quiser. Reclamação não passa por esta busca.",
+    entrada: z.object({ clienteId: id("do cliente"), alvo: z.enum(["persona", "item"]), alvoId: id("da persona ou do item") }),
+    rotulo: () => "Procurando as evidências",
+    estimar: async ({ clienteId, alvo, alvoId }) => {
+      const { alvos } = await alvosDoPedido([{ tipo: alvo, id: alvoId }]);
+      if (alvos.length === 0) throw new Error(alvo === "item" ? "Item não encontrado (reclamação não passa pela busca)." : "Persona não encontrada.");
+      const entrada = await entradaDaLigacao(clienteId);
+      if (entrada.quantas === 0) throw new Error("Não há evidências coletadas para ligar.");
+      return `Procurar as evidências de 1 ${alvo === "persona" ? "persona" : "item"} entre ${entrada.quantas} evidências de ${await nomeDoCliente(clienteId)}, com ${LIGACAO.modelo}: até ${usd(custoMaximoLigacao(entrada, 1))} (API do Claude).`;
+    },
+    executar: async ({ clienteId, alvo, alvoId }) => {
+      const msg = await procurarEvidencias(clienteId, { tipo: alvo, id: alvoId });
+      return msg.includes("Procurando") ? { ...(await execucaoIniciada(clienteId, ["ligacao_evidencias"])), mensagem: msg } : { iniciada: false, mensagem: msg };
+    },
+  }),
+  definir({
+    nome: "sugerir_personas",
+    descricao:
+      "PAGA. O \"Sugerir personas\" do Painel: lê o cadastro, o público nas palavras do cliente (uma hipótese entre outras), o produto em foco do Painel com os fatos confirmados e as personas atuais, propõe pelo menos 10 personas mais amplas e liga as evidências de cada uma. Elas chegam como propostas (fora dos conceitos), para o Breno aprovar ou descartar (aprovar_persona_proposta, descartar_persona_proposta). Para outro produto, mude antes o produto em foco (definir_produto_foco).",
+    entrada: z.object({ clienteId: id("do cliente") }),
+    rotulo: () => "Sugerir personas",
+    estimar: async ({ clienteId }) => {
+      const e = await estimarSugerir(clienteId);
+      return `Sugerir personas para ${await nomeDoCliente(clienteId)}${e.produto ? `, com “${e.produto}” em foco` : ", sem produto em foco"}, ligando a ${e.evidencias} evidências, com ${SUGERIR.modelo}: até ${usd(e.maximo)} (API do Claude).`;
+    },
+    executar: async ({ clienteId }) => {
+      await iniciarSugerirPersonas(clienteId);
+      return execucaoIniciada(clienteId, ["sugerir_personas"]);
+    },
+  }),
+  definir({
+    nome: "aprovar_persona_proposta",
+    descricao: "Aprova uma persona proposta pelo \"Sugerir personas\" (proposta: true em ver_personas): ela vira ativa e entra nos conceitos. Pede o ok do Breno na tela.",
+    entrada: z.object({ personaId: id("da persona proposta") }),
+    rotulo: () => "Aprovando a persona proposta",
+    confirmar: async ({ personaId }) => {
+      const p = await propostaDoChat(personaId);
+      return `Aprovar “${rotuloPersona(p)}” (força ${p.forca === "media" ? "média" : p.forca}): ela vira ativa e passa a entrar na criação de conceitos.`;
+    },
+    executar: async ({ personaId }) => {
+      await aprovarPersona(personaId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "descartar_persona_proposta",
+    descricao: "Descarta uma persona proposta pelo \"Sugerir personas\": ela é apagada (nunca foi usada). Pede o ok do Breno na tela.",
+    entrada: z.object({ personaId: id("da persona proposta") }),
+    rotulo: () => "Descartando a persona proposta",
+    confirmar: async ({ personaId }) => {
+      const p = await propostaDoChat(personaId);
+      return `Descartar e apagar a proposta “${rotuloPersona(p)}”, com ${p.evidenciaIds.length} evidência(s) ligada(s). Não dá para desfazer.`;
+    },
+    executar: async ({ personaId }) => {
+      await descartarPersona(personaId);
+      return { ok: true, apagada: true };
+    },
+  }),
+  definir({
+    nome: "definir_produto_foco",
+    descricao:
+      "Troca o produto em foco do cliente no Painel (produtoId de ver_ficha, ou \"todos\"). Ele vem escolhido na criação de conceitos (só personas e motivos que combinam com ele, e a ficha só dele) e é o produto do \"Sugerir personas\".",
+    entrada: z.object({ clienteId: id("do cliente"), produtoId: z.string().describe("Id do produto ativo ou \"todos\"") }),
+    rotulo: () => "Trocando o produto em foco",
+    executar: async ({ clienteId, produtoId }) => {
+      const p = await produtoDoPedidoDoChat(clienteId, produtoId.trim().toLowerCase() === "todos" ? "todos" : produtoId);
+      if (produtoId.trim().toLowerCase() !== "todos" && !p) throw new Error("Produto não encontrado.");
+      await definirProdutoFoco(clienteId, p?.id ?? null);
+      return { ok: true, produtoEmFoco: p?.nome ?? "todos os produtos" };
+    },
+  }),
+  definir({
+    nome: "definir_nome_ficticio",
+    descricao:
+      "Troca o nome fictício de uma persona (\"Seu Antônio\"), o que aparece nas telas e no chat. Não muda o nome da persona (o resumo), que é a chave nos conceitos. Escrito pelo Breno, fica fixo mesmo se o avatar mudar; vazio volta ao automático (pelo gênero e idade do avatar). Não repete nome no cliente.",
+    entrada: z.object({ personaId: id("da persona"), nome: z.string().max(60) }),
+    rotulo: () => "Trocando o nome fictício",
+    executar: async ({ personaId, nome }) => {
+      await personaDoCliente(personaId);
+      await definirNomeFicticio(personaId, nome);
+      revalidatePath("/clientes/[id]", "layout");
+      const db = await getDb();
+      const [p] = await db.select({ n: personas.nomeFicticio }).from(personas).where(eq(personas.id, personaId));
+      return { ok: true, nomeFicticio: p?.n ?? null };
     },
   }),
   definir({

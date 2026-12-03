@@ -1,8 +1,9 @@
 import "server-only";
 import { registrarCarga } from "@/lib/versao-codigo";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, max } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, itensAnalise } from "@/db/schema";
+import { analises, conceitos, itensAnalise, lotes } from "@/db/schema";
+import { chaveDoMotivo } from "@/lib/motivos";
 import type { AnaliseGuardada } from "@/lib/analise";
 
 // Dores, desejos, objeções e reclamações do cliente (D76), como as personas (D68): copiados da análise para a tabela
@@ -144,6 +145,52 @@ export async function itensParaPedido(
       .filter((i) => i.tipo === "reclamacao")
       .map((i, n) => ({ ...doTipo("reclamacao")[n], comoResponder: i.comoResponder ?? "Sem fato do cliente para responder" })),
   };
+}
+
+// Item novo do Breno (tela ou chat, D76): entra no fim do tipo, sem evidência ligada, já "editado". Devolve o id.
+export async function inserirItem(
+  clienteId: string,
+  tipo: TipoItemAnalise,
+  campos: { titulo: string; explicacao: string; forca: string; comoResponder?: string | null },
+): Promise<string> {
+  if (!(tipo in TIPOS_ITEM_ANALISE)) throw new Error("Tipo desconhecido.");
+  const db = await getDb();
+  const base = TIPOS_ITEM_ANALISE[tipo].base;
+  const [ultimo] = await db
+    .select({ ordem: max(itensAnalise.ordem) })
+    .from(itensAnalise)
+    .where(and(eq(itensAnalise.clienteId, clienteId), eq(itensAnalise.tipo, tipo)));
+  const [novo] = await db
+    .insert(itensAnalise)
+    .values({
+      clienteId,
+      analiseId: null,
+      tipo,
+      ordem: Math.max(base, ultimo?.ordem ?? base) + 1,
+      titulo: campos.titulo,
+      explicacao: campos.explicacao,
+      forca: campos.forca,
+      ...(tipo === "reclamacao" ? { comoResponder: campos.comoResponder ?? null } : {}),
+      editado: true,
+    })
+    .returning({ id: itensAnalise.id });
+  return novo.id;
+}
+
+// Quantos conceitos do cliente partiram do item: pelo motivo de origem (item da análise) ou pelo texto do motivo, como
+// a contagem do Painel. Para o aviso antes de apagar.
+export async function conceitosDoItem(clienteId: string, titulo: string): Promise<number> {
+  const db = await getDb();
+  const linhas = await db
+    .select({ motivo: conceitos.motivo, origem: conceitos.motivoOrigem })
+    .from(conceitos)
+    .innerJoin(lotes, eq(lotes.id, conceitos.loteId))
+    .where(eq(lotes.clienteId, clienteId));
+  const chave = chaveDoMotivo(titulo);
+  return linhas.filter((c) => {
+    const o = c.origem as { tipo?: string; item?: string } | null;
+    return (o?.tipo === "analise" && o.item && chaveDoMotivo(o.item) === chave) || (c.motivo && chaveDoMotivo(c.motivo) === chave);
+  }).length;
 }
 
 registrarCarga("src/lib/itens-analise.ts");

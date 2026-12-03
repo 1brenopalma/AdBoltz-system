@@ -2,7 +2,7 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { and, eq, max } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { clientes, execucoes, itensAnalise, personas, produtos } from "@/db/schema";
 import { salvarPersona } from "@/app/acoes-personas";
@@ -10,7 +10,7 @@ import { novaExecucao } from "@/lib/execucao-util";
 import { alvosDoPedido, custoMaximoLigacao, entradaDaLigacao, executarLigacao, gravarLigacaoItem, gravarLigacaoPersona, LIGACAO, type AlvoGuardado } from "@/lib/ligar-evidencias";
 import { estimarSugerir, executarSugerirPersonas, SUGERIR } from "@/lib/sugerir-personas";
 import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
-import { importarItensDaAnalise, TIPOS_ITEM_ANALISE, type TipoItemAnalise } from "@/lib/itens-analise";
+import { importarItensDaAnalise, inserirItem, TIPOS_ITEM_ANALISE, type TipoItemAnalise } from "@/lib/itens-analise";
 import { criarPersonaDoChat } from "@/lib/persona-chat";
 import { TIPOS_MOTIVACAO, type TipoMotivacao } from "@/lib/apoio-persona";
 
@@ -116,25 +116,9 @@ export async function salvarPersonaDoPainel(id: string, form: FormData) {
 // Item novo do Breno: entra no fim do tipo, sem evidência ligada, já "editado".
 export async function criarItemAnalise(clienteId: string, tipo: TipoItemAnalise, form: FormData) {
   if (!(tipo in TIPOS_ITEM_ANALISE)) throw new Error("Tipo desconhecido.");
-  const db = await getDb();
-  const base = TIPOS_ITEM_ANALISE[tipo].base;
-  const [ultimo] = await db
-    .select({ ordem: max(itensAnalise.ordem) })
-    .from(itensAnalise)
-    .where(and(eq(itensAnalise.clienteId, clienteId), eq(itensAnalise.tipo, tipo)));
-  const [novo] = await db
-    .insert(itensAnalise)
-    .values({
-      clienteId,
-      analiseId: null,
-      tipo,
-      ordem: Math.max(base, ultimo?.ordem ?? base) + 1,
-      ...camposDoItem(form, tipo),
-      editado: true,
-    })
-    .returning({ id: itensAnalise.id });
+  const novoId = await inserirItem(clienteId, tipo, camposDoItem(form, tipo));
   revalidar();
-  if (form.get("ligar") === "1" && tipo !== "reclamacao") return comecarLigacao(clienteId, [{ tipo: "item", id: novo.id }]);
+  if (form.get("ligar") === "1" && tipo !== "reclamacao") return comecarLigacao(clienteId, [{ tipo: "item", id: novoId }]);
 }
 
 export async function arquivarItemAnalise(id: string) {

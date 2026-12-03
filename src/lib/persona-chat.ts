@@ -205,6 +205,9 @@ export async function personasParaOChat(clienteId: string) {
         nome: p.nome,
         nomeFicticio: p.nomeFicticio,
         ativa: p.ativa,
+        // Proposta do "Sugerir personas" (D76): fora dos conceitos até aprovar_persona_proposta.
+        ...(p.proposta ? { proposta: true } : {}),
+        ...(p.produtoId ? { produtoId: p.produtoId } : {}),
         origem: p.analiseId ? "análise" : "chat ou à mão",
         editada: p.editada,
         forca: p.forca,

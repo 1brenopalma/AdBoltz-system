@@ -37,7 +37,7 @@ export function FormConceitos({
   motivoDesabilitado?: string;
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
-  // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
+  // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Painel.
   personas?: { id: string; produtoId: string | null; nome: string; nomeFicticio?: string | null; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
   editarPersonas?: string;
   // Produtos ativos da ficha e o produto em foco do Painel, que vem escolhido (D76, fatia 5).
