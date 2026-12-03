@@ -267,7 +267,7 @@ export function PainelCliente({
                     aberto?.tipo === "persona" && aberto.id === p.id
                       ? "border-sky-500 ring-1 ring-sky-500"
                       : p.proposta
-                        ? "border-dashed border-violet-300 hover:border-violet-400"
+                        ? "border-dashed border-zinc-300 hover:border-zinc-400"
                         : "border-zinc-200 hover:border-zinc-400"
                   } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
                 >
@@ -304,7 +304,7 @@ export function PainelCliente({
                     </span>
                   </button>
                   {p.proposta && (
-                    <span className="flex items-center gap-2 border-t border-dashed border-violet-300 px-3.5 py-2.5">
+                    <span className="flex items-center gap-2 border-t border-dashed border-zinc-300 px-3.5 py-2.5">
                       <button
                         type="button"
                         disabled={pendente}
@@ -720,7 +720,7 @@ function EditarPersona({
       <TrocarAvatar key={p.id} p={p} avatares={avatares} pendente={pendente} trocar={trocarAvatar} renomear={renomear} />
       <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
       {p.proposta && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-100 px-3 py-2.5 text-sm text-violet-800">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-700">
           <span className="min-w-0 flex-1 basis-48">
             Proposta do &ldquo;Sugerir personas&rdquo;{p.produtoNome ? `, para ${p.produtoNome}` : ""}
             {p.doPublicoCliente ? ", nascida do público nas palavras do cliente" : ""}. Só entra nos conceitos depois de aprovada.
@@ -728,7 +728,7 @@ function EditarPersona({
           <button type="button" disabled={pendente} onClick={aprovar} className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
             Aprovar
           </button>
-          <button type="button" disabled={pendente} onClick={descartar} className="rounded-full border border-violet-300 px-3 py-1.5 text-sm hover:bg-violet-200 disabled:opacity-50">
+          <button type="button" disabled={pendente} onClick={descartar} className="rounded-full border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
             Descartar
           </button>
         </div>
