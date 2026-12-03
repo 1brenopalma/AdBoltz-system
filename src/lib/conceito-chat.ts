@@ -2,15 +2,15 @@ import "server-only";
 import { registrarCarga } from "@/lib/versao-codigo";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { analises, conceitos, evidencias, lotes, type Conceito } from "@/db/schema";
+import { analises, clientes, conceitos, evidencias, lotes, produtos, type Conceito } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
-import { combina, motivosEFicha } from "@/lib/conceitos";
+import { combina, motivosEFicha, type PedidoLote } from "@/lib/conceitos";
 import { listarEstruturas } from "@/lib/estrutura";
 import { listarFormatosAnuncio, serveParaMidia } from "@/lib/formato-anuncio";
 import { normalizarFormaCta } from "@/lib/formas-cta";
 import { aberturaComRotulo, normalizarMecanismo } from "@/lib/mecanismos";
 import { palavrasInternas } from "@/lib/palavras-internas";
-import { analiseComPersonasDoCliente, personasAtuais, type PersonaDoPedido } from "@/lib/personas";
+import { analiseComPersonasDoCliente, combinaComProduto, personasAtuais, type PersonaDoPedido } from "@/lib/personas";
 
 // Conceito criado ou editado pelo chat com todos os campos do conceito de hoje (D71, item 5) e as mesmas conferências
 // do lote (`executarConceitos` e `conferirLote` em src/lib/conceitos.ts):
@@ -52,6 +52,18 @@ export type CamposConceito = {
   exploracao: boolean;
 };
 
+// Produto em foco do conceito pelo chat (D76, fatia 5): o do lote, quando houver (lote antigo sem ele = todos); sem
+// lote, o produto em foco do cliente no Painel, se ainda estiver ativo.
+export async function produtoDoContexto(clienteId: string, lote: { pedido: unknown } | null): Promise<{ id: string; nome: string } | null> {
+  const db = await getDb();
+  const id = lote
+    ? ((lote.pedido as PedidoLote | null)?.produtoFocoId ?? null)
+    : ((await db.select({ foco: clientes.produtoFocoId }).from(clientes).where(eq(clientes.id, clienteId)))[0]?.foco ?? null);
+  if (!id) return null;
+  const [p] = await db.select({ id: produtos.id, nome: produtos.nome, ativo: produtos.ativo }).from(produtos).where(eq(produtos.id, id));
+  return p && (lote || p.ativo) ? { id: p.id, nome: p.nome } : null;
+}
+
 async function analiseDoLote(clienteId: string, loteId: string | null) {
   const db = await getDb();
   const [lote] = loteId ? await db.select().from(lotes).where(eq(lotes.id, loteId)) : [];
@@ -60,14 +72,16 @@ async function analiseDoLote(clienteId: string, loteId: string | null) {
     ? await db.select().from(analises).where(eq(analises.id, lote.analiseId))
     : await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
   if (!a) throw new Error("O cliente ainda não tem análise. Sem ela não há evidências nem motivos para o conceito.");
-  return { analiseId: a.id, conteudo: await analiseComPersonasDoCliente(clienteId, a.conteudo as AnaliseGuardada) };
+  const produto = await produtoDoContexto(clienteId, lote ?? null);
+  return { analiseId: a.id, produto, conteudo: await analiseComPersonasDoCliente(clienteId, a.conteudo as AnaliseGuardada, { produtoId: produto?.id }) };
 }
 
-// A lista de motivos (M1, M2...) como a criação de conceitos a monta para este cliente (e lote, quando houver).
+// A lista de motivos (M1, M2...) como a criação de conceitos a monta para este cliente (e lote, quando houver), só com
+// os que combinam com o produto em foco (do lote, ou do cliente sem lote; D76, fatia 5).
 export async function motivosParaOChat(clienteId: string, loteId: string | null, personaId?: string | null) {
-  const { conteudo } = await analiseDoLote(clienteId, loteId);
-  const { motivos } = await motivosEFicha(clienteId, conteudo, loteId ?? undefined, { soPersonaId: personaId ?? null });
-  return motivos;
+  const { conteudo, produto } = await analiseDoLote(clienteId, loteId);
+  const { motivos } = await motivosEFicha(clienteId, conteudo, loteId ?? undefined, { soPersonaId: personaId ?? null, produtoId: produto?.id });
+  return { motivos, produto };
 }
 
 // Confere e converte os campos enviados. `atual`: o conceito antes da edição (os campos não enviados ficam como estão).
@@ -77,7 +91,7 @@ export async function conferirCamposDoConceito(
   campos: Partial<CamposConceito>,
   atual: Conceito | null,
 ): Promise<{ valores: Partial<typeof conceitos.$inferInsert>; avisos: string[]; analiseId: string }> {
-  const { analiseId, conteudo } = await analiseDoLote(clienteId, loteId);
+  const { analiseId, conteudo, produto: foco } = await analiseDoLote(clienteId, loteId);
   const db = await getDb();
   const avisos: string[] = [];
   const valores: Partial<typeof conceitos.$inferInsert> = {};
@@ -126,6 +140,7 @@ export async function conferirCamposDoConceito(
       valores.persona = p.nome;
       valores.personaId = p.id;
       if (!p.ativa) avisos.push(`A persona “${p.nome}” está desativada: o conceito fica com ela mesmo assim.`);
+      if (!combinaComProduto(p, foco?.id)) avisos.push(`A persona “${p.nome}” é ligada a outro produto, não ao produto em foco (${foco?.nome}).`);
       personaDoPedido = ((conteudo.personas ?? []) as PersonaDoPedido[]).find((x) => x.nome === p.nome) ?? null;
     } else {
       valores.persona = null;
@@ -136,7 +151,7 @@ export async function conferirCamposDoConceito(
   // Motivo pela lista: texto, tipo, força e origem vêm dela.
   if (tem("motivo")) {
     if (campos.motivo) {
-      const lista = (await motivosEFicha(clienteId, conteudo, loteId ?? undefined)).motivos;
+      const lista = (await motivosEFicha(clienteId, conteudo, loteId ?? undefined, { produtoId: foco?.id })).motivos;
       const m = lista.find((x) => x.codigo === campos.motivo!.trim().toUpperCase());
       if (!m) throw new Error(`O motivo ${campos.motivo} não está na lista. Use ver_motivos (força baixa não vira conceito).`);
       Object.assign(valores, { motivo: m.texto, forcaMotivo: m.forca, tipoMotivo: m.tipo, motivoOrigem: m.origem });
@@ -155,6 +170,7 @@ export async function conferirCamposDoConceito(
     const { ficha } = await motivosEFicha(clienteId, conteudo, loteId ?? undefined);
     const produtoId = campos.produtoId !== undefined ? campos.produtoId : (atual?.produtoId ?? null);
     if (produtoId && !ficha.produtos.some((p) => p.id === produtoId)) throw new Error("Produto não encontrado entre os ativos da ficha. Use ver_ficha.");
+    if (foco && produtoId && produtoId !== foco.id) avisos.push(`O produto do conceito não é o produto em foco (${foco.nome}).`);
     const itens = campos.ligacaoItens !== undefined ? [...new Set(campos.ligacaoItens)] : ((atual?.ligacaoItens as string[]) ?? []);
     const invalidos = itens.filter((i) => !ficha.itens.some((x) => x.id === i && (!x.produtoId || x.produtoId === produtoId)));
     if (invalidos.length) {

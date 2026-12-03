@@ -14,6 +14,7 @@ import { fichaDoCliente } from "@/lib/ficha";
 import { podePrometer } from "@/lib/ficha-tipos";
 import { chamarLigacao, custoMaximoLigacao, entradaDaLigacao, LIGACAO, textoDaPersona } from "@/lib/ligar-evidencias";
 import { apoioCalculado } from "@/lib/persona-chat";
+import { darAvatares } from "@/lib/avatares";
 import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
 
 // "Sugerir personas" (D76, item 4): pago. Não parte da pesquisa: lê o cadastro do cliente e, se houver, o produto em
@@ -189,7 +190,7 @@ export async function executarSugerirPersonas(execucaoId: string): Promise<void>
       const r = resultado.get(`S${n + 1}`) ?? { ids: [], compra: [], porque: "" };
       const calc = await apoioCalculado(clienteId, r.ids, r.compra, r.compra.length ? "compra" : null);
       if (calc.hipotese) hipoteses++;
-      await db.insert(personas).values({
+      const [nova] = await db.insert(personas).values({
         clienteId,
         analiseId: null,
         ordem: ++ordem,
@@ -210,7 +211,9 @@ export async function executarSugerirPersonas(execucaoId: string): Promise<void>
         proposta: true,
         produtoId: entrada.produtoId,
         doPublicoCliente: entrada.temPublico ? p.doPublicoDoCliente : null,
-      });
+      }).returning({ id: personas.id });
+      // Avatar do banco, escolhido ao nascer (D76).
+      await darAvatares(clienteId, [nova.id]);
       registrar("nota", `${p.nome}: ${calc.evidenciaIds.length} evidência(s), força ${calc.forca} (${calc.porque})${calc.hipotese ? ", hipótese" : ""}. ${r.porque}`);
     }
     const resumo = `${sugeridas.length} personas propostas${entrada.produtoNome ? ` para "${entrada.produtoNome}"` : ""}, ${hipoteses} hipótese(s). Esperam a sua aprovação no Painel.`;

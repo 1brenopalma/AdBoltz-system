@@ -1,0 +1,227 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "74a124e5-3715-4104-821e-3d83f15e454b",
+  "prevIds": [
+    "ac304bf0-89fd-478a-b1d3-f54e849a2b6f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "avatares"
+      ],
+      "writes": [
+        "s|tbl|public.avatares",
+        "n|tbl|public.avatares",
+        "e|tbl|public.avatares",
+        "n|rel|public.avatares",
+        "n|type|public.avatares",
+        "n|rel|public.avatares_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "avatar_id"
+      ],
+      "writes": [
+        "s|col|public.personas.avatar_id",
+        "n|col|public.personas.avatar_id",
+        "e|col|public.personas.avatar_id"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "personas"
+      ],
+      "writes": [
+        "s|fk|public.personas.personas_avatar_id_avatares_id_fkey",
+        "n|fk|public.personas.personas_avatar_id_avatares_id_fkey",
+        "e|fk|public.personas.personas_avatar_id_avatares_id_fkey",
+        "n|con|public.personas.personas_avatar_id_avatares_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|tbl|public.avatares",
+        "n|sch|public",
+        "n|col|public.personas.avatar_id",
+        "n|col|public.avatares.id",
+        "e|uniqueness|public.avatares.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "avatares",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "arquivo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "genero",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "faixa_idade",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "estilo",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "avatar_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "personas_avatar_id_avatares_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "avatar_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "avatares",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "avatares",
+        "name": "avatares_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

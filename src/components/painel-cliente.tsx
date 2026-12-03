@@ -6,6 +6,8 @@ import { LinhaApoioPersona } from "@/components/apoio-persona";
 import { Pago, Selo } from "@/components/bloco";
 import { Lista } from "@/components/lista";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona } from "@/lib/apoio-persona";
+import { perfilDaPersona, textoDoPerfil } from "@/lib/avatar-tipos";
+import { IconeChat, IconeCopy } from "@/components/icones";
 
 // Painel do cliente (D76): personas em cartões, dores, desejos e objeções em três colunas e as reclamações nos alertas.
 // Clicar num cartão abre a gaveta lateral para editar, com as evidências que sustentam o item.
@@ -42,7 +44,11 @@ export type PersonaPainel = {
   // Força antes da última ligação de evidências.
   forcaAnterior: string | null;
   compraIds: string[];
+  // Avatar do banco (D76); nulo = o desenho montado pelo id.
+  avatarId: string | null;
+  avatarUrl: string | null;
 };
+type AvatarDoBanco = { id: string; url: string };
 export type ItemPainel = {
   id: string;
   tipo: "dor" | "desejo" | "objecao" | "reclamacao";
@@ -79,6 +85,8 @@ type Acoes = {
   procurarEvidencias: (alvo: { tipo: "persona" | "item"; id: string }) => Promise<string>;
   definirEvidenciasPersona: (id: string, ids: string[], compra: string[]) => Promise<void>;
   definirEvidenciasItem: (id: string, ids: string[]) => Promise<void>;
+  // Troca do avatar pela gaveta (D76): um do banco ou nulo (o desenho).
+  definirAvatar: (personaId: string, avatarId: string | null) => Promise<void>;
 };
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
@@ -136,6 +144,7 @@ export function PainelCliente({
   itensArquivados,
   pendenciaItens,
   niveis,
+  avatares,
   refazer,
   ligacao,
   todasEvidencias,
@@ -151,6 +160,8 @@ export function PainelCliente({
   itensArquivados: (Arquivado & { tipo: ItemPainel["tipo"] })[];
   pendenciaItens: { editados: number; criadoEm: string } | null;
   niveis: readonly string[];
+  // Banco de avatares (D76), para a troca na gaveta.
+  avatares: AvatarDoBanco[];
   refazer: { maximo: number; evidencias: number; desabilitado?: string } | null;
   ligacao: Ligacao;
   todasEvidencias: EvidenciaBusca[];
@@ -248,35 +259,53 @@ export function PainelCliente({
             {visiveis.map((p) => (
               <li key={p.id}>
                 <div
-                  className={`flex h-full min-h-48 flex-col rounded-2xl border bg-white transition-colors hover:border-sky-300 ${
-                    aberto?.tipo === "persona" && aberto.id === p.id ? "border-sky-500 ring-1 ring-sky-500" : p.proposta ? "border-dashed border-violet-300" : "border-zinc-200"
+                  className={`flex h-full flex-col rounded-2xl border bg-white transition-colors ${
+                    aberto?.tipo === "persona" && aberto.id === p.id
+                      ? "border-sky-500 ring-1 ring-sky-500"
+                      : p.proposta
+                        ? "border-dashed border-violet-300 hover:border-violet-400"
+                        : "border-zinc-200 hover:border-zinc-400"
                   } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
                 >
-                  <button type="button" onClick={() => setAberto({ tipo: "persona", id: p.id })} className="flex flex-1 flex-col gap-3 rounded-2xl p-4 text-left">
-                    <span className="flex items-center gap-3">
-                      <AvatarPersona id={p.id} />
-                      <span className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => setAberto({ tipo: "persona", id: p.id })} className="flex flex-1 flex-col rounded-2xl p-3.5 text-left">
+                    <span className="flex items-start gap-3">
+                      <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={44} />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="line-clamp-2 leading-snug font-semibold text-zinc-900">{p.nome}</span>
+                        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-zinc-500">{p.motivacao || p.quem}</span>
+                      </span>
+                    </span>
+                    <span aria-hidden className="min-h-3 flex-1" />
+                    <span className="flex items-end justify-between gap-2 border-t border-zinc-200 pt-2.5">
+                      <span className="flex min-w-0 flex-wrap gap-1.5">
                         <Selo tom={FORCA[p.forca]?.tom ?? "cinza"}>{FORCA[p.forca]?.nome ?? p.forca}</Selo>
                         {p.hipotese && <Selo tom="ambar">hipótese</Selo>}
                         {p.proposta && <span className="rounded-full bg-violet-100 px-2 py-1 text-xs leading-none font-medium text-violet-700">proposta</span>}
                         {p.doPublicoCliente && <Selo tom="cinza">do público do cliente</Selo>}
                         {!p.ativa && !p.proposta && <Selo tom="cinza">desativada</Selo>}
                       </span>
-                    </span>
-                    <span className="font-semibold leading-snug text-zinc-900">{p.nome}</span>
-                    <span className="line-clamp-3 text-sm text-zinc-600">{p.motivacao || p.quem}</span>
-                    <span className="mt-auto text-xs text-zinc-500">
-                      {p.evidencias.length} {p.evidencias.length === 1 ? "evidência" : "evidências"} · {usos(p.conceitos, true)}
-                      {p.produtoNome ? ` · ${p.produtoNome}` : ""}
+                      <span className="flex shrink-0 items-center gap-2.5 pb-0.5 text-xs text-zinc-500 tabular-nums">
+                        <span
+                          className="inline-flex items-center gap-1"
+                          title={`${p.evidencias.length} ${p.evidencias.length === 1 ? "evidência ligada" : "evidências ligadas"}, ${p.apoio.publico} do público`}
+                        >
+                          <IconeChat className="h-3.5 w-3.5" />
+                          {p.evidencias.length}
+                        </span>
+                        <span className="inline-flex items-center gap-1" title={usos(p.conceitos, true)}>
+                          <IconeCopy className="h-3.5 w-3.5" />
+                          {p.conceitos}
+                        </span>
+                      </span>
                     </span>
                   </button>
                   {p.proposta && (
-                    <span className="flex gap-2 border-t border-zinc-200 px-4 py-3">
+                    <span className="flex items-center gap-2 border-t border-dashed border-violet-300 px-3.5 py-2.5">
                       <button
                         type="button"
                         disabled={pendente}
                         onClick={() => rodar(() => acoes.aprovarPersona(p.id))}
-                        className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                        className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
                       >
                         Aprovar
                       </button>
@@ -284,10 +313,11 @@ export function PainelCliente({
                         type="button"
                         disabled={pendente}
                         onClick={() => rodar(() => acoes.descartarPersona(p.id))}
-                        className="rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                        className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
                       >
                         Descartar
                       </button>
+                      {p.produtoNome && <span className="ml-auto min-w-0 truncate text-xs text-zinc-500" title={p.produtoNome}>{p.produtoNome}</span>}
                     </span>
                   )}
                 </div>
@@ -425,6 +455,8 @@ export function PainelCliente({
               key={persona.id}
               p={persona}
               niveis={niveis}
+              avatares={avatares}
+              trocarAvatar={(avatarId) => rodar(() => acoes.definirAvatar(persona.id, avatarId))}
               pendente={pendente}
               ligacao={ligacao}
               todas={todasEvidencias}
@@ -634,6 +666,8 @@ function Botoes({
 function EditarPersona({
   p,
   niveis,
+  avatares,
+  trocarAvatar,
   pendente,
   ligacao,
   todas,
@@ -648,6 +682,8 @@ function EditarPersona({
 }: {
   p: PersonaPainel;
   niveis: readonly string[];
+  avatares: AvatarDoBanco[];
+  trocarAvatar: (avatarId: string | null) => void;
   pendente: boolean;
   ligacao: Ligacao;
   todas: EvidenciaBusca[];
@@ -663,15 +699,17 @@ function EditarPersona({
   return (
     <>
       <div className="flex items-center gap-3">
-        <AvatarPersona id={p.id} tamanho={64} />
+        <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={64} />
         <div className="min-w-0">
           <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{p.nome}</p>
           <p className="text-xs text-zinc-500">
             {usos(p.conceitos, true)}
             {p.editada ? " · editada por você" : ""}
+            {p.produtoNome ? ` · ${p.produtoNome}` : ""}
           </p>
         </div>
       </div>
+      <TrocarAvatar p={p} avatares={avatares} pendente={pendente} trocar={trocarAvatar} />
       <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
       {p.proposta && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-100 px-3 py-2.5 text-sm text-violet-800">
@@ -754,6 +792,52 @@ function EditarPersona({
         definir={definir}
       />
     </>
+  );
+}
+
+// Troca do avatar (D76): os do banco e o desenho; a escolha automática só acontece quando a persona nasce.
+function TrocarAvatar({ p, avatares, pendente, trocar }: { p: PersonaPainel; avatares: AvatarDoBanco[]; pendente: boolean; trocar: (avatarId: string | null) => void }) {
+  return (
+    <details className="group/avatar rounded-xl border border-zinc-200">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/avatar:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+          <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="font-medium text-zinc-900">Trocar avatar</span>
+        <span className="min-w-0 truncate text-zinc-500">{avatares.length ? `${avatares.length} no banco` : "banco vazio"}</span>
+      </summary>
+      <div className="space-y-3 border-t border-zinc-200 px-3 py-3 text-sm">
+        <p className="text-xs text-zinc-500">Perfil lido do texto da persona: {textoDoPerfil(perfilDaPersona(p))}.</p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pendente}
+            onClick={() => trocar(null)}
+            aria-pressed={!p.avatarId}
+            title="O desenho montado pelo id"
+            className={`rounded-full p-0.5 ring-2 disabled:opacity-50 ${!p.avatarId ? "ring-acao" : "ring-transparent hover:ring-zinc-300"}`}
+          >
+            <AvatarPersona id={p.id} tamanho={44} />
+          </button>
+          {avatares.map((a, n) => (
+            <button
+              key={a.id}
+              type="button"
+              disabled={pendente}
+              onClick={() => trocar(a.id)}
+              aria-pressed={p.avatarId === a.id}
+              title={`Avatar ${n + 1}`}
+              className={`rounded-full p-0.5 ring-2 disabled:opacity-50 ${p.avatarId === a.id ? "ring-acao" : "ring-transparent hover:ring-zinc-300"}`}
+            >
+              <AvatarPersona id={p.id} src={a.url} tamanho={44} />
+            </button>
+          ))}
+        </div>
+        <a href="/avatares" className="text-xs text-sky-700 hover:underline">
+          {avatares.length ? "Subir mais ou mudar as etiquetas na tela Avatares" : "Subir os avatares na tela Avatares"}
+        </a>
+      </div>
+    </details>
   );
 }
 

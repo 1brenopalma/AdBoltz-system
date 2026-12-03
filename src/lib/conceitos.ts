@@ -5,7 +5,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { analises, clientes, conceitos, evidencias, execucoes, lotes, metodos } from "@/db/schema";
+import { analises, clientes, conceitos, evidencias, execucoes, lotes, metodos, produtos } from "@/db/schema";
 import type { AnaliseGuardada } from "@/lib/analise";
 import type { MetadadosAnuncio } from "@/lib/coleta-meta";
 import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
@@ -20,7 +20,7 @@ import { listarEstruturas, type Parte } from "@/lib/estrutura";
 import { metodoParaConceitos } from "@/lib/metodo";
 import { aberturaComRotulo, listaParaPedido, normalizarMecanismo, PALAVRAS_MAX_ROTULO } from "@/lib/mecanismos";
 import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-cta";
-import { analiseComPersonasDoCliente, idsDePersonasHipotese, personasAtivas, type PersonaDoPedido } from "@/lib/personas";
+import { analiseComPersonasDoCliente, combinaComProduto, idsDePersonasHipotese, personasAtivas, type PersonaDoPedido } from "@/lib/personas";
 import { blocoMotivos, montarMotivos, TIPOS_MOTIVO, type Motivo } from "@/lib/motivos";
 import { fichaParaPedido, type FichaDoPedido } from "@/lib/ficha";
 import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
@@ -77,6 +77,9 @@ export type PedidoLote = {
   // o H1 palavra por palavra. O pedido do Breno vale acima das regras de força e de exploração do lote automático.
   personaFixaId?: string | null;
   ganchoFixo?: string | null;
+  // Produto em foco do lote (D76, fatia 5): só as personas e os motivos que combinam com ele, e só ele na ficha do
+  // pedido. Nulo = todos os produtos. Lotes anteriores não têm (todos).
+  produtoFocoId?: string | null;
   observacao: string;
 };
 
@@ -242,9 +245,17 @@ export async function motivosJaUsados(clienteId: string, excetoLoteId?: string):
 }
 
 // Persona fixa do pedido (D71, item 4): deixa só ela nas personas do pedido, qualquer que seja a força, e a devolve.
-export async function aplicarPersonaFixa(clienteId: string, analise: AnaliseGuardada, personaFixaId?: string | null): Promise<PersonaDoPedido | null> {
+export async function aplicarPersonaFixa(
+  clienteId: string,
+  analise: AnaliseGuardada,
+  personaFixaId?: string | null,
+  produtoFocoId?: string | null,
+): Promise<PersonaDoPedido | null> {
   if (!personaFixaId) return null;
   const linha = (await personasAtivas(clienteId)).find((p) => p.id === personaFixaId);
+  if (linha && !combinaComProduto(linha, produtoFocoId)) {
+    throw new Error(`A persona “${linha.nome}” é ligada a outro produto: troque o produto em foco do lote ou a persona.`);
+  }
   const fixa = linha ? ((analise.personas ?? []) as PersonaDoPedido[]).find((p) => p.nome === linha.nome) : null;
   if (!fixa) throw new Error("A persona escolhida não está entre as ativas do cliente.");
   analise.personas = [fixa];
@@ -254,16 +265,18 @@ export async function aplicarPersonaFixa(clienteId: string, analise: AnaliseGuar
 // Motivos e ficha do pedido (D69, partes 4 e 5): os mesmos na estimativa e na execução.
 // `semHipotese`: lote sem exploração, em que persona hipótese não entra; os motivos dela também ficam de fora.
 // `soPersonaId`: lote de persona fixa (D71, item 4): só os motivos dessa persona e os da análise.
+// `produtoId`: produto em foco (D76, fatia 5): os motivos das personas ligadas a outro produto ficam de fora, e a ficha
+// leva só esse produto. Dores, desejos e objeções não têm produto: valem para todos.
 export async function motivosEFicha(
   clienteId: string,
   analise: AnaliseGuardada,
   excetoLoteId?: string,
-  opcoes: { semHipotese?: boolean; soPersonaId?: string | null } = {},
+  opcoes: { semHipotese?: boolean; soPersonaId?: string | null; produtoId?: string | null } = {},
 ): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
   const codigoDoId = new Map(Object.entries(analise.codigos ?? {}).map(([codigo, id]) => [id, codigo]));
   const fora = opcoes.semHipotese ? await idsDePersonasHipotese(clienteId) : new Set<string>();
   const personas = (await personasAtivas(clienteId))
-    .filter((p) => !fora.has(p.id) && (!opcoes.soPersonaId || p.id === opcoes.soPersonaId))
+    .filter((p) => !fora.has(p.id) && (!opcoes.soPersonaId || p.id === opcoes.soPersonaId) && combinaComProduto(p, opcoes.produtoId))
     .map((p) => ({
     id: p.id,
     nome: p.nome,
@@ -275,8 +288,21 @@ export async function motivosEFicha(
   }));
   return {
     motivos: montarMotivos(analise, personas, await motivosJaUsados(clienteId, excetoLoteId)),
-    ficha: await fichaParaPedido(clienteId),
+    ficha: await fichaParaPedido(clienteId, opcoes.produtoId),
   };
+}
+
+// O produto em foco: ativo e do cliente. Devolve o nome; erro se o produto não serve.
+export async function produtoDoFoco(clienteId: string, produtoId: string | null | undefined): Promise<{ id: string; nome: string } | null> {
+  if (!produtoId) return null;
+  const db = await getDb();
+  const [p] = await db
+    .select({ id: produtos.id, nome: produtos.nome, ativo: produtos.ativo })
+    .from(produtos)
+    .where(and(eq(produtos.id, produtoId), eq(produtos.clienteId, clienteId)));
+  if (!p) throw new Error("O produto em foco não é deste cliente.");
+  if (!p.ativo) throw new Error(`O produto “${p.nome}” está desativado na ficha: escolha outro ou todos.`);
+  return { id: p.id, nome: p.nome };
 }
 
 export function textoDoPedido(args: {
@@ -297,6 +323,8 @@ export function textoDoPedido(args: {
   ficha: FichaDoPedido;
   // Nome da persona fixa do pedido (D71, item 4).
   personaFixa?: string | null;
+  // Nome do produto em foco do lote (D76, fatia 5).
+  produtoFoco?: string | null;
 }): string {
   const { codigos: _codigos, ...analiseSemCodigos } = args.analise;
   void _codigos;
@@ -345,6 +373,7 @@ export function textoDoPedido(args: {
       : "# FICHA DO PRODUTO\nEste cliente ainda não tem ficha: deixe produto, ligacao e ligacaoItens vazios; fatos da oferta só da análise.\n",
     "# PEDIDO",
     `Quantidade: ${args.pedido.quantidade} criativos (menos, se faltarem motivos sem repetir).`,
+    args.produtoFoco ? `PRODUTO EM FOCO: todos os criativos vendem "${args.produtoFoco}" (o único produto da ficha neste pedido). Escolha motivos e personas que esse produto atende.` : "",
     ...(args.personaFixa || args.pedido.ganchoFixo
       ? [
           args.personaFixa ? `PERSONA FIXA: todos os criativos falam com a persona "${args.personaFixa}" (campo persona com esse nome). Escolha os motivos da lista que essa persona vive.` : "",
@@ -570,9 +599,18 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       return f.id;
     };
     // Personas: as ativas da tabela, na versão editada pelo Breno (D68); sem tabela, as da análise.
-    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada);
+    // Produto em foco (D76, fatia 5): personas ligadas a outro produto ficam de fora, com os motivos delas; a ficha leva só ele.
+    const produtoFoco = await produtoDoFoco(lote.clienteId, pedido.produtoFocoId);
+    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id });
+    if (produtoFoco) {
+      const deOutro = (await personasAtivas(lote.clienteId)).filter((p) => !combinaComProduto(p, produtoFoco.id));
+      registrar(
+        "nota",
+        `Produto em foco: ${produtoFoco.nome}. ${deOutro.length ? `Persona(s) ligada(s) a outro produto, fora do lote: ${deOutro.map((p) => p.nome).join(", ")}.` : "Nenhuma persona ativa é de outro produto."}`,
+      );
+    }
     // Persona fixa (D71, item 4): só ela no pedido, qualquer que seja a força; o pedido do Breno vale acima da regra.
-    const personaFixa = await aplicarPersonaFixa(lote.clienteId, analiseDoPedido, pedido.personaFixaId);
+    const personaFixa = await aplicarPersonaFixa(lote.clienteId, analiseDoPedido, pedido.personaFixaId, produtoFoco?.id);
     if (personaFixa) {
       registrar("nota", `Persona fixa pelo Breno: ${personaFixa.nome}${personaFixa.hipotese ? " (hipótese)" : ""}.`);
     }
@@ -593,7 +631,11 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       );
     }
     // Motivos numerados e ficha do produto (D69).
-    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id, { semHipotese: semExploracao, soPersonaId: personaFixa ? pedido.personaFixaId : null });
+    const { motivos, ficha } = await motivosEFicha(lote.clienteId, analiseDoPedido, lote.id, {
+      semHipotese: semExploracao,
+      soPersonaId: personaFixa ? pedido.personaFixaId : null,
+      produtoId: produtoFoco?.id,
+    });
     const tiposNaLista = new Set(motivos.map((m) => m.tipo)).size;
     registrar(
       "nota",
@@ -620,6 +662,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       motivos,
       ficha,
       personaFixa: personaFixa?.nome ?? null,
+      produtoFoco: produtoFoco?.nome ?? null,
     });
 
     // Quais códigos de evidência da análise são fala do público, para contar em cada conceito (D38).

@@ -60,8 +60,17 @@ import {
   type FontePublico,
 } from "@/lib/coleta-publico";
 import { COLETA_WEB } from "@/lib/coleta-web";
-import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, type Midia } from "@/lib/conceitos";
-import { conferirCamposDoConceito, motivosParaOChat } from "@/lib/conceito-chat";
+import { DURACOES, MIDIAS, NIVEIS_CONSCIENCIA, produtoDoFoco, type Midia } from "@/lib/conceitos";
+import { conferirCamposDoConceito, motivosParaOChat, produtoDoContexto } from "@/lib/conceito-chat";
+
+// Produto em foco de um lote pedido pelo chat (D76, fatia 5): "todos" = nenhum; sem valor, o do cliente no Painel.
+async function produtoDoPedidoDoChat(clienteId: string, produtoId: string | undefined): Promise<{ id: string; nome: string } | null> {
+  const v = produtoId?.trim() ?? "";
+  if (v.toLowerCase() === "todos") return null;
+  if (!v) return produtoDoContexto(clienteId, null);
+  if (!/^[0-9a-f-]{36}$/i.test(v)) throw new Error("produtoId: use o id de um produto ativo (ver_ficha) ou \"todos\".");
+  return produtoDoFoco(clienteId, v);
+}
 import { CHAVES_MECANISMO } from "@/lib/mecanismos";
 import { CHAVES_FORMA_CTA } from "@/lib/formas-cta";
 import { TIPOS_MOTIVO } from "@/lib/motivos";
@@ -425,11 +434,14 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_motivos",
     descricao:
-      "A lista de motivos (M1, M2...) que a criação de conceitos usa neste cliente: itens da análise e motivação e gatilho das personas ativas, com tipo, força (alta e média; força baixa não vira conceito), origem, se já teve conceito e quais falam do mesmo assunto. Os códigos servem para o campo motivo de criar_conceito e editar_conceito agora (podem mudar se a análise ou as personas mudarem). Com loteId, marca como já usados os motivos de outros lotes; com personaId, só os motivos dessa persona e os da análise.",
+      "A lista de motivos (M1, M2...) que a criação de conceitos usa neste cliente: itens da análise e motivação e gatilho das personas ativas, com tipo, força (alta e média; força baixa não vira conceito), origem, se já teve conceito e quais falam do mesmo assunto. Os códigos servem para o campo motivo de criar_conceito e editar_conceito agora (podem mudar se a análise ou as personas mudarem). Com loteId, marca como já usados os motivos de outros lotes; com personaId, só os motivos dessa persona e os da análise. Só entram os motivos que combinam com o produto em foco (o do lote; sem lote, o do cliente no Painel): personas ligadas a outro produto ficam de fora.",
     entrada: z.object({ clienteId: id("do cliente"), loteId: id("do lote").optional(), personaId: id("da persona").optional() }),
     rotulo: () => "Lendo a lista de motivos",
-    executar: async ({ clienteId, loteId, personaId }) =>
-      (await motivosParaOChat(clienteId, loteId ?? null, personaId ?? null)).map((m) => ({
+    executar: async ({ clienteId, loteId, personaId }) => {
+      const { motivos, produto } = await motivosParaOChat(clienteId, loteId ?? null, personaId ?? null);
+      return {
+        produtoEmFoco: produto?.nome ?? "todos os produtos",
+        motivos: motivos.map((m) => ({
         codigo: m.codigo,
         motivo: m.texto,
         detalhe: m.detalhe,
@@ -439,7 +451,9 @@ export const FERRAMENTAS: Ferramenta[] = [
         evidencias: m.evidencias,
         jaTeveConceito: m.jaUsado,
         mesmoAssuntoQue: m.parecidos,
-      })),
+        })),
+      };
+    },
   }),
   definir({
     nome: "listar_estruturas",
@@ -1022,12 +1036,13 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "iniciar_conceitos",
     descricao:
-      "PAGA. Pede ao sistema um lote de conceitos (de 1 a 10) para o cliente pelo fluxo normal (método, análise, motivos, ficha do produto, estruturas, aprendizado de formatos): cada conceito sai completo, com motivo, produto e ligação, estrutura, formato sugerido, situação e fala que abre. Quando o Breno pedir conceitos para uma persona ou com um gancho dele (\"faça 3 conceitos para essa persona com este gancho\"), passe personaId (ver_personas) e ganchoFixo (o gancho dele, palavra por palavra): o pedido dele vale acima das regras de força e de exploração; os conceitos variam motivo, estrutura e situação, e o gancho vira o H1 de cada roteiro. Se faltarem motivos diferentes, o lote sai menor e os eventos avisam. Quando a execução terminar, mostre os conceitos com ver_lote antes de qualquer roteiro; aprovar, escolher o formato e escrever só quando o Breno pedir.",
+      "PAGA. Pede ao sistema um lote de conceitos (de 1 a 10) para o cliente pelo fluxo normal (método, análise, motivos, ficha do produto, estruturas, aprendizado de formatos): cada conceito sai completo, com motivo, produto e ligação, estrutura, formato sugerido, situação e fala que abre. Quando o Breno pedir conceitos para uma persona ou com um gancho dele (\"faça 3 conceitos para essa persona com este gancho\"), passe personaId (ver_personas) e ganchoFixo (o gancho dele, palavra por palavra): o pedido dele vale acima das regras de força e de exploração; os conceitos variam motivo, estrutura e situação, e o gancho vira o H1 de cada roteiro. Produto em foco: sem produtoId, vale o do cliente no Painel (linha de contexto); \"todos\" para nenhum; com ele, só entram as personas e os motivos que combinam com o produto e todos os conceitos o vendem. Se faltarem motivos diferentes, o lote sai menor e os eventos avisam. Quando a execução terminar, mostre os conceitos com ver_lote antes de qualquer roteiro; aprovar, escolher o formato e escrever só quando o Breno pedir.",
     entrada: z.object({
       clienteId: id("do cliente"),
       quantidade: z.number().int().min(1).max(10),
       personaId: id("da persona fixa (ativa)").optional().describe("Só quando o Breno escolher a persona"),
       ganchoFixo: z.string().max(300).optional().describe("O gancho do Breno, copiado palavra por palavra"),
+      produtoId: z.string().optional().describe("Id do produto em foco (ver_ficha) ou \"todos\"; sem ele, o produto em foco do cliente no Painel"),
       midias: z.array(z.enum(["video", "estatico", "carrossel"])).min(1),
       duracoes: z.array(z.enum(DURACOES)).describe("Obrigatório se houver vídeo"),
       formatosAnuncio: z.array(z.string()).optional().describe("Ids dos formatos permitidos; vazio = todos os ativos"),
@@ -1035,8 +1050,10 @@ export const FERRAMENTAS: Ferramenta[] = [
       observacao: z.string().optional().describe("Pedido do Breno para este lote"),
     }),
     rotulo: (e) => `Criação de ${e.quantidade} conceito(s)`,
-    estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo }) => {
+    estimar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo, produtoId }) => {
+      const produto = await produtoDoPedidoDoChat(clienteId, produtoId);
       const maximo = await estimarConceitos(clienteId, {
+        produtoFocoId: produto?.id ?? null,
         quantidade,
         midias,
         duracoes,
@@ -1051,10 +1068,12 @@ export const FERRAMENTAS: Ferramenta[] = [
         personaId ? `persona fixa “${(await personasAtuais(clienteId)).find((p) => p.id === personaId)?.nome ?? "?"}”` : "",
         ganchoFixo ? `gancho fixo “${ganchoFixo.trim()}”` : "",
       ].filter(Boolean);
-      return `Criação de ${quantidade} conceito(s) para ${await nomeDoCliente(clienteId)}${fixos.length ? `, com ${fixos.join(" e ")}` : ""}: até ${usd(maximo)} (API do Claude).`;
+      return `Criação de ${quantidade} conceito(s) para ${await nomeDoCliente(clienteId)}, produto em foco: ${produto?.nome ?? "todos"}${fixos.length ? `, com ${fixos.join(" e ")}` : ""}: até ${usd(maximo)} (API do Claude).`;
     },
-    executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo }) => {
+    executar: async ({ clienteId, quantidade, midias, duracoes, formatosAnuncio, campanhaId, observacao, personaId, ganchoFixo, produtoId }) => {
+      const produto = await produtoDoPedidoDoChat(clienteId, produtoId);
       await iniciarConceitos(clienteId, {
+        produtoFocoId: produto?.id ?? null,
         quantidade,
         midias,
         duracoes,

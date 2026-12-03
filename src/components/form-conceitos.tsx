@@ -25,6 +25,8 @@ export function FormConceitos({
   acao,
   personas,
   editarPersonas,
+  produtos = [],
+  produtoFoco = null,
 }: {
   midias: Record<string, string>;
   // Formatos de anúncio ativos; midia = video | estatico | ambos.
@@ -36,8 +38,11 @@ export function FormConceitos({
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
   // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
-  personas?: { id: string; nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
+  personas?: { id: string; produtoId: string | null; nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
   editarPersonas?: string;
+  // Produtos ativos da ficha e o produto em foco do Painel, que vem escolhido (D76, fatia 5).
+  produtos?: { id: string; nome: string }[];
+  produtoFoco?: string | null;
 }) {
   const [quantidade, setQuantidade] = useState(8);
   // Conceitos de exploração (D66): padrão de 2 em 10, até metade do lote. Nulo = segue o padrão da quantidade.
@@ -53,6 +58,10 @@ export function FormConceitos({
   const [personaFixaId, setPersonaFixaId] = useState("");
   const [ganchoFixo, setGanchoFixo] = useState("");
   const fixo = Boolean(personaFixaId || ganchoFixo.trim());
+  // Produto em foco (D76, fatia 5): só as personas e os motivos que combinam com ele; vazio = todos os produtos.
+  const [produtoFocoId, setProdutoFocoId] = useState(produtos.some((p) => p.id === produtoFoco) ? (produtoFoco ?? "") : "");
+  const doFoco = (personas ?? []).filter((p) => !produtoFocoId || !p.produtoId || p.produtoId === produtoFocoId);
+  const deOutroProduto = (personas ?? []).length - doFoco.length;
   const [maximo, setMaximo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
@@ -62,6 +71,7 @@ export function FormConceitos({
     exploracao: fixo ? 0 : exploracao,
     personaFixaId: personaFixaId || null,
     ganchoFixo: ganchoFixo.trim() || null,
+    produtoFocoId: produtoFocoId || null,
     midias: fmts,
     formatosAnuncio: fas,
     duracoes: durs,
@@ -84,7 +94,7 @@ export function FormConceitos({
     return () => {
       vivo = false;
     };
-  }, [campanhaId, personaFixaId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta e a persona fixa mudam o texto do pedido de forma relevante
+  }, [campanhaId, personaFixaId, produtoFocoId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta, a persona fixa e o produto em foco mudam o texto do pedido de forma relevante
 
   if (desabilitado) {
     return (
@@ -158,6 +168,28 @@ export function FormConceitos({
         </label>
       </div>
 
+      {produtos.length > 0 && (
+        <label className="block space-y-2">
+          <span className={ROTULO}>Produto em foco</span>
+          <Lista
+            value={produtoFocoId}
+            onChange={(v) => {
+              setMaximo(null);
+              setProdutoFocoId(v);
+              const p = (personas ?? []).find((x) => x.id === personaFixaId);
+              if (p?.produtoId && v && p.produtoId !== v) setPersonaFixaId("");
+            }}
+            opcoes={[{ valor: "", nome: "Todos os produtos" }, ...produtos.map((p) => ({ valor: p.id, nome: p.nome }))]}
+          />
+          <span className="block text-xs leading-5 text-zinc-500">
+            {produtoFocoId
+              ? `Todos os conceitos vendem este produto. ${deOutroProduto ? `${deOutroProduto} persona(s) ligada(s) a outro produto ficam fora, com os motivos delas.` : "Nenhuma persona ativa é de outro produto."} Dores, desejos e objeções valem para todos.`
+              : "Cada conceito escolhe o produto da ficha que atende o motivo."}
+            {produtoFoco && produtoFocoId !== produtoFoco ? " Diferente do produto em foco do Painel." : ""}
+          </span>
+        </label>
+      )}
+
       <fieldset className="space-y-2">
         <legend className={ROTULO}>Mídias</legend>
         <div className="flex flex-wrap gap-2">
@@ -220,7 +252,7 @@ export function FormConceitos({
         </div>
       </details>
 
-      {personas && personas.length > 0 && (
+      {doFoco.length > 0 && (
         <details className="group/personas rounded-xl border border-zinc-200">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/personas:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
@@ -228,8 +260,8 @@ export function FormConceitos({
             </svg>
             <span className="font-medium text-zinc-900">Personas ativas</span>
             <span className="text-zinc-500">
-              {personas.length} {personas.length === 1 ? "persona" : "personas"}
-              {personas.some((p) => p.apoio.nadaDoCliente) ? `, ${personas.filter((p) => p.apoio.nadaDoCliente).length} sem nada do cliente` : ""}
+              {doFoco.length} {doFoco.length === 1 ? "persona" : "personas"}
+              {doFoco.some((p) => p.apoio.nadaDoCliente) ? `, ${doFoco.filter((p) => p.apoio.nadaDoCliente).length} sem nada do cliente` : ""}
             </span>
           </summary>
           <ul className="space-y-2.5 border-t border-zinc-200 px-3 py-3">
@@ -240,7 +272,7 @@ export function FormConceitos({
                 </a>
               </li>
             )}
-            {personas.map((p) => (
+            {doFoco.map((p) => (
               <li key={p.nome} className="space-y-0.5">
                 <p className="text-zinc-800">
                   <span className="text-zinc-500">{NOME_FORCA[p.forca] ?? p.forca} · </span>
@@ -267,7 +299,7 @@ export function FormConceitos({
             }}
             opcoes={[
               { valor: "", nome: "Nenhuma: o lote escolhe" },
-              ...(personas ?? []).map((p) => ({ valor: p.id, nome: `${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
+              ...doFoco.map((p) => ({ valor: p.id, nome: `${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
             ]}
           />
           <span className="block text-xs leading-5 text-zinc-500">Todos os conceitos falam com ela, qualquer que seja a força.</span>

@@ -1,5 +1,6 @@
-// Avatar ilustrado da persona (D76), sem custo: um desenho simples montado pelo id, sempre o mesmo para a mesma
-// persona. Fundo e roupa nas escalas do sistema; pele e cabelo nas cores fixas do tema (globals.css).
+// Avatar da persona (D76): a imagem do banco de avatares, quando a persona tem uma (`src`); senão, um desenho simples
+// montado pelo id, sem custo, sempre o mesmo para a mesma persona. Fundo e roupa nas escalas do sistema; pele e cabelo
+// nas cores fixas do tema (globals.css).
 
 const FUNDOS = [
   ["bg-sky-100", "fill-sky-500"],
@@ -26,7 +27,13 @@ function numeroDe(texto: string): number {
   return h >>> 0;
 }
 
-export function AvatarPersona({ id, tamanho = 56 }: { id: string; tamanho?: number }) {
+export function AvatarPersona({ id, tamanho = 56, src }: { id: string; tamanho?: number; src?: string | null }) {
+  if (src) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- imagem local servida pela rota do sistema
+      <img src={src} alt="" aria-hidden className="shrink-0 rounded-full object-cover" style={{ width: tamanho, height: tamanho }} />
+    );
+  }
   const n = numeroDe(id);
   const [fundo, roupa] = FUNDOS[n % FUNDOS.length];
   const pele = PELES[(n >>> 3) % PELES.length];

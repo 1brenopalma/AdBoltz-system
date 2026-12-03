@@ -7,6 +7,7 @@ import { codigosContraCliente, type AnaliseGuardada } from "@/lib/analise";
 import { apoioDaPersona, ehHipotese, forcaPelasEvidencias, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 import { personasArquivadas, personasAtuais, type Persona } from "@/lib/personas";
 import { itensParaPedido } from "@/lib/itens-analise";
+import { darAvatares } from "@/lib/avatares";
 
 // Persona criada ou editada pelo chat a partir de uma ideia do Breno (fatia "o chat faz tudo"). O chat procura
 // evidências que sustentem a persona (buscar_evidencias) e liga as que achar, pelo id. O código confere que as
@@ -100,6 +101,8 @@ export async function criarPersonaDoChat(
       editada: true,
     })
     .returning();
+  // Avatar do banco, escolhido ao nascer (D76).
+  await darAvatares(clienteId, [nova.id]);
   return resumo(nova, calc);
 }
 

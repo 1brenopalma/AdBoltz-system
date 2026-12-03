@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AvatarCliente } from "@/components/avatar-cliente";
 import {
+  IconeAvatares,
   IconeClientes,
   IconeCopy,
   IconeDesempenho,
@@ -67,13 +68,14 @@ const DA_AGENCIA = [
   { href: "/clientes", nome: "Clientes", Icone: IconeClientes },
   { href: "/formatos", nome: "Formatos", Icone: IconeFormatos },
   { href: "/metodo", nome: "Método", Icone: IconeMetodo },
+  { href: "/avatares", nome: "Avatares", Icone: IconeAvatares },
 ] as const;
 
 // Altura de um item mais o espaço até o próximo: é o passo do marcador que desliza.
 const PASSO = 42;
 
 // Menu lateral da plataforma: logo, o Chat (a home, D56), as telas do cliente (Estudo, Copy, Desempenho,
-// Execuções), as da agência (Clientes, Formatos, Método) e, embaixo, o tema e o seletor de cliente. Recolhido, mostra só os ícones.
+// Execuções), as da agência (Clientes, Formatos, Método, Avatares) e, embaixo, o tema e o seletor de cliente. Recolhido, mostra só os ícones.
 // O item atual é marcado por uma faixa que desliza de um item para o outro.
 export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo: ReactNode }) {
   const caminho = usePathname();

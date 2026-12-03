@@ -98,6 +98,7 @@ async function resumoDoLote(loteId: string) {
       midias: pedido.midias,
       exploracao: pedido.exploracao ?? 0,
       personaFixa: Boolean(pedido.personaFixaId),
+      produtoEmFoco: pedido.produtoFocoId ? (produto.get(pedido.produtoFocoId) ?? "produto fora da ficha") : "todos",
       ganchoFixo: pedido.ganchoFixo ?? null,
       observacao: pedido.observacao || null,
     },

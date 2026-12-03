@@ -5,6 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { clientes, conversas, mensagensChat, type MensagemChat } from "@/db/schema";
+import { produtoDoContexto } from "@/lib/conceito-chat";
 import { ferramenta, ferramentasParaApi, resultadoComoTexto, validarEntrada, type Ferramenta } from "@/lib/chat-ferramentas";
 import type { Confirmacao, EventoChat, MensagemTela, ParteTela } from "@/lib/chat-modelos";
 import { encurtar, mensagemDeErro } from "@/lib/execucao-util";
@@ -142,6 +143,9 @@ async function linhaDeContexto(clienteId: string | null): Promise<string> {
     const db = await getDb();
     const [c] = await db.select({ nome: clientes.nome }).from(clientes).where(eq(clientes.id, clienteId));
     if (c) foco = `${c.nome} (id ${clienteId})`;
+    // Produto em foco do cliente no Painel (D76, fatia 5): vai na mensagem, nunca no texto de sistema.
+    const p = c ? await produtoDoContexto(clienteId, null) : null;
+    if (p) foco += `. Produto em foco no Painel: ${p.nome} (id ${p.id})`;
   }
   return `${MARCA_CONTEXTO} Hoje é ${hoje}. Cliente em foco: ${foco}.`;
 }

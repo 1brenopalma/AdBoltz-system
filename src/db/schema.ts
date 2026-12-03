@@ -268,6 +268,17 @@ export const lotes = pgTable(
 
 // Personas do cliente (D68, P2): copiadas da análise e editáveis pelo Breno. A criação de conceitos usa as ativas.
 // Análise nova arquiva as atuais e traz as novas, mas não troca sozinha se houver persona editada (a tela pergunta).
+// Banco de avatares das personas (D76): imagem em data/avatares (fora do git), servida por /api/avatares/[id], e as
+// etiquetas que a escolha automática compara com o perfil da persona (src/lib/avatares.ts). Etiqueta nula = qualquer.
+export const avatares = pgTable("avatares", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  arquivo: text("arquivo").notNull(),
+  genero: text("genero"), // feminino | masculino
+  faixaIdade: text("faixa_idade"), // jovem | adulto | meia_idade | idoso
+  estilo: text("estilo"), // casual | profissional | esportivo | familia | aventura | elegante
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const personas = pgTable("personas", {
   id: uuid("id").primaryKey().defaultRandom(),
   clienteId: uuid("cliente_id")
@@ -305,6 +316,8 @@ export const personas = pgTable("personas", {
   doPublicoCliente: boolean("do_publico_cliente"),
   // Força antes da última ligação automática de evidências (D76), para a tela mostrar a de antes e a nova.
   forcaAnterior: text("forca_anterior"),
+  // Avatar do banco (D76), escolhido quando a persona nasce e trocado só pelo Breno; nulo = o desenho montado pelo id.
+  avatarId: uuid("avatar_id").references(() => avatares.id, { onDelete: "set null" }),
   // Preenchida quando uma análise nova trouxe outras personas; arquivada não entra na criação nem na lista principal.
   arquivadaEm: timestamp("arquivada_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),

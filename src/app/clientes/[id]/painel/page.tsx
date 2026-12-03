@@ -31,6 +31,8 @@ import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { BuscaEvidencias } from "@/components/busca-evidencias";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { PainelCliente, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
+import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
+import { definirAvatarPersona } from "@/app/acoes-avatares";
 import { PainelEtapas } from "@/components/pastas-etapas";
 import { ProdutoFoco } from "@/components/produto-foco";
 import { RankingAnunciantes } from "@/components/ranking-anunciantes";
@@ -207,6 +209,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
   const ficha = await fichaDoCliente(id);
   const nomeDoProduto = new Map(ficha.produtos.map((p) => [p.id, p.nome]));
+  // Banco de avatares (D76): a imagem escolhida de cada persona; sem ela, o desenho.
+  const listaAvatares = await listarAvatares();
+  const urlDoAvatar = new Map(listaAvatares.map((a) => [a.id, enderecoDoAvatar(a)]));
   const personasPainel: PersonaPainel[] = atuais.map((p) => {
     const apoio = apoioDaPersona(p.evidenciaIds, (idEv) => evPorId.get(idEv)?.fonte);
     return {
@@ -234,6 +239,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
       doPublicoCliente: p.doPublicoCliente,
       produtoNome: p.produtoId ? (nomeDoProduto.get(p.produtoId) ?? null) : null,
       forcaAnterior: p.forcaAnterior,
+      avatarId: p.avatarId && urlDoAvatar.has(p.avatarId) ? p.avatarId : null,
+      avatarUrl: p.avatarId ? (urlDoAvatar.get(p.avatarId) ?? null) : null,
     };
   });
   const itens = await itensAtuais(id);
@@ -348,6 +355,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         itensArquivados={arquivadosItens.map((a) => ({ id: a.id, nome: a.titulo, forca: a.forca, quando: dia(a.arquivadoEm!), tipo: a.tipo as ItemPainel["tipo"] }))}
         pendenciaItens={pendenciaItens && itens.length ? { editados: pendenciaItens.editados, criadoEm: dataHora(pendenciaItens.criadoEm) } : null}
         niveis={NIVEIS_CONSCIENCIA}
+        avatares={listaAvatares.map((a) => ({ id: a.id, url: enderecoDoAvatar(a) }))}
         ligacao={{ porItem, bloqueio: bloqueioLigacao }}
         todasEvidencias={lista
           .filter((ev) => ev.fonte !== "noticia" && ev.fonte !== "mercado")
@@ -453,6 +461,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           procurarEvidencias: procurarEvidencias.bind(null, id),
           definirEvidenciasPersona,
           definirEvidenciasItem,
+          definirAvatar: definirAvatarPersona,
           ativarPersona: definirPersonaAtiva,
           arquivarPersona,
           reativarPersona,

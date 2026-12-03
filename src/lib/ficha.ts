@@ -60,9 +60,10 @@ export type FichaDoPedido = {
 
 // A ficha no pedido da criação de conceitos (D69, parte 5): produtos ativos (PR1, PR2...), itens que podem ser
 // prometidos (IF1, IF2...), e o que não pode ser afirmado (a confirmar, oferta sem validade, "não prometer").
-export async function fichaParaPedido(clienteId: string): Promise<FichaDoPedido> {
+// `produtoId`: o produto em foco do lote (D76, fatia 5): só ele e os itens que valem para todos vão ao pedido.
+export async function fichaParaPedido(clienteId: string, produtoId?: string | null): Promise<FichaDoPedido> {
   const { produtos: lista, itens } = await fichaDoCliente(clienteId);
-  const ativos = lista.filter((p) => p.ativo);
+  const ativos = lista.filter((p) => p.ativo && (!produtoId || p.id === produtoId));
   if (ativos.length === 0) return { produtos: [], itens: [], texto: "" };
   const hoje = hojeLocal();
   const produtosDoPedido = ativos.map((p, n) => ({ codigo: `PR${n + 1}`, id: p.id, nome: p.nome }));

@@ -209,3 +209,14 @@ export function IconeEstrelaIA({ className = "h-5 w-5" }: P) {
     </svg>
   );
 }
+
+// Banco de avatares das personas (D76): rosto num círculo.
+export function IconeAvatares({ className = "h-5 w-5" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.5 18.5c1.3-2.2 3.2-3.3 5.5-3.3s4.2 1.1 5.5 3.3" />
+    </svg>
+  );
+}

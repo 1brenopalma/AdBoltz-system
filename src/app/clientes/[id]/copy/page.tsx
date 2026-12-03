@@ -178,7 +178,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 : [],
           })),
       }));
-  const apoioDoLote = (l: LoteCompleto) => `${l.conceitos.length} conceitos${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}`;
+  // Produto em foco do lote (D76, fatia 5), quando houver.
+  const focoDoLote = (l: LoteCompleto) => (l.pedido.produtoFocoId ? (ficha.produtos.find((p) => p.id === l.pedido.produtoFocoId)?.nome ?? null) : null);
+  const apoioDoLote = (l: LoteCompleto) =>
+    `${l.conceitos.length} conceitos${midiasDoPedido(l.pedido) ? ` · ${midiasDoPedido(l.pedido)}` : ""}${focoDoLote(l) ? ` · ${focoDoLote(l)}` : ""}`;
 
   return (
     <>
@@ -318,6 +321,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     acao={iniciarConceitos.bind(null, id)}
                     personas={personasDoPedido.filter((p) => p.ativa)}
                     editarPersonas={`/clientes/${id}/painel`}
+                    produtos={ficha.produtos.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))}
+                    produtoFoco={cliente.produtoFocoId}
                   />
                 </Cartao>
                 <PainelAprendizado
