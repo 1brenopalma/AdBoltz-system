@@ -5,9 +5,16 @@ import { getDb } from "@/db";
 import { analises, conceitos, evidencias, execucoes, lotes, materiais } from "@/db/schema";
 import { iniciarAnalise, iniciarColetaMeta, iniciarDescobertaMeta } from "@/app/actions";
 import { coletarFontes, iniciarPreparoFontes, salvarFontesColeta } from "@/app/acoes-coleta";
-import { arquivarPersona, definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
+import { arquivarPersona, definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, substituirPersonas } from "@/app/acoes-personas";
 import {
+  aprovarPersona,
   arquivarItemAnalise,
+  definirEvidenciasItem,
+  definirEvidenciasPersona,
+  descartarPersona,
+  iniciarSugerirPersonas,
+  procurarEvidencias,
+  salvarPersonaDoPainel,
   criarItemAnalise,
   criarPersona,
   definirProdutoFoco,
@@ -46,6 +53,8 @@ import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { fichaDoCliente } from "@/lib/ficha";
 import { formatarUsd } from "@/lib/precos";
+import { custoMaximoLigacao, entradaDaLigacao } from "@/lib/ligar-evidencias";
+import { estimarSugerir } from "@/lib/sugerir-personas";
 
 const NOME_FONTE: Record<string, string> = {
   site_cliente: "Site do cliente",
@@ -179,7 +188,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     ids
       .map((idEv) => evPorId.get(idEv))
       .filter((ev): ev is NonNullable<typeof ev> => Boolean(ev))
-      .map((ev) => ({ codigo: codigoDoId.get(ev.id) ?? null, url: ev.url, titulo: ev.titulo, trecho: ev.trecho, fonte: ev.fonte }));
+      .map((ev) => ({ id: ev.id, codigo: codigoDoId.get(ev.id) ?? null, url: ev.url, titulo: ev.titulo, trecho: ev.trecho, fonte: ev.fonte }));
 
   // Quantos conceitos usaram cada persona (pelo id) e cada item (pelo motivo de origem, ou pelo texto do motivo).
   const usosConceitos = await db
@@ -196,6 +205,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     }).length;
   };
 
+  const ficha = await fichaDoCliente(id);
+  const nomeDoProduto = new Map(ficha.produtos.map((p) => [p.id, p.nome]));
   const personasPainel: PersonaPainel[] = atuais.map((p) => {
     const apoio = apoioDaPersona(p.evidenciaIds, (idEv) => evPorId.get(idEv)?.fonte);
     return {
@@ -217,7 +228,12 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
       hipotese: ehHipotese(p.sinalCompra, apoio),
       evidencias: ligadas(p.evidenciaIds),
       evidenciasCompra: ligadas(p.compraEvidenciaIds),
+      compraIds: p.compraEvidenciaIds,
       conceitos: conceitosDaPersona(p.id),
+      proposta: p.proposta,
+      doPublicoCliente: p.doPublicoCliente,
+      produtoNome: p.produtoId ? (nomeDoProduto.get(p.produtoId) ?? null) : null,
+      forcaAnterior: p.forcaAnterior,
     };
   });
   const itens = await itensAtuais(id);
@@ -232,11 +248,16 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     original: (i.original as ItemPainel["original"]) ?? null,
     conceitos: i.tipo === "reclamacao" ? 0 : conceitosDoItem(i.titulo),
     evidencias: ligadas(i.evidenciaIds),
+    forcaAnterior: i.forcaAnterior,
   }));
   const arquivadosItens = await itensArquivados(id);
   const pendenciaItens = await pendenciaDeItens(id);
-  const ficha = await fichaDoCliente(id);
   const produtosAtivos = ficha.produtos.filter((p) => p.ativo);
+  // Custos das ações pagas novas (D76), calculados antes, sem gastar nada.
+  const entradaLigacao = await entradaDaLigacao(id);
+  const porItem = custoMaximoLigacao(entradaLigacao, 1);
+  const bloqueioLigacao = !temChave ? SEM_CHAVE : rodando ? AGUARDE : entradaLigacao.quantas === 0 ? "Sem evidências coletadas para ligar." : undefined;
+  const sugerir = await estimarSugerir(id);
   const anunciantesColetados = new Set(meta.map((e) => (e.metadados as { anunciante?: string } | null)?.anunciante ?? e.titulo ?? "")).size;
 
   // Falas do público coletadas pelo sistema: cada coleta vira um arquivo com o nome da fonte.
@@ -271,9 +292,15 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             atual={produtosAtivos.some((p) => p.id === cliente.produtoFocoId) ? cliente.produtoFocoId : null}
             definir={definirProdutoFoco.bind(null, id)}
           />
-          <BotaoAbrirPainel ancora="coletar" principal>
-            Coletar pesquisa
-          </BotaoAbrirPainel>
+          <BotaoAbrirPainel ancora="coletar">Coletar pesquisa</BotaoAbrirPainel>
+          <BotaoComEstimativa
+            rotulo={rodando ? "Aguarde a execução em andamento..." : "Sugerir personas"}
+            estimativa={`no máximo ${formatarUsd(sugerir.maximo)}`}
+            detalhe={`Duas etapas. Primeiro o Claude propõe pelo menos 10 personas a partir do cadastro${sugerir.produto ? ` e do produto em foco "${sugerir.produto}"` : " (sem produto em foco: de qualquer produto do cliente)"}${sugerir.temPublico ? ", com o público nas palavras do cliente como uma hipótese entre outras" : ""}, mais amplas que as atuais e sem repetir motivação (até ${formatarUsd(sugerir.proposta)}). Depois procura, entre ${sugerir.evidencias} evidências, as que sustentam cada uma e calcula a força; sem evidência, fica hipótese (até ${formatarUsd(sugerir.ligar)}). Chegam como propostas: só entram nos conceitos quando você aprovar.`}
+            desabilitado={rodando || !temChave}
+            motivoDesabilitado={!temChave ? SEM_CHAVE : undefined}
+            acao={iniciarSugerirPersonas.bind(null, id)}
+          />
         </div>
       </div>
       <p className="-mt-3 text-sm text-zinc-500">
@@ -321,6 +348,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         itensArquivados={arquivadosItens.map((a) => ({ id: a.id, nome: a.titulo, forca: a.forca, quando: dia(a.arquivadoEm!), tipo: a.tipo as ItemPainel["tipo"] }))}
         pendenciaItens={pendenciaItens && itens.length ? { editados: pendenciaItens.editados, criadoEm: dataHora(pendenciaItens.criadoEm) } : null}
         niveis={NIVEIS_CONSCIENCIA}
+        ligacao={{ porItem, bloqueio: bloqueioLigacao }}
+        todasEvidencias={lista
+          .filter((ev) => ev.fonte !== "noticia" && ev.fonte !== "mercado")
+          .map((ev) => ({ id: ev.id, fonte: ev.fonte, titulo: ev.titulo, trecho: ev.trecho.slice(0, 500) }))}
         refazer={
           entradaRefazer
             ? { maximo: custoMaximoRefazer(entradaRefazer), evidencias: entradaRefazer.evidencias, desabilitado: !temChave ? SEM_CHAVE : rodando ? AGUARDE : undefined }
@@ -415,8 +446,13 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           </>
         }
         acoes={{
-          salvarPersona,
+          salvarPersona: salvarPersonaDoPainel,
           criarPersona: criarPersona.bind(null, id),
+          aprovarPersona,
+          descartarPersona,
+          procurarEvidencias: procurarEvidencias.bind(null, id),
+          definirEvidenciasPersona,
+          definirEvidenciasItem,
           ativarPersona: definirPersonaAtiva,
           arquivarPersona,
           reativarPersona,

@@ -296,6 +296,15 @@ export const personas = pgTable("personas", {
   // Desativada pelo Breno: não entra na criação de conceitos.
   ativa: boolean("ativa").notNull().default(true),
   editada: boolean("editada").notNull().default(false),
+  // Sugerida pelo "Sugerir personas" (D76) e ainda não aprovada: nasce desativada e só entra nos conceitos depois do
+  // "Aprovar". Descartar apaga.
+  proposta: boolean("proposta").notNull().default(false),
+  // Produto da ficha a que a persona está ligada (sugerida com produto em foco, D76); nula = vale para todos.
+  produtoId: uuid("produto_id").references((): AnyPgColumn => produtos.id, { onDelete: "set null" }),
+  // Só nas sugeridas com o público do cadastro preenchido: true se nasceu do que o cliente disse sobre quem compra.
+  doPublicoCliente: boolean("do_publico_cliente"),
+  // Força antes da última ligação automática de evidências (D76), para a tela mostrar a de antes e a nova.
+  forcaAnterior: text("forca_anterior"),
   // Preenchida quando uma análise nova trouxe outras personas; arquivada não entra na criação nem na lista principal.
   arquivadaEm: timestamp("arquivada_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
@@ -326,6 +335,8 @@ export const itensAnalise = pgTable("itens_analise", {
   // O item como veio da análise, para mostrar o que o Breno mudou.
   original: jsonb("original"),
   editado: boolean("editado").notNull().default(false),
+  // Força antes da última ligação automática de evidências (D76), para a tela mostrar a de antes e a nova.
+  forcaAnterior: text("forca_anterior"),
   // Arquivado pelo Breno ou por uma análise nova: não entra nos motivos nem na lista principal.
   arquivadoEm: timestamp("arquivado_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),

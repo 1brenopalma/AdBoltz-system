@@ -46,8 +46,9 @@ async function nomeLivre(clienteId: string, nome: string, exceto: string | null)
   if (atuais.some((p) => p.nome.trim().toLowerCase() === nome.trim().toLowerCase())) throw new Error("Já existe outra persona atual com esse nome.");
 }
 
-// Evidências ligadas e falas de compra conferidas, sinal de compra, força e hipótese.
-async function apoioCalculado(clienteId: string, evidenciaIds: string[], compraIds: string[], sinalDeclarado: "compra" | "intencao" | null) {
+// Evidências ligadas e falas de compra conferidas, sinal de compra, força e hipótese. Também usado pela ligação
+// automática de evidências (D76, src/lib/ligar-evidencias.ts).
+export async function apoioCalculado(clienteId: string, evidenciaIds: string[], compraIds: string[], sinalDeclarado: "compra" | "intencao" | null) {
   const db = await getDb();
   const pedidos = [...new Set([...evidenciaIds, ...compraIds])];
   const achadas = pedidos.length

@@ -8,6 +8,8 @@ export const TITULO_TIPO: Record<string, string> = {
   descoberta_meta: "Descoberta de anunciantes da Meta",
   analise: "Análise da pesquisa",
   refazer_personas: "Refazer personas",
+  sugerir_personas: "Sugerir personas",
+  ligacao_evidencias: "Ligação de evidências",
   rascunho_ficha: "Rascunho da ficha do produto",
   extracao_material: "Evidências de material",
   coleta_publico: "Coleta de falas do público",

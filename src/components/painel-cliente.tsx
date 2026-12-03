@@ -10,7 +10,9 @@ import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona } from "@/lib/apoio-p
 // Painel do cliente (D76): personas em cartões, dores, desejos e objeções em três colunas e as reclamações nos alertas.
 // Clicar num cartão abre a gaveta lateral para editar, com as evidências que sustentam o item.
 
-export type EvidenciaLigada = { codigo: string | null; url: string; titulo: string | null; trecho: string; fonte: string };
+export type EvidenciaLigada = { id: string; codigo: string | null; url: string; titulo: string | null; trecho: string; fonte: string };
+// Toda evidência do cliente, curta, para a busca da gaveta (acrescentar uma fala que a ligação não achou).
+export type EvidenciaBusca = { id: string; fonte: string; titulo: string | null; trecho: string };
 export type PersonaPainel = {
   id: string;
   nome: string;
@@ -33,6 +35,13 @@ export type PersonaPainel = {
   evidenciasCompra: EvidenciaLigada[];
   conceitos: number;
   proposta?: boolean;
+  // Nasceu do público nas palavras do cliente (só nas sugeridas com o campo preenchido).
+  doPublicoCliente: boolean | null;
+  // Produto da ficha a que está ligada (sugerida com produto em foco).
+  produtoNome: string | null;
+  // Força antes da última ligação de evidências.
+  forcaAnterior: string | null;
+  compraIds: string[];
 };
 export type ItemPainel = {
   id: string;
@@ -45,25 +54,34 @@ export type ItemPainel = {
   original: { titulo?: string; explicacao?: string; forca?: string; comoResponder?: string } | null;
   conceitos: number;
   evidencias: EvidenciaLigada[];
+  forcaAnterior: string | null;
 };
 type Arquivado = { id: string; nome: string; forca: string; quando: string };
 
 type Acoes = {
-  salvarPersona: (id: string, form: FormData) => Promise<void>;
-  criarPersona: (form: FormData) => Promise<void>;
+  salvarPersona: (id: string, form: FormData) => Promise<string | void>;
+  criarPersona: (form: FormData) => Promise<string | void>;
+  aprovarPersona: (id: string) => Promise<void>;
+  descartarPersona: (id: string) => Promise<void>;
   ativarPersona: (id: string, ativa: boolean) => Promise<void>;
   arquivarPersona: (id: string) => Promise<void>;
   reativarPersona: (id: string) => Promise<void>;
   excluirPersona: (id: string) => Promise<void>;
   substituirPersonas: () => Promise<void>;
   refazerPersonas: () => Promise<void>;
-  salvarItem: (id: string, form: FormData) => Promise<void>;
-  criarItem: (tipo: ItemPainel["tipo"], form: FormData) => Promise<void>;
+  salvarItem: (id: string, form: FormData) => Promise<string | void>;
+  criarItem: (tipo: ItemPainel["tipo"], form: FormData) => Promise<string | void>;
   arquivarItem: (id: string) => Promise<void>;
   reativarItem: (id: string) => Promise<void>;
   excluirItem: (id: string) => Promise<void>;
   substituirItens: () => Promise<void>;
+  // Ligação de evidências (D76): pela busca paga, ou à mão (sem custo).
+  procurarEvidencias: (alvo: { tipo: "persona" | "item"; id: string }) => Promise<string>;
+  definirEvidenciasPersona: (id: string, ids: string[], compra: string[]) => Promise<void>;
+  definirEvidenciasItem: (id: string, ids: string[]) => Promise<void>;
 };
+// Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
+type Ligacao = { porItem: number; bloqueio?: string };
 
 const FORCA: Record<string, { nome: string; tom: "verde" | "cinza" }> = {
   alta: { nome: "força alta", tom: "verde" },
@@ -119,6 +137,8 @@ export function PainelCliente({
   pendenciaItens,
   niveis,
   refazer,
+  ligacao,
+  todasEvidencias,
   resumo,
   blocos,
   alertas,
@@ -132,6 +152,8 @@ export function PainelCliente({
   pendenciaItens: { editados: number; criadoEm: string } | null;
   niveis: readonly string[];
   refazer: { maximo: number; evidencias: number; desabilitado?: string } | null;
+  ligacao: Ligacao;
+  todasEvidencias: EvidenciaBusca[];
   // Blocos montados no servidor: o resumo da pesquisa (antes dos alertas) e os outros do rodapé (depois).
   resumo: ReactNode;
   blocos: ReactNode;
@@ -142,12 +164,16 @@ export function PainelCliente({
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [aberto, setAberto] = useState<Aberto>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // O que a ação disse (ex.: "Salvo. Procurando as evidências..."): fica no topo e na gaveta.
+  const [info, setInfo] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
-  const rodar = (f: () => Promise<void>, fechar = false) =>
+  const rodar = (f: () => Promise<unknown>, fechar = false) =>
     iniciar(async () => {
       try {
         setErro(null);
-        await f();
+        setInfo(null);
+        const r = await f();
+        if (typeof r === "string") setInfo(r);
         if (fechar) setAberto(null);
       } catch (e) {
         setErro(e instanceof Error ? e.message : String(e));
@@ -170,6 +196,7 @@ export function PainelCliente({
   return (
     <div className="space-y-8">
       {erro && !aberto && <p className="rounded-xl bg-red-100 px-3 py-2 text-sm text-red-700">{erro}</p>}
+      {info && !aberto && <p className="rounded-xl bg-sky-100 px-3 py-2 text-sm text-sky-800">{info}</p>}
 
       <section className="space-y-4" aria-labelledby="titulo-publico">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -220,28 +247,50 @@ export function PainelCliente({
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visiveis.map((p) => (
               <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => setAberto({ tipo: "persona", id: p.id })}
-                  className={`flex h-full min-h-48 w-full flex-col gap-3 rounded-2xl border bg-white p-4 text-left transition-colors hover:border-sky-300 ${
+                <div
+                  className={`flex h-full min-h-48 flex-col rounded-2xl border bg-white transition-colors hover:border-sky-300 ${
                     aberto?.tipo === "persona" && aberto.id === p.id ? "border-sky-500 ring-1 ring-sky-500" : p.proposta ? "border-dashed border-violet-300" : "border-zinc-200"
-                  } ${p.ativa ? "" : "opacity-60"}`}
+                  } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
                 >
-                  <span className="flex items-center gap-3">
-                    <AvatarPersona id={p.id} />
-                    <span className="flex flex-wrap gap-1.5">
-                      <Selo tom={FORCA[p.forca]?.tom ?? "cinza"}>{FORCA[p.forca]?.nome ?? p.forca}</Selo>
-                      {p.hipotese && <Selo tom="ambar">hipótese</Selo>}
-                      {p.proposta && <span className="rounded-full bg-violet-100 px-2 py-1 text-xs leading-none font-medium text-violet-700">proposta</span>}
-                      {!p.ativa && <Selo tom="cinza">desativada</Selo>}
+                  <button type="button" onClick={() => setAberto({ tipo: "persona", id: p.id })} className="flex flex-1 flex-col gap-3 rounded-2xl p-4 text-left">
+                    <span className="flex items-center gap-3">
+                      <AvatarPersona id={p.id} />
+                      <span className="flex flex-wrap gap-1.5">
+                        <Selo tom={FORCA[p.forca]?.tom ?? "cinza"}>{FORCA[p.forca]?.nome ?? p.forca}</Selo>
+                        {p.hipotese && <Selo tom="ambar">hipótese</Selo>}
+                        {p.proposta && <span className="rounded-full bg-violet-100 px-2 py-1 text-xs leading-none font-medium text-violet-700">proposta</span>}
+                        {p.doPublicoCliente && <Selo tom="cinza">do público do cliente</Selo>}
+                        {!p.ativa && !p.proposta && <Selo tom="cinza">desativada</Selo>}
+                      </span>
                     </span>
-                  </span>
-                  <span className="font-semibold leading-snug text-zinc-900">{p.nome}</span>
-                  <span className="line-clamp-3 text-sm text-zinc-600">{p.motivacao || p.quem}</span>
-                  <span className="mt-auto text-xs text-zinc-500">
-                    {p.evidencias.length} {p.evidencias.length === 1 ? "evidência" : "evidências"} · {usos(p.conceitos, true)}
-                  </span>
-                </button>
+                    <span className="font-semibold leading-snug text-zinc-900">{p.nome}</span>
+                    <span className="line-clamp-3 text-sm text-zinc-600">{p.motivacao || p.quem}</span>
+                    <span className="mt-auto text-xs text-zinc-500">
+                      {p.evidencias.length} {p.evidencias.length === 1 ? "evidência" : "evidências"} · {usos(p.conceitos, true)}
+                      {p.produtoNome ? ` · ${p.produtoNome}` : ""}
+                    </span>
+                  </button>
+                  {p.proposta && (
+                    <span className="flex gap-2 border-t border-zinc-200 px-4 py-3">
+                      <button
+                        type="button"
+                        disabled={pendente}
+                        onClick={() => rodar(() => acoes.aprovarPersona(p.id))}
+                        className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+                      >
+                        Aprovar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pendente}
+                        onClick={() => rodar(() => acoes.descartarPersona(p.id))}
+                        className="rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        Descartar
+                      </button>
+                    </span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -370,12 +419,19 @@ export function PainelCliente({
           }}
         >
           {erro && <p className="rounded-xl bg-red-100 px-3 py-2 text-sm text-red-700">{erro}</p>}
+          {info && <p className="rounded-xl bg-sky-100 px-3 py-2 text-sm text-sky-800">{info}</p>}
           {persona && (
             <EditarPersona
               key={persona.id}
               p={persona}
               niveis={niveis}
               pendente={pendente}
+              ligacao={ligacao}
+              todas={todasEvidencias}
+              procurar={() => rodar(() => acoes.procurarEvidencias({ tipo: "persona", id: persona.id }))}
+              definir={(ids, compra) => rodar(() => acoes.definirEvidenciasPersona(persona.id, ids, compra))}
+              aprovar={() => rodar(() => acoes.aprovarPersona(persona.id))}
+              descartar={() => rodar(() => acoes.descartarPersona(persona.id), true)}
               salvar={(form) => rodar(() => acoes.salvarPersona(persona.id, form))}
               ativar={() => rodar(() => acoes.ativarPersona(persona.id, !persona.ativa))}
               arquivar={() => rodar(() => acoes.arquivarPersona(persona.id), true)}
@@ -387,14 +443,18 @@ export function PainelCliente({
               key={item.id}
               i={item}
               pendente={pendente}
+              ligacao={ligacao}
+              todas={todasEvidencias}
+              procurar={() => rodar(() => acoes.procurarEvidencias({ tipo: "item", id: item.id }))}
+              definir={(ids) => rodar(() => acoes.definirEvidenciasItem(item.id, ids))}
               salvar={(form) => rodar(() => acoes.salvarItem(item.id, form))}
               arquivar={() => rodar(() => acoes.arquivarItem(item.id), true)}
               excluir={() => rodar(() => acoes.excluirItem(item.id), true)}
             />
           )}
-          {aberto.tipo === "nova-persona" && <NovaPersona niveis={niveis} pendente={pendente} criar={(form) => rodar(() => acoes.criarPersona(form), true)} />}
+          {aberto.tipo === "nova-persona" && <NovaPersona niveis={niveis} pendente={pendente} ligacao={ligacao} criar={(form) => rodar(() => acoes.criarPersona(form), true)} />}
           {aberto.tipo === "novo-item" && (
-            <FormItem key={aberto.de} tipo={aberto.de} pendente={pendente} rotulo="Criar" enviar={(form) => rodar(() => acoes.criarItem(aberto.de, form), true)} />
+            <FormItem key={aberto.de} tipo={aberto.de} pendente={pendente} ligacao={ligacao} rotulo="Criar" enviar={(form) => rodar(() => acoes.criarItem(aberto.de, form), true)} />
           )}
           {(aberto.tipo === "persona" && !persona) || (aberto.tipo === "item" && !item) ? <p className="text-sm text-zinc-500">Este item não existe mais.</p> : null}
         </Gaveta>
@@ -575,6 +635,12 @@ function EditarPersona({
   p,
   niveis,
   pendente,
+  ligacao,
+  todas,
+  procurar,
+  definir,
+  aprovar,
+  descartar,
   salvar,
   ativar,
   arquivar,
@@ -583,6 +649,12 @@ function EditarPersona({
   p: PersonaPainel;
   niveis: readonly string[];
   pendente: boolean;
+  ligacao: Ligacao;
+  todas: EvidenciaBusca[];
+  procurar: () => void;
+  definir: (ids: string[], compra: string[]) => void;
+  aprovar: () => void;
+  descartar: () => void;
   salvar: (form: FormData) => void;
   ativar: () => void;
   arquivar: () => void;
@@ -601,6 +673,20 @@ function EditarPersona({
         </div>
       </div>
       <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
+      {p.proposta && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-100 px-3 py-2.5 text-sm text-violet-800">
+          <span className="min-w-0 flex-1 basis-48">
+            Proposta do &ldquo;Sugerir personas&rdquo;{p.produtoNome ? `, para ${p.produtoNome}` : ""}
+            {p.doPublicoCliente ? ", nascida do público nas palavras do cliente" : ""}. Só entra nos conceitos depois de aprovada.
+          </span>
+          <button type="button" disabled={pendente} onClick={aprovar} className="rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+            Aprovar
+          </button>
+          <button type="button" disabled={pendente} onClick={descartar} className="rounded-full border border-violet-300 px-3 py-1.5 text-sm hover:bg-violet-200 disabled:opacity-50">
+            Descartar
+          </button>
+        </div>
+      )}
       <form action={salvar} className="space-y-3">
         <Campo rotulo="Nome" name="nome" valor={p.nome} obrigatorio />
         <Campo rotulo="Quem é" name="quem" valor={p.quem} linhas={2} />
@@ -631,15 +717,18 @@ function EditarPersona({
           <span className="text-xs text-zinc-500">Nível de consciência</span>
           <Lista name="consciencia" defaultValue={p.consciencia} opcoes={niveis.map((n) => ({ valor: n, nome: n }))} />
         </label>
+        <CaixaLigar ligacao={ligacao} />
         <Botoes
           pendente={pendente}
           arquivar={arquivar}
           excluir={excluir}
           usado={{ n: p.conceitos, nome: "Esta persona" }}
           extra={
-            <button type="button" disabled={pendente} onClick={ativar} className="rounded-full border border-zinc-200 px-4 py-2 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50">
-              {p.ativa ? "Desativar" : "Ativar"}
-            </button>
+            p.proposta ? undefined : (
+              <button type="button" disabled={pendente} onClick={ativar} className="rounded-full border border-zinc-200 px-4 py-2 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50">
+                {p.ativa ? "Desativar" : "Ativar"}
+              </button>
+            )
           }
         />
       </form>
@@ -653,17 +742,27 @@ function EditarPersona({
           <p>Trava: {p.original.trava}</p>
         </details>
       )}
-      <ListaLigadas titulo="Falas de compra" lista={p.evidenciasCompra} />
-      <ListaLigadas titulo="Evidências ligadas" lista={p.evidencias} />
+      <EditorLigadas
+        ligadas={p.evidencias}
+        compraIds={p.compraIds}
+        forca={p.forca}
+        forcaAnterior={p.forcaAnterior}
+        todas={todas}
+        pendente={pendente}
+        ligacao={ligacao}
+        procurar={procurar}
+        definir={definir}
+      />
     </>
   );
 }
 
-function NovaPersona({ niveis, pendente, criar }: { niveis: readonly string[]; pendente: boolean; criar: (form: FormData) => void }) {
+function NovaPersona({ niveis, pendente, ligacao, criar }: { niveis: readonly string[]; pendente: boolean; ligacao: Ligacao; criar: (form: FormData) => void }) {
   return (
     <form action={criar} className="space-y-3">
       <p className="text-sm text-zinc-500">
-        Nasce sem evidência ligada: força baixa e marcada como hipótese. Para ligar evidências e calcular a força, peça ao chat.
+        Com a busca marcada, o sistema procura as evidências que mostram a persona e calcula a força. Sem ela, nasce com força baixa e
+        marcada como hipótese.
       </p>
       <Campo rotulo="Nome" name="nome" obrigatorio />
       <Campo rotulo="Quem é" name="quem" linhas={2} />
@@ -679,6 +778,7 @@ function NovaPersona({ niveis, pendente, criar }: { niveis: readonly string[]; p
         <span className="text-xs text-zinc-500">Nível de consciência</span>
         <Lista name="consciencia" defaultValue={niveis[1]} opcoes={niveis.map((n) => ({ valor: n, nome: n }))} />
       </label>
+      <CaixaLigar ligacao={ligacao} />
       <Botoes pendente={pendente} rotulo="Criar" />
     </form>
   );
@@ -688,6 +788,7 @@ function FormItem({
   tipo,
   i,
   pendente,
+  ligacao,
   rotulo,
   enviar,
   arquivar,
@@ -696,6 +797,7 @@ function FormItem({
   tipo: ItemPainel["tipo"];
   i?: ItemPainel;
   pendente: boolean;
+  ligacao: Ligacao;
   rotulo: string;
   enviar: (form: FormData) => void;
   arquivar?: () => void;
@@ -704,11 +806,18 @@ function FormItem({
   const nome = NOME_TIPO[tipo];
   return (
     <form action={enviar} className="space-y-3">
-      {!i && <p className="text-sm text-zinc-500">Nasce sem evidência ligada. {tipo === "reclamacao" ? "Reclamação não vira motivo de conceito." : "Entra na lista de motivos dos conceitos se a força for alta ou média."}</p>}
+      {!i && (
+        <p className="text-sm text-zinc-500">
+          {tipo === "reclamacao"
+            ? "Reclamação não vira motivo de conceito."
+            : "Com a busca marcada, o sistema procura as evidências e calcula a força. Entra nos motivos dos conceitos com força alta ou média."}
+        </p>
+      )}
       <Campo rotulo="Título" name="titulo" valor={i?.titulo} obrigatorio />
       <Campo rotulo="O que as evidências mostram" name="explicacao" valor={i?.explicacao} linhas={3} />
       {tipo === "reclamacao" && <Campo rotulo="Como responder (só com fatos do cliente)" name="comoResponder" valor={i?.comoResponder ?? ""} linhas={3} />}
       <EscolhaForca valor={i?.forca ?? "media"} />
+      {tipo !== "reclamacao" && <CaixaLigar ligacao={ligacao} />}
       <Botoes
         pendente={pendente}
         rotulo={rotulo}
@@ -720,14 +829,34 @@ function FormItem({
   );
 }
 
-function EditarItem({ i, pendente, salvar, arquivar, excluir }: { i: ItemPainel; pendente: boolean; salvar: (form: FormData) => void; arquivar: () => void; excluir: () => void }) {
+function EditarItem({
+  i,
+  pendente,
+  ligacao,
+  todas,
+  procurar,
+  definir,
+  salvar,
+  arquivar,
+  excluir,
+}: {
+  i: ItemPainel;
+  pendente: boolean;
+  ligacao: Ligacao;
+  todas: EvidenciaBusca[];
+  procurar: () => void;
+  definir: (ids: string[]) => void;
+  salvar: (form: FormData) => void;
+  arquivar: () => void;
+  excluir: () => void;
+}) {
   return (
     <>
       <p className="text-xs text-zinc-500">
         {i.tipo === "reclamacao" ? "Não vira motivo de conceito." : usos(i.conceitos, NOME_TIPO[i.tipo].artigo === "a")}
         {i.editado ? " · editado por você" : ""}
       </p>
-      <FormItem tipo={i.tipo} i={i} pendente={pendente} rotulo="Salvar" enviar={salvar} arquivar={arquivar} excluir={excluir} />
+      <FormItem tipo={i.tipo} i={i} pendente={pendente} ligacao={ligacao} rotulo="Salvar" enviar={salvar} arquivar={arquivar} excluir={excluir} />
       {i.editado && i.original?.titulo && (
         <details className="text-xs text-zinc-500">
           <summary className="cursor-pointer">Como veio da análise</summary>
@@ -736,32 +865,157 @@ function EditarItem({ i, pendente, salvar, arquivar, excluir }: { i: ItemPainel;
           {i.original.comoResponder && <p>Como responder: {i.original.comoResponder}</p>}
         </details>
       )}
-      <ListaLigadas titulo="Evidências que sustentam" lista={i.evidencias} />
+      {i.tipo === "reclamacao" ? (
+        <EditorLigadas ligadas={i.evidencias} forca={i.forca} forcaAnterior={i.forcaAnterior} todas={todas} pendente={pendente} ligacao={null} procurar={procurar} definir={(ids) => definir(ids)} />
+      ) : (
+        <EditorLigadas ligadas={i.evidencias} forca={i.forca} forcaAnterior={i.forcaAnterior} todas={todas} pendente={pendente} ligacao={ligacao} procurar={procurar} definir={(ids) => definir(ids)} />
+      )}
     </>
   );
 }
 
-function ListaLigadas({ titulo, lista }: { titulo: string; lista: EvidenciaLigada[] }) {
-  if (lista.length === 0) return null;
+const usdCurto = (v: number) => `US$ ${v.toFixed(v < 0.1 ? 3 : 2).replace(".", ",")}`;
+
+// Caixa do formulário: procurar as evidências ao salvar (pago, com o custo antes).
+function CaixaLigar({ ligacao }: { ligacao: Ligacao }) {
   return (
-    <section className="space-y-2">
-      <h3 className="text-xs text-zinc-500">
-        {titulo} · {lista.length}
-      </h3>
-      <ul className="space-y-2">
-        {lista.map((e, n) => (
-          <li key={n} className="space-y-1 rounded-xl bg-zinc-50 px-3 py-2.5 text-sm">
-            <p className="text-zinc-800">“{e.trecho.length > 360 ? `${e.trecho.slice(0, 360)}…` : e.trecho}”</p>
-            <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-              {e.codigo && <span className="rounded-full bg-zinc-100 px-2">{e.codigo}</span>}
-              <span>{NOME_FONTE[e.fonte] ?? e.fonte}</span>
-              <a href={e.url} target="_blank" rel="noreferrer" className="truncate text-sky-700 hover:underline">
-                {e.titulo || "abrir a fonte"}
-              </a>
-            </p>
-          </li>
-        ))}
-      </ul>
+    <label className={`flex items-start gap-2 text-sm ${ligacao.bloqueio ? "text-zinc-400" : "text-zinc-700"}`}>
+      <input type="checkbox" name="ligar" value="1" defaultChecked={!ligacao.bloqueio} disabled={Boolean(ligacao.bloqueio)} className="mt-0.5 h-4 w-4 accent-acao" />
+      <span>
+        Procurar as evidências ao salvar e recalcular a força <Pago rotulo={`até ${usdCurto(ligacao.porItem)}`} />
+        {ligacao.bloqueio && <span className="block text-xs">{ligacao.bloqueio}</span>}
+      </span>
+    </label>
+  );
+}
+
+// Falas ligadas na gaveta: a força de antes e a de agora, tirar uma fala errada, marcar fala de compra (persona),
+// acrescentar uma que a busca não achou (sem custo) e procurar de novo (pago).
+function EditorLigadas({
+  ligadas,
+  compraIds,
+  forca,
+  forcaAnterior,
+  todas,
+  pendente,
+  ligacao,
+  procurar,
+  definir,
+}: {
+  ligadas: EvidenciaLigada[];
+  // Só na persona: as falas de compra.
+  compraIds?: string[];
+  forca: string;
+  forcaAnterior: string | null;
+  todas: EvidenciaBusca[];
+  pendente: boolean;
+  // Nulo: sem busca paga (reclamação).
+  ligacao: Ligacao | null;
+  procurar: () => void;
+  definir: (ids: string[], compra: string[]) => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const ids = ligadas.map((e) => e.id);
+  const compra = compraIds ?? [];
+  const termo = busca.trim().toLowerCase();
+  const achadas =
+    termo.length >= 3
+      ? todas.filter((e) => !ids.includes(e.id) && `${e.trecho} ${e.titulo ?? ""}`.toLowerCase().includes(termo)).slice(0, 8)
+      : [];
+  const nomeForca = (f: string) => (FORCA[f]?.nome ?? f).replace("força ", "");
+  return (
+    <section className="space-y-3 border-t border-zinc-200 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium text-zinc-900">Falas ligadas · {ligadas.length}</h3>
+        <span className="text-xs text-zinc-500">
+          {forcaAnterior && forcaAnterior !== forca ? `força antes: ${nomeForca(forcaAnterior)} · agora: ${nomeForca(forca)}` : `força: ${nomeForca(forca)}`}
+        </span>
+      </div>
+      {ligacao && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={pendente || Boolean(ligacao.bloqueio)}
+            onClick={procurar}
+            className="rounded-full border border-zinc-200 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+          >
+            Procurar evidências de novo
+          </button>
+          <Pago rotulo={`até ${usdCurto(ligacao.porItem)}`} />
+          {ligacao.bloqueio && <span className="text-xs text-zinc-500">{ligacao.bloqueio}</span>}
+        </div>
+      )}
+      <label className="block space-y-1">
+        <span className="text-xs text-zinc-500">Acrescentar uma fala (busca nas evidências do cliente, sem custo)</span>
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Palavra da fala" className={CLASSE_CAMPO} />
+      </label>
+      {termo.length >= 3 && achadas.length === 0 && <p className="text-xs text-zinc-500">Nenhuma fala nova com esse texto.</p>}
+      {achadas.length > 0 && (
+        <ul className="space-y-1.5">
+          {achadas.map((e) => (
+            <li key={e.id} className="flex items-start gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-3 text-zinc-700">“{e.trecho}”</span>
+                <span className="text-xs text-zinc-500">{NOME_FONTE[e.fonte] ?? e.fonte}</span>
+              </span>
+              <button
+                type="button"
+                disabled={pendente}
+                onClick={() => {
+                  definir([...ids, e.id], compra);
+                  setBusca("");
+                }}
+                className="shrink-0 rounded-full border border-zinc-200 px-2.5 py-1 text-xs text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+              >
+                Ligar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ligadas.length === 0 ? (
+        <p className="text-sm text-zinc-500">Nenhuma fala ligada.</p>
+      ) : (
+        <ul className="space-y-2">
+          {ligadas.map((e) => {
+            const ehCompra = compra.includes(e.id);
+            return (
+              <li key={e.id} className="space-y-1 rounded-xl bg-zinc-50 px-3 py-2.5 text-sm">
+                <p className="text-zinc-800">“{e.trecho.length > 360 ? `${e.trecho.slice(0, 360)}…` : e.trecho}”</p>
+                <p className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                  {e.codigo && <span className="rounded-full bg-zinc-100 px-2">{e.codigo}</span>}
+                  <span>{NOME_FONTE[e.fonte] ?? e.fonte}</span>
+                  <a href={e.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-sky-700 hover:underline">
+                    {e.titulo || "abrir a fonte"}
+                  </a>
+                  <span className="ml-auto flex gap-2">
+                    {compraIds && (
+                      <button
+                        type="button"
+                        disabled={pendente}
+                        aria-pressed={ehCompra}
+                        onClick={() => definir(ids, ehCompra ? compra.filter((c) => c !== e.id) : [...compra, e.id])}
+                        title="Fala de quem comprou, usa ou diz que vai comprar"
+                        className={`rounded-full px-2 py-0.5 ${ehCompra ? "bg-emerald-100 text-emerald-700" : "border border-zinc-200 hover:bg-zinc-100"} disabled:opacity-50`}
+                      >
+                        {ehCompra ? "fala de compra" : "marcar compra"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={pendente}
+                      onClick={() => definir(ids.filter((x) => x !== e.id), compra.filter((c) => c !== e.id))}
+                      className="rounded-full border border-zinc-200 px-2 py-0.5 hover:bg-zinc-100 disabled:opacity-50"
+                    >
+                      Tirar
+                    </button>
+                  </span>
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

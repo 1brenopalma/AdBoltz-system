@@ -1,0 +1,226 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "ac304bf0-89fd-478a-b1d3-f54e849a2b6f",
+  "prevIds": [
+    "e4bec204-1e48-4afc-9fe4-b58e46367f2e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "forca_anterior"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.forca_anterior",
+        "n|col|public.itens_analise.forca_anterior",
+        "e|col|public.itens_analise.forca_anterior"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "proposta"
+      ],
+      "writes": [
+        "s|col|public.personas.proposta",
+        "n|col|public.personas.proposta",
+        "e|col|public.personas.proposta"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "produto_id"
+      ],
+      "writes": [
+        "s|col|public.personas.produto_id",
+        "n|col|public.personas.produto_id",
+        "e|col|public.personas.produto_id"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "do_publico_cliente"
+      ],
+      "writes": [
+        "s|col|public.personas.do_publico_cliente",
+        "n|col|public.personas.do_publico_cliente",
+        "e|col|public.personas.do_publico_cliente"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "forca_anterior"
+      ],
+      "writes": [
+        "s|col|public.personas.forca_anterior",
+        "n|col|public.personas.forca_anterior",
+        "e|col|public.personas.forca_anterior"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "personas"
+      ],
+      "writes": [
+        "s|fk|public.personas.personas_produto_id_produtos_id_fkey",
+        "n|fk|public.personas.personas_produto_id_produtos_id_fkey",
+        "e|fk|public.personas.personas_produto_id_produtos_id_fkey",
+        "n|con|public.personas.personas_produto_id_produtos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|tbl|public.produtos",
+        "n|sch|public",
+        "n|col|public.personas.produto_id",
+        "n|col|public.produtos.id",
+        "e|uniqueness|public.produtos.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "forca_anterior",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "proposta",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "produto_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "do_publico_cliente",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "forca_anterior",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "personas_produto_id_produtos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "produto_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "produtos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

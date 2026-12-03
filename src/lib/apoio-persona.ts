@@ -45,6 +45,22 @@ export function forcaPelasEvidencias(fontes: (string | undefined)[], sinalCompra
   return { forca: "media", porque: "fala de compra, mas poucas evidências de uma fonte só" };
 }
 
+// Força de uma dor, desejo ou objeção pelas evidências ligadas (D76), pela regra da análise ("alta quando aparece em
+// várias falas do público ou em fontes diferentes; baixa quando é uma menção isolada ou quando só notícia ou dado de
+// mercado sustenta"), aplicada pelo código. A "dor intensa" da regra o código não mede: fica para o Breno ajustar.
+export function forcaDoItemPelasEvidencias(fontes: (string | undefined)[]): { forca: "alta" | "media" | "baixa"; porque: string } {
+  const achadas = fontes.filter((f): f is string => Boolean(f));
+  const relevantes = achadas.filter((f) => f !== "noticia" && f !== "mercado");
+  if (achadas.length === 0) return { forca: "baixa", porque: "nenhuma evidência ligada" };
+  if (relevantes.length === 0) return { forca: "baixa", porque: "só notícia ou dado de mercado, que são contexto" };
+  if (relevantes.length === 1) return { forca: "baixa", porque: "uma evidência só (menção isolada)" };
+  const publico = relevantes.filter((f) => f === "publico").length;
+  const fontesDiferentes = new Set(relevantes).size;
+  if (publico >= 3) return { forca: "alta", porque: `${publico} falas do público` };
+  if (fontesDiferentes >= 2 && relevantes.length >= 3) return { forca: "alta", porque: `${relevantes.length} evidências de ${fontesDiferentes} fontes` };
+  return { forca: "media", porque: `${relevantes.length} evidências${publico ? `, ${publico} do público` : ""}` };
+}
+
 // Conta pelas evidências (ids). As personas guardam ids, não códigos E__ (D68, P2).
 export function apoioDaPersona(evidenciaIds: string[], fonteDaEvidencia: (id: string) => string | undefined): ApoioPersona {
   const a = { publico: 0, material: 0, site: 0, anuncio: 0, outros: 0, semFonte: 0 };
