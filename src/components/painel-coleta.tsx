@@ -97,7 +97,8 @@ export function PainelColeta({
   // Na montagem, tudo começa marcado; o filtro de `prontas` tira o que não tem termo, endereço ou chave.
   const [marcadas, setMarcadas] = useState<ChaveFonte[]>(montagem ? linhas.map((l) => l.chave) : []);
   const [aberta, setAberta] = useState<ChaveFonte | null>(null);
-  const [analisar, setAnalisar] = useState(montagem);
+  // Marcada por padrão (D76): o cartão "Analisar" saiu da tela, a análise roda no fim da coleta.
+  const [analisar, setAnalisar] = useState(true);
   const [msg, setMsg] = useState<{ ok: boolean; textos: string[] } | null>(null);
   const [pendente, iniciar] = useTransition();
   const [, guardar] = useTransition();
@@ -159,7 +160,7 @@ export function PainelColeta({
         setMsg(null);
         const r = await coletar(montar(), prontas, analisar);
         setMarcadas([]);
-        setAnalisar(false);
+        setAnalisar(true);
         setAberta(null);
         setMsg({
           ok: r.avisos.length === 0,
