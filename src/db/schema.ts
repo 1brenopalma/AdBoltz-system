@@ -298,6 +298,36 @@ export const personas = pgTable("personas", {
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Dores, desejos, objeções e reclamações do cliente (D76), como as personas (D68): copiados da análise, editados pelo
+// Breno, e é daqui que sai a lista de motivos dos conceitos (sem as reclamações). Análise nova arquiva os atuais e grava os novos, a não ser que algum
+// tenha sido editado (aí a tela mostra "Substituir pelos novos").
+export const itensAnalise = pgTable("itens_analise", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clienteId: uuid("cliente_id")
+    .notNull()
+    .references(() => clientes.id, { onDelete: "cascade" }),
+  // Análise de onde o item veio; nulo quando o Breno criou.
+  analiseId: uuid("analise_id").references(() => analises.id, { onDelete: "set null" }),
+  // dor | desejo | objecao | reclamacao (reclamação pública contra o próprio cliente: não vira motivo, aparece junto
+  // dos alertas do Painel).
+  tipo: text("tipo").notNull(),
+  ordem: integer("ordem").notNull().default(0),
+  titulo: text("titulo").notNull(),
+  explicacao: text("explicacao").notNull().default(""),
+  forca: text("forca").notNull(), // alta | media | baixa
+  // Só na reclamação: como a oferta ou o anúncio pode responder, com fatos do próprio cliente.
+  comoResponder: text("como_responder"),
+  // Evidências pelo id (os códigos E__ mudam a cada análise); o pedido converte para os da análise atual.
+  evidenciaIds: jsonb("evidencia_ids").$type<string[]>().notNull().default([]),
+  // O item como veio da análise, para mostrar o que o Breno mudou.
+  original: jsonb("original"),
+  editado: boolean("editado").notNull().default(false),
+  // Arquivado pelo Breno ou por uma análise nova: não entra nos motivos nem na lista principal.
+  arquivadoEm: timestamp("arquivado_em", { withTimezone: true }),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Ficha do produto (D69): os produtos e planos de cada cliente. O conceito aponta para um (produtoId).
 export const produtos = pgTable("produtos", {
   id: uuid("id").primaryKey().defaultRandom(),

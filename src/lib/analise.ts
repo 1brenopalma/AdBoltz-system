@@ -10,6 +10,7 @@ import { custoUsd, PRECOS, type Consumo, tokensDe } from "@/lib/precos";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { criarRegistro, mensagemDeErro, normalizar, usd } from "@/lib/execucao-util";
 import { aoGuardarAnalise } from "@/lib/personas";
+import { aoGuardarAnaliseItens } from "@/lib/itens-analise";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 
 // Análise da pesquisa: uma chamada ao Claude lê as evidências guardadas (com códigos E1, E2...)
@@ -417,6 +418,14 @@ export async function executarAnalise(execucaoId: string): Promise<void> {
       registrar(
         "aviso",
         `As personas não foram trocadas: você editou ${troca.editadas} das atuais. As ${personas.length} personas novas esperam na seção Personas da Análise, com o botão "Substituir".`,
+      );
+    }
+    // Dores, desejos, objeções e reclamações vão para a tabela itens_analise (D76), com a mesma regra.
+    const trocaItens = await aoGuardarAnaliseItens(cliente.id, guardada.id);
+    if (!trocaItens.trocou) {
+      registrar(
+        "aviso",
+        `Dores, desejos, objeções e reclamações não foram trocados: você editou ou criou ${trocaItens.editados} dos atuais. Os novos esperam no Painel, com o botão "Substituir pelos novos".`,
       );
     }
 

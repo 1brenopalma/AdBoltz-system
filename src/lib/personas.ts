@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, evidencias, personas } from "@/db/schema";
 import type { AnaliseGuardada, PersonaGuardada } from "@/lib/analise";
+import { itensParaPedido } from "@/lib/itens-analise";
 import { apoioDaPersona, ehHipotese, SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 
 // Personas do cliente (D68, P2): copiadas da análise para a tabela personas, onde o Breno edita, renomeia e desativa.
@@ -192,8 +193,10 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
 }
 
 // A análise como vai para o pedido da criação de conceitos: as personas são as ativas da tabela, na versão editada,
-// com as evidências nos códigos desta análise (D68). Sem personas na tabela, ficam as da própria análise.
+// com as evidências nos códigos desta análise (D68); dores, desejos, objeções e reclamações são os atuais da tabela
+// itens_analise (D76), também na versão editada. Sem linhas numa tabela, ficam os da própria análise.
 export async function analiseComPersonasDoCliente(clienteId: string, conteudo: AnaliseGuardada): Promise<AnaliseGuardada> {
   const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {});
-  return daTabela ? { ...conteudo, personas: daTabela } : conteudo;
+  const itens = await itensParaPedido(clienteId, conteudo.codigos ?? {});
+  return { ...conteudo, ...(daTabela ? { personas: daTabela } : {}), ...(itens ?? {}) };
 }
