@@ -1,5 +1,6 @@
 "use client";
 
+import { formatoServeMidia } from "@/lib/formatos-iniciais";
 import { Lista } from "@/components/lista";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { Pago } from "@/components/bloco";
@@ -68,9 +69,8 @@ export function FormConceitos({
     observacao,
   });
   const temVideo = fmts.some((f) => f.startsWith("video"));
-  const temEstatico = fmts.some((f) => !f.startsWith("video"));
-  // Só aparecem os formatos que servem a alguma mídia marcada.
-  const formatosVisiveis = formatosAnuncio.filter((f) => f.midia === "ambos" || (f.midia === "video" ? temVideo : temEstatico));
+  // Só aparecem os formatos que servem a alguma mídia marcada (carrossel é mídia própria, D76).
+  const formatosVisiveis = formatosAnuncio.filter((f) => fmts.some((m) => formatoServeMidia(f.midia, m)));
   const marcadosVisiveis = formatosVisiveis.filter((f) => fas.includes(f.id)).length;
   const alternar = <T extends string>(lista: T[], v: T) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
 

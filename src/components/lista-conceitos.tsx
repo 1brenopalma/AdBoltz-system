@@ -1,5 +1,6 @@
 "use client";
 
+import { formatoServeMidia } from "@/lib/formatos-iniciais";
 import { Lista } from "@/components/lista";
 import { useState, useTransition, type ReactNode } from "react";
 import {
@@ -110,8 +111,7 @@ export function ListaConceitos({
   niveis: readonly string[];
 }) {
   const nomeFormato = (id: string | null) => formatosAnuncio.find((f) => f.id === id)?.nome ?? null;
-  const serve = (f: { midia: string }, midia: string) =>
-    f.midia === "ambos" || (midia.startsWith("video") ? f.midia === "video" : f.midia === "estatico");
+  const serve = (f: { midia: string }, midia: string) => formatoServeMidia(f.midia, midia);
   const [aberta, setAberta] = useState<string | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);

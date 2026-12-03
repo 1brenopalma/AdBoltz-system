@@ -1,18 +1,20 @@
 "use client";
 
+import { nomeComMidia } from "@/lib/formatos-iniciais";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CartaoFormato, type FormatoTela } from "@/components/editor-formatos";
 import { CartaoReferencia, type ReferenciaTela } from "@/components/editor-referencias";
 import { RefazerFicha } from "@/components/refazer-ficha";
 
-const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", ambos: "Vídeo e estático" };
+const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", carrossel: "Carrossel", ambos: "Vídeo e estático" };
 const FILTROS = {
   todos: "Todos",
   comRoteiros: "Com roteiros",
   semRoteiros: "Sem roteiros",
   video: "Vídeo",
   estatico: "Estático",
+  carrossel: "Carrossel",
   arquivados: "Arquivados",
 } as const;
 type Filtro = keyof typeof FILTROS;
@@ -32,7 +34,8 @@ export function TelaFormatos({
   const [busca, setBusca] = useState("");
   const [novo, setNovo] = useState(false);
   const doFormato = (id: string | null) => referencias.filter((r) => r.formatoAnuncioId === id);
-  const opcoes = formatos.filter((f) => f.ativa).map((f) => ({ id: f.id, nome: f.nome }));
+  // Nome igual em mídias diferentes são formatos diferentes (D76): a lista mostra a mídia nesses casos.
+  const opcoes = formatos.filter((f) => f.ativa).map((f) => ({ id: f.id, nome: nomeComMidia(f, formatos) }));
   const ativos = formatos.filter((f) => f.ativa);
   const comRoteiros = ativos.filter((f) => doFormato(f.id).some((r) => r.ativa)).length;
   const visiveis = formatos.filter((f) => {
@@ -41,7 +44,7 @@ export function TelaFormatos({
     if (!f.ativa) return false;
     if (filtro === "comRoteiros") return doFormato(f.id).length > 0;
     if (filtro === "semRoteiros") return doFormato(f.id).length === 0;
-    if (filtro === "video" || filtro === "estatico") return f.midia === filtro || f.midia === "ambos";
+    if (filtro === "video" || filtro === "estatico" || filtro === "carrossel") return f.midia === filtro || f.midia === "ambos";
     return true;
   });
 

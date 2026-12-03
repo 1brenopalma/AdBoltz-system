@@ -1,7 +1,26 @@
 // Lista inicial de formatos de anúncio da AdBoltz (planilha "Formatos de anúncio AdBoltz - Vídeo", 2026-11-27).
 // Só semeia a tabela formatos_anuncio na primeira vez; depois disso vale o que está no banco (tela "Método").
 
-export type MidiaDoFormato = "video" | "estatico" | "ambos";
+export type MidiaDoFormato = "video" | "estatico" | "carrossel" | "ambos";
+
+// O formato serve a esta mídia do conceito (vídeo, estático ou carrossel)? "ambos" serve a todas (D76: carrossel é
+// mídia própria; antes contava como estático). Sem banco: vale na tela e no servidor.
+export function formatoServeMidia(midiaDoFormato: string, midia: string): boolean {
+  if (midiaDoFormato === "ambos") return true;
+  if (midia.startsWith("video")) return midiaDoFormato === "video";
+  return midiaDoFormato === (midia === "carrossel" ? "carrossel" : "estatico");
+}
+
+// Nome do formato com a mídia, quando outro formato tem o mesmo nome em outra mídia (D76: são formatos diferentes).
+const NOME_DA_MIDIA: Record<string, string> = { video: "vídeo", estatico: "estático", carrossel: "carrossel", ambos: "vídeo e estático" };
+export function nomeComMidia(f: { nome: string; midia: string }, todos: { nome: string; midia: string }[]): string {
+  const chave = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+  const repetido = todos.filter((o) => chave(o.nome) === chave(f.nome)).length > 1;
+  return repetido ? `${f.nome} (${NOME_DA_MIDIA[f.midia] ?? f.midia})` : f.nome;
+}
+
+// Formato de imagem (estático ou carrossel): sem esqueleto de vídeo, sem ganchos falados nem estrutura narrativa.
+export const formatoDeImagem = (midia: string) => midia === "estatico" || midia === "carrossel";
 
 export const FORMATOS_INICIAIS: { numero: number; nome: string; midia: MidiaDoFormato; comoExecutar: string }[] = [
   { numero: 1, nome: "Falando para câmera", midia: "video", comoExecutar: "Uma pessoa fala direto para a lente, em plano fechado, como se conversasse com um amigo. Gancho na primeira frase, cortes secos para tirar as pausas e legenda na tela." },

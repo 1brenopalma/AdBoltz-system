@@ -652,7 +652,7 @@ export const FERRAMENTAS: Ferramenta[] = [
     entrada: z.object({
       formatoId: id("do formato").optional(),
       nome: z.string(),
-      midia: z.enum(["video", "estatico", "ambos"]),
+      midia: z.enum(["video", "estatico", "carrossel", "ambos"]),
       comoExecutar: z.string().describe("Quem aparece e como o criativo é gravado, até 800 caracteres"),
       partes: z.array(z.object({ rotulo: z.string(), instrucao: z.string(), opcional: z.boolean().optional() })).optional(),
       usaEstrutura: z.boolean().optional().describe("Vídeo: true se o formato é só um jeito de gravar (usa a estrutura do conceito). Sem valor, fica como está."),

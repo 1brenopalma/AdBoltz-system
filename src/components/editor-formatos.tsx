@@ -1,5 +1,6 @@
 "use client";
 
+import { formatoDeImagem } from "@/lib/formatos-iniciais";
 import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirFormatoAnuncioAtivo, salvarFormatoAnuncio } from "@/app/acoes-criativos";
@@ -31,8 +32,8 @@ const GANCHOS: Record<string, string> = {
   mesma_pergunta: "3 jeitos da mesma pergunta",
 };
 
-const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", ambos: "Vídeo e estático" };
-const FILTROS = { todos: "Todos", video: "Vídeo", estatico: "Estático", arquivados: "Arquivados" } as const;
+const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", carrossel: "Carrossel", ambos: "Vídeo e estático" };
+const FILTROS = { todos: "Todos", video: "Vídeo", estatico: "Estático", carrossel: "Carrossel", arquivados: "Arquivados" } as const;
 type Filtro = keyof typeof FILTROS;
 
 // Biblioteca de formatos de anúncio: nome, mídia em que serve e como executar (o texto que o Claude lê).
@@ -169,7 +170,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
               className="w-full rounded-md border border-zinc-300 px-3 py-1.5"
             />
           </label>
-          {midia !== "estatico" && (
+          {!formatoDeImagem(midia) && (
             <label className="block space-y-1">
               <span className="text-zinc-600">Como são os ganchos</span>
               <Lista value={ganchos} onChange={setGanchos} opcoes={Object.entries(GANCHOS).map(([k, v]) => ({ valor: k, nome: v }))} />
@@ -180,7 +181,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
               </span>
             </label>
           )}
-          {midia !== "estatico" && (
+          {!formatoDeImagem(midia) && (
             <label className="flex items-start gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2">
               <input type="checkbox" checked={usaEstrutura} onChange={(e) => setUsaEstrutura(e.target.checked)} className="mt-1" />
               <span>
@@ -253,7 +254,7 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
           <div className="flex flex-wrap items-center gap-3">
             <button
               disabled={pendente}
-              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes, usaEstrutura: midia !== "estatico" && usaEstrutura, ganchos }), "Salvo.")}
+              onClick={() => rodar(() => salvarFormatoAnuncio(inicial.id || null, { nome, midia, comoExecutar, partes, usaEstrutura: !formatoDeImagem(midia) && usaEstrutura, ganchos }), "Salvo.")}
               className="rounded-full bg-acao px-4 py-2 font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
             >
               {pendente ? "Salvando..." : ehNovo ? "Criar formato" : "Salvar"}

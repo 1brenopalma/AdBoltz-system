@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { formatosAnuncio, type FormatoAnuncio } from "@/db/schema";
 import { ESQUELETO_PADRAO, ESQUELETOS_INICIAIS } from "@/lib/esqueletos-iniciais";
-import { FORMATOS_INICIAIS, type MidiaDoFormato } from "@/lib/formatos-iniciais";
+import { FORMATOS_INICIAIS, formatoDeImagem, formatoServeMidia, type MidiaDoFormato } from "@/lib/formatos-iniciais";
 
 export type ParteDoFormato = { rotulo: string; instrucao: string; opcional?: boolean };
 
@@ -19,6 +19,7 @@ export const REFERENCIAS_PARA_FIRMAR = 3;
 export const MIDIAS_DO_FORMATO: Record<MidiaDoFormato, string> = {
   video: "Vídeo",
   estatico: "Estático",
+  carrossel: "Carrossel",
   ambos: "Vídeo e estático",
 };
 
@@ -58,7 +59,7 @@ export async function listarFormatosAnuncio(apenasAtivos = false): Promise<Forma
     lista = await db.select().from(formatosAnuncio).orderBy(...ordem);
   }
   // Todo formato que serve a vídeo tem esqueleto (D32): os que ainda não têm recebem o padrão.
-  const semEsqueleto = lista.filter((f) => f.midia !== "estatico" && !partesDoFormato(f));
+  const semEsqueleto = lista.filter((f) => !formatoDeImagem(f.midia) && !partesDoFormato(f));
   if (semEsqueleto.length) {
     for (const f of semEsqueleto) await db.update(formatosAnuncio).set({ partes: ESQUELETO_PADRAO }).where(eq(formatosAnuncio.id, f.id));
     lista = await db.select().from(formatosAnuncio).orderBy(...ordem);
@@ -66,10 +67,9 @@ export async function listarFormatosAnuncio(apenasAtivos = false): Promise<Forma
   return apenasAtivos ? lista.filter((f) => f.ativa) : lista;
 }
 
-// O formato serve para esta mídia? Carrossel conta como estático.
+// O formato serve para esta mídia? Carrossel é mídia própria desde a D76 (antes contava como estático).
 export function serveParaMidia(formato: Pick<FormatoAnuncio, "midia">, midia: string): boolean {
-  if (formato.midia === "ambos") return true;
-  return midia.startsWith("video") ? formato.midia === "video" : formato.midia === "estatico";
+  return formatoServeMidia(formato.midia, midia);
 }
 
 // Formatos que valem para o pedido: os marcados e ainda ativos (nenhum marcado = todos os ativos),
@@ -113,7 +113,7 @@ export function validarFormatoAnuncio(dados: {
   const rotulos = partes.map((p) => p.rotulo);
   if (new Set(rotulos).size !== rotulos.length) throw new Error("Duas partes com o mesmo nome. Use nomes diferentes.");
   if (rotulos.some((r) => /^HOOK/.test(r))) throw new Error("Os 3 ganchos já vêm antes; não inclua HOOK nas partes.");
-  if (dados.midia !== "estatico" && partes.length === 0) {
+  if (!formatoDeImagem(dados.midia) && partes.length === 0) {
     throw new Error("Formato que serve a vídeo precisa de pelo menos uma parte no esqueleto (por exemplo, DESENVOLVIMENTO e CTA).");
   }
   if (dados.ganchos !== undefined && !(dados.ganchos in GANCHOS_DO_FORMATO)) throw new Error("Escolha como são os ganchos do formato.");
@@ -122,7 +122,7 @@ export function validarFormatoAnuncio(dados: {
     midia: dados.midia as MidiaDoFormato,
     comoExecutar,
     partes: partes.length ? partes : null,
-    ...(dados.usaEstrutura !== undefined ? { usaEstrutura: dados.midia !== "estatico" && dados.usaEstrutura } : {}),
+    ...(dados.usaEstrutura !== undefined ? { usaEstrutura: !formatoDeImagem(dados.midia) && dados.usaEstrutura } : {}),
     ...(dados.ganchos !== undefined ? { ganchos: dados.ganchos as GanchosDoFormato } : {}),
   };
 }

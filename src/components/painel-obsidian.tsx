@@ -25,7 +25,7 @@ export function PainelObsidian({ pasta, sugerida, ultima }: { pasta: string | nu
     <div className="space-y-2 rounded-lg border border-zinc-200 bg-white p-4">
       <p className="font-medium">Base de roteiros no Obsidian</p>
       <p className="text-zinc-600">
-        Cada nota da pasta é um roteiro de referência. O sistema só lê: você escreve e organiza no Obsidian e clica em sincronizar.
+        Cada nota da pasta é um roteiro de referência: você escreve e organiza no Obsidian e clica em sincronizar. Pastas: Vídeo/, Estático/Único/ e Estático/Carrossel/ dizem a mídia; dentro delas, a pasta é o formato. Nas notas, o sistema só grava a linha adboltz_id, que reconhece o roteiro mesmo se você mover ou renomear a nota.
         {!pasta &&
           " Informe abaixo a pasta dos roteiros e sincronize. Se a pasta não existir, ela é criada com um modelo de nota e as instruções. No Obsidian, use “Abrir pasta como cofre” nessa mesma pasta."}
       </p>
