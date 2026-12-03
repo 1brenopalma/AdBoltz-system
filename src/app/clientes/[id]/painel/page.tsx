@@ -32,7 +32,7 @@ import { BuscaEvidencias } from "@/components/busca-evidencias";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { PainelCliente, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
 import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
-import { definirAvatarPersona } from "@/app/acoes-avatares";
+import { definirAvatarPersona, definirNomeFicticioPersona } from "@/app/acoes-avatares";
 import { PainelEtapas } from "@/components/pastas-etapas";
 import { ProdutoFoco } from "@/components/produto-foco";
 import { RankingAnunciantes } from "@/components/ranking-anunciantes";
@@ -241,6 +241,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
       forcaAnterior: p.forcaAnterior,
       avatarId: p.avatarId && urlDoAvatar.has(p.avatarId) ? p.avatarId : null,
       avatarUrl: p.avatarId ? (urlDoAvatar.get(p.avatarId) ?? null) : null,
+      nomeFicticio: p.nomeFicticio,
+      nomeFicticioEditado: p.nomeFicticioEditado,
     };
   });
   const itens = await itensAtuais(id);
@@ -349,7 +351,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
       <PainelCliente
         personas={personasPainel}
-        personasArquivadas={arquivadas.map((a) => ({ id: a.id, nome: a.nome, forca: a.forca, quando: dia(a.arquivadaEm!) }))}
+        personasArquivadas={arquivadas.map((a) => ({ id: a.id, nome: a.nomeFicticio ? `${a.nomeFicticio} · ${a.nome}` : a.nome, forca: a.forca, quando: dia(a.arquivadaEm!) }))}
         pendenciaPersonas={pendencia ? { novas: pendencia.novas, editadas: pendencia.editadas, criadoEm: dataHora(pendencia.criadoEm) } : null}
         itens={itensPainel}
         itensArquivados={arquivadosItens.map((a) => ({ id: a.id, nome: a.titulo, forca: a.forca, quando: dia(a.arquivadoEm!), tipo: a.tipo as ItemPainel["tipo"] }))}
@@ -462,6 +464,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           definirEvidenciasPersona,
           definirEvidenciasItem,
           definirAvatar: definirAvatarPersona,
+          definirNomeFicticio: definirNomeFicticioPersona,
           ativarPersona: definirPersonaAtiva,
           arquivarPersona,
           reativarPersona,

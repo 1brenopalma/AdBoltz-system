@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f100fdef-aade-4988-b738-bd1b436bddbf",
+  "prevIds": [
+    "74a124e5-3715-4104-821e-3d83f15e454b"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "nome_ficticio"
+      ],
+      "writes": [
+        "s|col|public.personas.nome_ficticio",
+        "n|col|public.personas.nome_ficticio",
+        "e|col|public.personas.nome_ficticio"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "nome_ficticio_editado"
+      ],
+      "writes": [
+        "s|col|public.personas.nome_ficticio_editado",
+        "n|col|public.personas.nome_ficticio_editado",
+        "e|col|public.personas.nome_ficticio_editado"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "nome_ficticio",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "nome_ficticio_editado",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

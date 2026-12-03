@@ -7,7 +7,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { avatares, personas } from "@/db/schema";
 import { ESTILOS, FAIXAS_IDADE, GENEROS } from "@/lib/avatar-tipos";
-import { darAvatares, personasSemAvatar } from "@/lib/avatares";
+import { darAvatares, definirNomeFicticio, personasSemAvatar, trocarAvatar } from "@/lib/avatares";
 
 // Banco de avatares (D76): etiquetas, apagar, trocar o avatar de uma persona e dar avatar às personas antigas.
 
@@ -35,28 +35,37 @@ export async function excluirAvatar(id: string) {
   revalidatePath("/clientes/[id]", "layout");
 }
 
-// Troca pelo Breno, na gaveta: um avatar do banco ou nulo (o desenho).
-export async function definirAvatarPersona(personaId: string, avatarId: string | null) {
-  const db = await getDb();
-  if (avatarId) {
-    const [a] = await db.select({ id: avatares.id }).from(avatares).where(eq(avatares.id, avatarId));
-    if (!a) throw new Error("Avatar não encontrado.");
-  }
-  await db.update(personas).set({ avatarId, atualizadoEm: new Date() }).where(eq(personas.id, personaId));
+// Troca pelo Breno, na gaveta: um avatar do banco ou nulo (o desenho). Avatar de outro gênero ou idade refaz o nome
+// fictício, se ele não foi escrito à mão.
+export async function definirAvatarPersona(personaId: string, avatarId: string | null): Promise<string | void> {
+  const nome = await trocarAvatar(personaId, avatarId);
+  revalidatePath("/clientes/[id]", "layout");
+  if (nome) return `Avatar trocado. Nome novo, para combinar com ele: ${nome}.`;
+}
+
+// Nome fictício escrito pelo Breno na gaveta; vazio volta ao automático.
+export async function definirNomeFicticioPersona(personaId: string, nome: string) {
+  await definirNomeFicticio(personaId, nome);
   revalidatePath("/clientes/[id]", "layout");
 }
 
-// As personas que já existiam antes do banco (ou nasceram com ele vazio) recebem avatar pela mesma regra. Quem já
-// tem avatar não muda.
+// As personas que já existiam antes do banco (ou nasceram com ele vazio) recebem avatar e nome fictício pela mesma
+// regra. Quem já tem avatar ou nome não muda.
 export async function darAvatarAsPersonasSemAvatar(): Promise<string> {
   const lista = await personasSemAvatar();
   const porCliente = new Map<string, string[]>();
   for (const p of lista) porCliente.set(p.clienteId, [...(porCliente.get(p.clienteId) ?? []), p.id]);
-  let n = 0;
-  for (const [clienteId, ids] of porCliente) n += await darAvatares(clienteId, ids);
+  let avatares = 0;
+  let nomes = 0;
+  for (const [clienteId, ids] of porCliente) {
+    const r = await darAvatares(clienteId, ids);
+    avatares += r.avatares;
+    nomes += r.nomes;
+  }
   const db = await getDb();
   const restam = await db.select({ id: personas.id }).from(personas).where(and(isNull(personas.arquivadaEm), isNull(personas.avatarId)));
   revalidatePath("/avatares");
   revalidatePath("/clientes/[id]", "layout");
-  return n === 0 ? "Nenhuma persona recebeu avatar (sem avatares no banco ou nenhuma sem avatar)." : `${n} persona(s) receberam avatar.${restam.length ? ` ${restam.length} continuam sem.` : ""}`;
+  if (avatares === 0 && nomes === 0) return "Nenhuma persona sem avatar ou sem nome.";
+  return `${avatares} persona(s) receberam avatar e ${nomes} receberam nome.${restam.length ? ` ${restam.length} continuam sem avatar (banco vazio?).` : ""}`;
 }

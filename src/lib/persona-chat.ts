@@ -203,6 +203,7 @@ export async function personasParaOChat(clienteId: string) {
       return {
         personaId: p.id,
         nome: p.nome,
+        nomeFicticio: p.nomeFicticio,
         ativa: p.ativa,
         origem: p.analiseId ? "análise" : "chat ou à mão",
         editada: p.editada,
@@ -223,7 +224,7 @@ export async function personasParaOChat(clienteId: string) {
         }),
       };
     }),
-    arquivadas: (await personasArquivadas(clienteId)).map((p) => ({ personaId: p.id, nome: p.nome, arquivadaEm: p.arquivadaEm })),
+    arquivadas: (await personasArquivadas(clienteId)).map((p) => ({ personaId: p.id, nome: p.nome, nomeFicticio: p.nomeFicticio, arquivadaEm: p.arquivadaEm })),
   };
 }
 

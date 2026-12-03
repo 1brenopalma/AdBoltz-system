@@ -38,7 +38,7 @@ export function FormConceitos({
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
   // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Estudo.
-  personas?: { id: string; produtoId: string | null; nome: string; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
+  personas?: { id: string; produtoId: string | null; nome: string; nomeFicticio?: string | null; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
   editarPersonas?: string;
   // Produtos ativos da ficha e o produto em foco do Painel, que vem escolhido (D76, fatia 5).
   produtos?: { id: string; nome: string }[];
@@ -276,7 +276,7 @@ export function FormConceitos({
               <li key={p.nome} className="space-y-0.5">
                 <p className="text-zinc-800">
                   <span className="text-zinc-500">{NOME_FORCA[p.forca] ?? p.forca} · </span>
-                  {p.nome}
+                  {p.nomeFicticio ? `${p.nomeFicticio} · ${p.nome}` : p.nome}
                   <span className="text-zinc-500"> · {p.consciencia}</span>
                 </p>
                 <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
@@ -299,7 +299,7 @@ export function FormConceitos({
             }}
             opcoes={[
               { valor: "", nome: "Nenhuma: o lote escolhe" },
-              ...doFoco.map((p) => ({ valor: p.id, nome: `${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
+              ...doFoco.map((p) => ({ valor: p.id, nome: `${p.nomeFicticio ? `${p.nomeFicticio} · ` : ""}${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
             ]}
           />
           <span className="block text-xs leading-5 text-zinc-500">Todos os conceitos falam com ela, qualquer que seja a força.</span>

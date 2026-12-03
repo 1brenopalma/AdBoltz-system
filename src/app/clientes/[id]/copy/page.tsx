@@ -446,6 +446,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                           editado: d.editado,
                           estruturaId: d.estruturaId,
                           persona: d.persona,
+                          personaFicticio: d.personaId ? (personasDoPedido.find((p) => p.id === d.personaId)?.nomeFicticio ?? null) : null,
                           motivo: d.motivo,
                           forcaMotivo: d.forcaMotivo,
                           tipoMotivo: d.tipoMotivo,

@@ -1124,7 +1124,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_personas",
     descricao:
-      "As personas do cliente: as atuais (ativas e desativadas), com força, se é hipótese, de onde veio, motivação, gatilho, sinal de compra e as evidências ligadas (id, fonte, trecho, se é fala de compra); e as arquivadas (nome e data).",
+      "As personas do cliente: as atuais (ativas e desativadas), com força, se é hipótese, de onde veio, motivação, gatilho, sinal de compra e as evidências ligadas (id, fonte, trecho, se é fala de compra); e as arquivadas (nome e data). nomeFicticio (\"Seu Antônio\") é só para mostrar: ao listar, escreva \"nomeFicticio · nome\"; o nome (o resumo) é a chave nos conceitos e motivos.",
     entrada: z.object({ clienteId: id("do cliente") }),
     rotulo: () => "Abrindo as personas",
     executar: async ({ clienteId }) => personasParaOChat(clienteId),

@@ -29,10 +29,11 @@ const tem = (texto: string, termos: string[]) => termos.filter((t) => texto.incl
 
 // Palavras que dizem o gênero de quem é a persona. Masculino genérico ("aposentado", "filhos") não conta: em português
 // ele vale para os dois; adjetivo feminino também não ("pessoa aposentada"). Achou dos dois lados ("filho ou
-// filha"): sem gênero.
-const FEMININO = ["mulher", "mulheres", "mae ", "maes ", "esposa", "filha ", "filhas ", "noiva", "senhora", "gravida", "gestante", "dona de casa", "ela ", "empresaria", "advogada", "medica "];
+// filha"): sem gênero. Profissão no feminino também não ("como advogada, taróloga ou autônoma" costuma ser exemplo).
+const FEMININO = ["mulher", "mulheres", "mae ", "maes ", "esposa", "filha ", "filhas ", "noiva", "senhora", "gravida", "gestante", "dona de casa", "ela "];
 const MASCULINO = ["homem", "homens", "pai ", "marido", "filho ", "noivo", "senhor ", "rapaz", "ele "];
-const IDOSO = ["aposentad", "idoso", "idosa", "terceira idade", "melhor idade", "avo ", "avos ", "60+", "65+", "70 anos"];
+// "Avós" fica de fora: quase sempre fala dos avós da persona ("descendente com avós japoneses").
+const IDOSO = ["aposentad", "idoso", "idosa", "terceira idade", "melhor idade", "60+", "65+", "70 anos"];
 const MEIA_IDADE = ["maduro", "madura", "meia idade", "filhos adultos", "filhos crescidos", "bodas", "50 anos", "50+"];
 const JOVEM = ["jovem", "jovens", "universitari", "estudante", "recem formad", "primeiro emprego", "adolescente", "20 e poucos", "geracao z", "faculdade"];
 const PALAVRAS_ESTILO: Record<Exclude<Estilo, "casual">, string[]> = {
@@ -54,9 +55,11 @@ export function perfilDaPersona(p: { nome: string; quem?: string | null; motivac
   const genero: Genero | null = f && !m ? "feminino" : m && !f ? "masculino" : null;
 
   let faixaIdade: FaixaIdade | null = null;
-  const anos = quem.match(/ (\d{2}) (?:a \d{2} )?anos /);
-  if (anos) {
-    const n = Number(anos[1]);
+  // Idade pelo número: "de 50 a 70 anos" vale o meio (60); "15 anos de mercado" e número abaixo de 18 não são idade.
+  const faixa = quem.match(/ (\d{2}) a (\d{2}) anos /);
+  const anos = quem.match(/ (\d{2}) anos (?!de )/);
+  const n = faixa ? (Number(faixa[1]) + Number(faixa[2])) / 2 : anos ? Number(anos[1]) : 0;
+  if (n >= 18) {
     faixaIdade = n < 30 ? "jovem" : n < 45 ? "adulto" : n < 60 ? "meia_idade" : "idoso";
   } else if (tem(quem, IDOSO)) faixaIdade = "idoso";
   else if (tem(quem, MEIA_IDADE)) faixaIdade = "meia_idade";
@@ -74,17 +77,23 @@ export function perfilDaPersona(p: { nome: string; quem?: string | null; motivac
   return { genero, faixaIdade, estilo };
 }
 
-// Quanto o avatar combina com o perfil. Etiqueta nula, no avatar ou no perfil, não soma nem tira.
-// Gênero diferente pesa mais que tudo; idade vizinha ainda soma um pouco; persona sem estilo combina com o casual.
-export function pontosDoAvatar(perfil: PerfilAvatar, avatar: { genero: string | null; faixaIdade: string | null; estilo: string | null }): number {
+// Quanto o avatar combina com a pessoa da persona: gênero e idade. Etiqueta nula, no avatar ou no perfil, não soma nem
+// tira. Gênero diferente pesa mais que tudo (−6); idade igual +3, vizinha +1, longe −3. Persona sem idade no texto:
+// adulto e meia-idade somam 1 (é o público da maioria dos anúncios; sem isso, o "lojista começando a vender online"
+// ganhava o senhor de 65 anos).
+export function pontosDaPessoa(perfil: PerfilAvatar, avatar: { genero: string | null; faixaIdade: string | null }): number {
   let pontos = 0;
   if (perfil.genero && avatar.genero) pontos += perfil.genero === avatar.genero ? 4 : -6;
   if (perfil.faixaIdade && avatar.faixaIdade) {
     const d = Math.abs(ORDEM_FAIXAS.indexOf(perfil.faixaIdade) - ORDEM_FAIXAS.indexOf(avatar.faixaIdade as FaixaIdade));
     pontos += d === 0 ? 3 : d === 1 ? 1 : -3;
-  }
-  if (avatar.estilo) pontos += avatar.estilo === (perfil.estilo ?? "casual") ? 2 : 0;
+  } else if (!perfil.faixaIdade && (avatar.faixaIdade === "adulto" || avatar.faixaIdade === "meia_idade")) pontos += 1;
   return pontos;
+}
+
+// O estilo combina? Persona sem estilo combina com o casual. Só desempata: vem depois do rodízio.
+export function estiloCombina(perfil: PerfilAvatar, avatar: { estilo: string | null }): boolean {
+  return Boolean(avatar.estilo) && avatar.estilo === (perfil.estilo ?? "casual");
 }
 
 export function textoDoPerfil(perfil: PerfilAvatar): string {

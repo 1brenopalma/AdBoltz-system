@@ -318,6 +318,11 @@ export const personas = pgTable("personas", {
   forcaAnterior: text("forca_anterior"),
   // Avatar do banco (D76), escolhido quando a persona nasce e trocado só pelo Breno; nulo = o desenho montado pelo id.
   avatarId: uuid("avatar_id").references(() => avatares.id, { onDelete: "set null" }),
+  // Nome fictício (D76): só para mostrar ("Seu Antônio"), escolhido pelo código ao nascer, combinando com o gênero e a
+  // idade do avatar, sem repetir no cliente. O `nome` (o resumo) continua sendo a chave nos conceitos e motivos.
+  // `nome_ficticio_editado`: o Breno escreveu à mão; trocar o avatar não refaz.
+  nomeFicticio: text("nome_ficticio"),
+  nomeFicticioEditado: boolean("nome_ficticio_editado").notNull().default(false),
   // Preenchida quando uma análise nova trouxe outras personas; arquivada não entra na criação nem na lista principal.
   arquivadaEm: timestamp("arquivada_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),

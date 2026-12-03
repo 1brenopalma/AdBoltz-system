@@ -36,6 +36,8 @@ export type ConceitoTela = {
   editado: boolean;
   estruturaId: string | null;
   persona: string | null;
+  // Nome fictício da persona do conceito (D76), só para mostrar ao lado do resumo.
+  personaFicticio?: string | null;
   // O motivo do conceito (D69; era a dor da D38), a força, o tipo e quantas falas do público o sustentam (nulos em
   // conceitos antigos; o tipo é nulo antes da D69).
   motivo: string | null;
@@ -265,7 +267,7 @@ export function ListaConceitos({
                 {d.status !== "descartado" && seletorDeFormato(d)}
 
                 <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                  {d.persona && <Dado rotulo="Persona">{d.persona}</Dado>}
+                  {d.persona && <Dado rotulo="Persona">{d.personaFicticio ? `${d.personaFicticio} · ${d.persona}` : d.persona}</Dado>}
                   <Dado rotulo="Público">
                     {d.publico} <span className="text-zinc-500">({d.consciencia})</span>
                   </Dado>

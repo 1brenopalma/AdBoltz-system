@@ -77,7 +77,7 @@ export function TelaAvatares({
             onClick={() => rodar(acoes.darAvatares)}
             className="rounded-full border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
           >
-            Dar avatar às {semAvatar} personas sem avatar
+            Dar avatar e nome às {semAvatar} personas sem
           </button>
         )}
       </div>

@@ -47,6 +47,9 @@ export type PersonaPainel = {
   // Avatar do banco (D76); nulo = o desenho montado pelo id.
   avatarId: string | null;
   avatarUrl: string | null;
+  // Nome fictício (D76), só para mostrar; o `nome` (o resumo) continua a chave.
+  nomeFicticio: string | null;
+  nomeFicticioEditado: boolean;
 };
 type AvatarDoBanco = { id: string; url: string };
 export type ItemPainel = {
@@ -86,7 +89,8 @@ type Acoes = {
   definirEvidenciasPersona: (id: string, ids: string[], compra: string[]) => Promise<void>;
   definirEvidenciasItem: (id: string, ids: string[]) => Promise<void>;
   // Troca do avatar pela gaveta (D76): um do banco ou nulo (o desenho).
-  definirAvatar: (personaId: string, avatarId: string | null) => Promise<void>;
+  definirAvatar: (personaId: string, avatarId: string | null) => Promise<string | void>;
+  definirNomeFicticio: (personaId: string, nome: string) => Promise<void>;
 };
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
@@ -269,10 +273,10 @@ export function PainelCliente({
                 >
                   <button type="button" onClick={() => setAberto({ tipo: "persona", id: p.id })} className="flex flex-1 flex-col rounded-2xl p-3.5 text-left">
                     <span className="flex items-start gap-3">
-                      <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={44} />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="line-clamp-2 leading-snug font-semibold text-zinc-900">{p.nome}</span>
-                        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-zinc-500">{p.motivacao || p.quem}</span>
+                      <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={56} />
+                      <span className="flex min-w-0 flex-col pt-0.5">
+                        <span className="line-clamp-1 leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
+                        <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
                       </span>
                     </span>
                     <span aria-hidden className="min-h-3 flex-1" />
@@ -457,6 +461,7 @@ export function PainelCliente({
               niveis={niveis}
               avatares={avatares}
               trocarAvatar={(avatarId) => rodar(() => acoes.definirAvatar(persona.id, avatarId))}
+              renomear={(nome) => rodar(() => acoes.definirNomeFicticio(persona.id, nome))}
               pendente={pendente}
               ligacao={ligacao}
               todas={todasEvidencias}
@@ -668,6 +673,7 @@ function EditarPersona({
   niveis,
   avatares,
   trocarAvatar,
+  renomear,
   pendente,
   ligacao,
   todas,
@@ -684,6 +690,7 @@ function EditarPersona({
   niveis: readonly string[];
   avatares: AvatarDoBanco[];
   trocarAvatar: (avatarId: string | null) => void;
+  renomear: (nome: string) => void;
   pendente: boolean;
   ligacao: Ligacao;
   todas: EvidenciaBusca[];
@@ -701,7 +708,8 @@ function EditarPersona({
       <div className="flex items-center gap-3">
         <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={64} />
         <div className="min-w-0">
-          <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{p.nome}</p>
+          {p.nomeFicticio && <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{p.nomeFicticio}</p>}
+          <p className={p.nomeFicticio ? "text-sm leading-snug text-zinc-600" : "font-display text-xl leading-tight font-semibold text-zinc-900"}>{p.nome}</p>
           <p className="text-xs text-zinc-500">
             {usos(p.conceitos, true)}
             {p.editada ? " · editada por você" : ""}
@@ -709,7 +717,7 @@ function EditarPersona({
           </p>
         </div>
       </div>
-      <TrocarAvatar p={p} avatares={avatares} pendente={pendente} trocar={trocarAvatar} />
+      <TrocarAvatar key={p.id} p={p} avatares={avatares} pendente={pendente} trocar={trocarAvatar} renomear={renomear} />
       <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
       {p.proposta && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-violet-100 px-3 py-2.5 text-sm text-violet-800">
@@ -796,17 +804,60 @@ function EditarPersona({
 }
 
 // Troca do avatar (D76): os do banco e o desenho; a escolha automática só acontece quando a persona nasce.
-function TrocarAvatar({ p, avatares, pendente, trocar }: { p: PersonaPainel; avatares: AvatarDoBanco[]; pendente: boolean; trocar: (avatarId: string | null) => void }) {
+function TrocarAvatar({
+  p,
+  avatares,
+  pendente,
+  trocar,
+  renomear,
+}: {
+  p: PersonaPainel;
+  avatares: AvatarDoBanco[];
+  pendente: boolean;
+  trocar: (avatarId: string | null) => void;
+  renomear: (nome: string) => void;
+}) {
+  const [nome, setNome] = useState(p.nomeFicticio ?? "");
+  // Trocar o avatar pode refazer o nome: o campo acompanha, sem fechar a seção.
+  const [anterior, setAnterior] = useState(p.nomeFicticio);
+  if (anterior !== p.nomeFicticio) {
+    setAnterior(p.nomeFicticio);
+    setNome(p.nomeFicticio ?? "");
+  }
   return (
     <details className="group/avatar rounded-xl border border-zinc-200">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/avatar:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
           <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <span className="font-medium text-zinc-900">Trocar avatar</span>
-        <span className="min-w-0 truncate text-zinc-500">{avatares.length ? `${avatares.length} no banco` : "banco vazio"}</span>
+        <span className="font-medium text-zinc-900">Avatar e nome</span>
+        <span className="min-w-0 truncate text-zinc-500">
+          {p.nomeFicticio ?? "sem nome"}
+          {p.nomeFicticioEditado ? " (escrito por você)" : ""} · {avatares.length ? `${avatares.length} avatares no banco` : "banco vazio"}
+        </span>
       </summary>
       <div className="space-y-3 border-t border-zinc-200 px-3 py-3 text-sm">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            renomear(nome);
+          }}
+          className="space-y-1"
+        >
+          <span className="text-xs text-zinc-500">Nome fictício (só aparece nas telas e no chat; o resumo continua sendo o nome da persona nos conceitos)</span>
+          <span className="flex gap-2">
+            <input
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              maxLength={60}
+              placeholder="Vazio = o sistema escolhe pelo avatar"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5"
+            />
+            <button type="submit" disabled={pendente || nome.trim() === (p.nomeFicticio ?? "")} className="rounded-full border border-zinc-200 px-3 py-1.5 hover:bg-zinc-100 disabled:opacity-50">
+              Salvar
+            </button>
+          </span>
+        </form>
         <p className="text-xs text-zinc-500">Perfil lido do texto da persona: {textoDoPerfil(perfilDaPersona(p))}.</p>
         <div className="flex flex-wrap gap-2">
           <button

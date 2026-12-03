@@ -183,6 +183,8 @@ export type PersonaComApoio = {
   id: string;
   produtoId: string | null;
   nome: string;
+  // Nome fictício (D76), só para mostrar: "Nome · resumo".
+  nomeFicticio: string | null;
   forca: string;
   consciencia: string;
   ativa: boolean;
@@ -205,7 +207,7 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
   const fontes = await fontesDasEvidencias(lista);
   return lista.map((p) => {
     const apoio = apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id));
-    return { id: p.id, produtoId: p.produtoId, nome: p.nome, forca: p.forca, consciencia: p.consciencia, ativa: p.ativa, editada: p.editada, apoio, hipotese: ehHipotese(p.sinalCompra, apoio) };
+    return { id: p.id, produtoId: p.produtoId, nome: p.nome, nomeFicticio: p.nomeFicticio, forca: p.forca, consciencia: p.consciencia, ativa: p.ativa, editada: p.editada, apoio, hipotese: ehHipotese(p.sinalCompra, apoio) };
   });
 }
 
