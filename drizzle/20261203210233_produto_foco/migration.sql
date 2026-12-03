@@ -1,0 +1,2 @@
+ALTER TABLE "clientes" ADD COLUMN "produto_foco_id" uuid;--> statement-breakpoint
+ALTER TABLE "clientes" ADD CONSTRAINT "clientes_produto_foco_id_produtos_id_fkey" FOREIGN KEY ("produto_foco_id") REFERENCES "produtos"("id") ON DELETE SET NULL;

@@ -16,12 +16,15 @@ export type EvidenciaResumo = {
 
 // Lista compacta: categorias recolhíveis, trecho em 2 linhas (clique abre inteiro),
 // e cada categoria com altura máxima e rolagem própria.
+// `abertas`: começa com as categorias abertas (o Painel usa ao buscar ou filtrar, D76).
 export function ListaEvidencias({
   itens,
   nomes,
+  abertas: abertasDeInicio = false,
 }: {
   itens: EvidenciaResumo[];
   nomes: Record<string, string>;
+  abertas?: boolean;
 }) {
   const grupos = new Map<string, EvidenciaResumo[]>();
   for (const item of itens) {
@@ -38,7 +41,7 @@ export function ListaEvidencias({
   ];
   const verificadas = itens.filter((i) => i.verificado).length;
 
-  const [abertas, setAbertas] = useState<Set<string>>(new Set());
+  const [abertas, setAbertas] = useState<Set<string>>(() => new Set(abertasDeInicio ? ordem : []));
   const [trechosAbertos, setTrechosAbertos] = useState<Set<string>>(new Set());
 
   const alternar = (conjunto: Set<string>, chave: string) => {

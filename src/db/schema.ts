@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   date,
   doublePrecision,
@@ -41,6 +42,9 @@ export const clientes = pgTable("clientes", {
   siglasAnteriores: jsonb("siglas_anteriores").$type<string[]>().notNull().default([]),
   // Último número de lote dado neste cliente: o próximo lote é este + 1, e um número nunca volta (D62).
   ultimoLote: integer("ultimo_lote").notNull().default(0),
+  // Produto em foco do Painel (D76): um dos produtos da ficha; nulo = todos. Guia o "Sugerir personas" e a criação de
+  // conceitos (só personas e motivos que combinam com ele).
+  produtoFocoId: uuid("produto_foco_id").references((): AnyPgColumn => produtos.id, { onDelete: "set null" }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
 });
 

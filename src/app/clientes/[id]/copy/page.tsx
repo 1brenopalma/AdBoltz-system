@@ -208,7 +208,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ajuda: (
               <>
                   <p>
-                    Nos lotes da campanha, os criativos vendem a oferta dela e seguem as regras dela, com o Estudo valendo por baixo. Os
+                    Nos lotes da campanha, os criativos vendem a oferta dela e seguem as regras dela, com o Painel valendo por baixo. Os
                     materiais da campanha entram inteiros no pedido, sem custo de extração.
                   </p>
                 
@@ -287,10 +287,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
             ancora: "criar-conceitos",
             nome: "Criar conceitos",
             titulo: "Criar conceitos",
-            descricao: "O Claude propõe de 6 a 10 conceitos a partir das dores mais fortes do Estudo. Você escolhe o formato e aprova.",
+            descricao: "O Claude propõe de 6 a 10 conceitos a partir dos motivos mais fortes do Painel. Você escolhe o formato e aprova.",
             icone: "conceitos",
             pago: "pago",
-            rodape: propondo ? "propondo agora" : !analise ? "falta a análise no Estudo" : paraDecidir ? `${paraDecidir} esperando decisão` : "pronto para pedir",
+            rodape: propondo ? "propondo agora" : !analise ? "falta a análise no Painel" : paraDecidir ? `${paraDecidir} esperando decisão` : "pronto para pedir",
             alerta: !propondo && (!analise || paraDecidir > 0),
             estado: "Oferta padrão ou campanha",
             ajuda: (
@@ -313,11 +313,11 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                       .filter((c) => situacaoCampanha(c) !== "encerrada")
                       .map((c) => ({ id: c.id, nome: `${c.nome} (${situacaoCampanha(c)})` }))}
                     desabilitado={rodando || !temChave || !analise}
-                    motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Estudo antes." : rodando ? AGUARDE : undefined}
+                    motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Painel antes." : rodando ? AGUARDE : undefined}
                     estimar={estimarConceitos.bind(null, id)}
                     acao={iniciarConceitos.bind(null, id)}
                     personas={personasDoPedido.filter((p) => p.ativa)}
-                    editarPersonas={`/clientes/${id}/estudo#analise`}
+                    editarPersonas={`/clientes/${id}/painel`}
                   />
                 </Cartao>
                 <PainelAprendizado

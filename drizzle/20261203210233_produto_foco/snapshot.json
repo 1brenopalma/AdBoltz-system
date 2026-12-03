@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e4bec204-1e48-4afc-9fe4-b58e46367f2e",
+  "prevIds": [
+    "33314522-ea9b-4af8-a27b-50a723d2970d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clientes",
+        "produto_foco_id"
+      ],
+      "writes": [
+        "s|col|public.clientes.produto_foco_id",
+        "n|col|public.clientes.produto_foco_id",
+        "e|col|public.clientes.produto_foco_id"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "clientes"
+      ],
+      "writes": [
+        "s|fk|public.clientes.clientes_produto_foco_id_produtos_id_fkey",
+        "n|fk|public.clientes.clientes_produto_foco_id_produtos_id_fkey",
+        "e|fk|public.clientes.clientes_produto_foco_id_produtos_id_fkey",
+        "n|con|public.clientes.clientes_produto_foco_id_produtos_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.clientes",
+        "n|sch|public",
+        "n|tbl|public.produtos",
+        "n|sch|public",
+        "n|col|public.clientes.produto_foco_id",
+        "n|col|public.produtos.id",
+        "e|uniqueness|public.produtos.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "produto_foco_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clientes",
+        "name": "clientes_produto_foco_id_produtos_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "produto_foco_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "produtos",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

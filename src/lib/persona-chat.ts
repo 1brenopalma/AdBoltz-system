@@ -6,6 +6,7 @@ import { analises, evidencias, personas } from "@/db/schema";
 import { codigosContraCliente, type AnaliseGuardada } from "@/lib/analise";
 import { apoioDaPersona, ehHipotese, forcaPelasEvidencias, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 import { personasArquivadas, personasAtuais, type Persona } from "@/lib/personas";
+import { itensParaPedido } from "@/lib/itens-analise";
 
 // Persona criada ou editada pelo chat a partir de uma ideia do Breno (fatia "o chat faz tudo"). O chat procura
 // evidências que sustentem a persona (buscar_evidencias) e liga as que achar, pelo id. O código confere que as
@@ -25,13 +26,15 @@ export type DadosPersona = {
   gatilho: string | null;
 };
 
-// Ids de evidência citados em reclamações contra o próprio cliente, pela análise mais recente.
+// Ids de evidência citados em reclamações contra o próprio cliente: as reclamações atuais da tabela itens_analise
+// (D76, o que o Breno editou ou arquivou no Painel vale aqui) e as frases marcadas contra o cliente na análise mais recente.
 async function idsContraCliente(clienteId: string): Promise<Set<string>> {
   const db = await getDb();
   const [a] = await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
   if (!a) return new Set();
   const c = a.conteudo as AnaliseGuardada;
-  const codigos = codigosContraCliente(c.reclamacoesContraCliente, c.frases ?? []);
+  const reclamacoes = (await itensParaPedido(clienteId, c.codigos ?? {}))?.reclamacoesContraCliente ?? c.reclamacoesContraCliente;
+  const codigos = codigosContraCliente(reclamacoes, c.frases ?? []);
   return new Set([...codigos].map((k) => c.codigos?.[k]).filter((x): x is string => Boolean(x)));
 }
 

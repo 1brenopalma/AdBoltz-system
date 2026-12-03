@@ -50,7 +50,7 @@ export async function criarCliente(form: FormData) {
     })
     .returning({ id: clientes.id });
   revalidatePath("/", "layout");
-  redirect(`/clientes/${novo.id}/estudo`);
+  redirect(`/clientes/${novo.id}/painel`);
 }
 
 export async function atualizarCliente(clienteId: string, form: FormData) {

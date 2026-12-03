@@ -236,7 +236,7 @@ export function FormConceitos({
             {editarPersonas && (
               <li>
                 <a href={editarPersonas} className="text-sky-700 hover:underline">
-                  Editar, renomear ou desativar no Estudo
+                  Editar, renomear ou desativar no Painel
                 </a>
               </li>
             )}

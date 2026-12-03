@@ -56,7 +56,7 @@ function useGuardado(chave: string): string | null {
 
 // Telas de cada cliente, na ordem do menu.
 const DO_CLIENTE = [
-  { pedaco: "estudo", nome: "Estudo", Icone: IconeEstudo },
+  { pedaco: "painel", nome: "Painel", Icone: IconeEstudo },
   { pedaco: "copy", nome: "Copy", Icone: IconeCopy },
   { pedaco: "desempenho", nome: "Desempenho", Icone: IconeDesempenho },
   { pedaco: "execucoes", nome: "Execuções", Icone: IconeExecucoes },
@@ -200,7 +200,7 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
                       setBusca("");
                       gravar(CHAVE_CLIENTE, c.id);
                       // Na página do cliente, troca para a página do outro; numa tela do cliente, para a mesma tela.
-                      const destino = daUrl && secaoAtual === "" ? "" : DO_CLIENTE.some((s) => s.pedaco === secaoAtual) && daUrl ? secaoAtual : "estudo";
+                      const destino = daUrl && secaoAtual === "" ? "" : DO_CLIENTE.some((s) => s.pedaco === secaoAtual) && daUrl ? secaoAtual : "painel";
                       router.push(`/clientes/${c.id}${destino ? `/${destino}` : ""}`);
                     }}
                     className={`flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-sm hover:bg-zinc-100 ${c.id === clienteId ? "font-medium text-zinc-900" : "text-zinc-700"}`}

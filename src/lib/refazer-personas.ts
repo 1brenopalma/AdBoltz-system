@@ -9,6 +9,7 @@ import { codigosContraCliente, limparPersonas, Persona, REGRAS_PERSONAS, type An
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { liberarExecucao, registrarExecucao } from "@/lib/execucoes-ativas";
 import { gravarPersonas, personasAtuais, personasComApoio } from "@/lib/personas";
+import { itensParaPedido } from "@/lib/itens-analise";
 import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
 import { montarEntradaConceitos } from "@/lib/conceitos";
 
@@ -61,7 +62,10 @@ export async function montarEntradaRefazer(clienteId: string): Promise<EntradaRe
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
   const [analise] = await db.select().from(analises).where(eq(analises.clienteId, clienteId)).orderBy(desc(analises.criadoEm)).limit(1);
   if (!cliente || !analise) return null;
-  const conteudo = analise.conteudo as AnaliseGuardada;
+  const daAnalise = analise.conteudo as AnaliseGuardada;
+  // Dores, desejos, objeções e reclamações vêm da tabela itens_analise (D76): o que o Breno editou ou arquivou no
+  // Painel vale aqui também, inclusive para separar as falas contra o cliente.
+  const conteudo: AnaliseGuardada = { ...daAnalise, ...((await itensParaPedido(clienteId, daAnalise.codigos ?? {})) ?? {}) };
   const lista = await db
     .select()
     .from(evidencias)

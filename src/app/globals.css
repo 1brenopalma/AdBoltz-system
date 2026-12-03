@@ -49,6 +49,17 @@
   /* Papel: a folha que sai das pastas de etapa. Clara nos dois temas. */
   --color-papel: #ffffff;
 
+  /* Pele e cabelo do avatar ilustrado das personas (D76): como a ação e o papel, não são invertidos no modo escuro
+     (pele invertida vira outra pessoa). O fundo e a roupa do avatar usam as escalas normais. */
+  --color-pele-1: #f6dcc4;
+  --color-pele-2: #e8b98f;
+  --color-pele-3: #c68a5c;
+  --color-pele-4: #8d5a3b;
+  --color-cabelo-1: #2a1d17;
+  --color-cabelo-2: #5b3a24;
+  --color-cabelo-3: #a8794a;
+  --color-cabelo-4: #c9c9cf;
+
   /* Entrada suave do que chega no chat (passos e trechos da resposta): sobe um pouco e aparece (classe animate-entrar). Também no botão de ir para o fim e no cartão das listas (src/components/lista.tsx). */
   --animate-entrar: entrar 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   @keyframes entrar {
