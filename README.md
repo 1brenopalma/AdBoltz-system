@@ -18,7 +18,7 @@ Por enquanto roda só no computador do Breno.
    ```
    npm run dev
    ```
-5. Abra http://localhost:3000 no navegador. A primeira tela é o Chat; a lista de clientes e o cadastro de cliente novo ficam em "Clientes", no menu.
+5. Abra http://localhost:3000 no navegador. A primeira tela é o Chat; os clientes ficam em "Clientes", no menu, em cartões; "Novo cliente" abre o cadastro. Clicar num cliente abre a página dele, com as abas Dados, Produto, Regras e Arquivos.
 
 Para os anúncios da Meta, coloque também a chave da Apify no `.env.local`, em `APIFY_TOKEN=` (console.apify.com, Settings, API & Integrations). Não cole chaves no chat.
 

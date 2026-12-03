@@ -1373,3 +1373,16 @@ Storytelling, Antes ou Depois, Erro Comum e Ranking têm uma referência só: n�
 **Custo:** nenhum. O `SISTEMA_CHAT` mudou, então a primeira mensagem de cada conversa já aberta perde o cache uma vez. O esquema da checagem perdeu dois campos (a primeira checagem paga depois disto confere que a API aceita).
 **Conferido sem custo:** typecheck e lint limpos; `metodoGlobalDoPedido` devolve a v10 para o "atual" e a v9 para o enxuto; prévia grátis (`previaDoPedido`) do L4 #1 nas duas versões, sem "marca de terceiro", "MARCA DO CLIENTE", "3 palavras por segundo" nem "Formato de entrega", com a regra do preço e a do corpo depois dos ganchos. **Não conferido:** um roteiro escrito e checado com as regras novas (pago).
 
+
+## D76. Telas Clientes e Estudo refeitas: página do cliente, Painel em cartões, registro próprio de dores, desejos e objeções, "Sugerir personas" (2026-12-03, em andamento)
+
+**Pedido do Breno, em 8 itens, construído em fatias, cada uma mostrada antes da próxima.** Visual do sistema (D39, D55); o wireframe "Estudo em cartões" (artifact Design) é só a organização.
+
+**Fatia 1, tela Clientes e página do cliente (itens 1 e 5, parte da tela):**
+- `/clientes` mostra os clientes em cartões: foto ou iniciais, nome, produto principal (o primeiro produto ativo da ficha, pela ordem, com "e mais N") e o site. O formulário da lateral saiu: o botão "Novo cliente" abre o cadastro numa janela sobre a tela (`NovoCliente`). Cadastrar continua levando ao Estudo, onde começa a montagem.
+- `/clientes/[id]` deixou de redirecionar para o Estudo e virou a página do cliente: as abas Dados, Produto, Regras e Arquivos, que eram a pasta Cliente do Estudo, iguais por dentro. Abre pelo cartão e pelo nome ou foto no topo das telas do cliente; cada aba abre pelo endereço (`#aba:regras`). No menu, a página marca "Clientes"; o seletor de cliente, nela, troca para a página do outro cliente. Salvar os dados fica na página do cliente.
+- O atalho da Copy para as regras aponta para `/clientes/<id>#aba:regras`; os textos que diziam "pasta Cliente, aba Dados" passaram a dizer "página do cliente, aba Dados".
+- `Abas` lia o endereço dentro do `useState`, o que quebrava a hidratação numa página inteira (no painel do Estudo não aparecia, porque ele só monta no navegador). Agora lê com `useSyncExternalStore`, e a aba clicada vale acima do endereço.
+- Campo `clientes.publico`: o rótulo virou "Público, nas palavras do cliente", com a dica "Opcional. Só o que o próprio cliente disse sobre quem compra" (`src/lib/cliente-campos.ts`), no cadastro e na aba Dados; vazio mostra "O cliente não disse". O aviso de cadastro incompleto não cobra mais o público. Clientes com o campo preenchido hoje: UOL Host, Growper · Revisional e ZoyViagens (o Breno decide se limpa). O uso do campo no "Sugerir personas" vem na fatia dele.
+- Conferido sem custo: typecheck e lint limpos; prints da lista, da janela de cadastro, das abas Dados e Produto do ZoyViagens e do Estudo sem a pasta Cliente, sem erro no navegador (depois de reiniciar o servidor, que não tinha carregado o componente novo).
+

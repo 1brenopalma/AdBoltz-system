@@ -108,7 +108,7 @@ export async function iniciarPreparoFontes(clienteId: string) {
   const db = await getDb();
   const [cliente] = await db.select({ descricao: clientes.descricao }).from(clientes).where(eq(clientes.id, clienteId));
   if (!cliente) throw new Error("Cliente não encontrado.");
-  if (!cliente.descricao?.trim()) throw new Error("Preencha antes o que o cliente vende (pasta Cliente, aba Dados): é disso que o Claude parte.");
+  if (!cliente.descricao?.trim()) throw new Error("Preencha antes o que o cliente vende (página do cliente, aba Dados): é disso que o Claude parte.");
   const emAndamento = await db
     .select({ id: execucoes.id })
     .from(execucoes)

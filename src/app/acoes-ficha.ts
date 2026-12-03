@@ -10,7 +10,7 @@ import { RASCUNHO_FICHA, type PreviaRascunho } from "@/lib/rascunho-custo";
 import { confirmavelEmBloco, hojeLocal, SITUACOES_ITEM, tipoItemValido } from "@/lib/ficha-tipos";
 import { novaExecucao } from "@/lib/execucao-util";
 
-// Ficha do produto (D69), parte 2: produtos e itens editados pelo Breno na aba Produto da pasta Cliente. Sem custo.
+// Ficha do produto (D69), parte 2: produtos e itens editados pelo Breno na aba Produto da página do cliente (D76). Sem custo.
 
 const revalidar = () => revalidatePath("/clientes/[id]", "layout");
 
@@ -159,7 +159,7 @@ export async function iniciarRascunhoFicha(clienteId: string, urls: string[], ob
   await semExecucaoRodando(clienteId);
   const db = await getDb();
   const [cliente] = await db.select({ site: clientes.site }).from(clientes).where(eq(clientes.id, clienteId));
-  if (!cliente?.site) throw new Error("Preencha o site do cliente (pasta Cliente, aba Dados).");
+  if (!cliente?.site) throw new Error("Preencha o site do cliente (página do cliente, aba Dados).");
   // Só páginas do próprio site do cliente.
   const dominio = new URL(/^https?:\/\//i.test(cliente.site) ? cliente.site : `https://${cliente.site}`).hostname.replace(/^www\./, "");
   const validas = [...new Set(urls)]

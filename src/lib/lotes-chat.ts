@@ -47,7 +47,7 @@ export async function nomesDeAnuncio(conceitoId: string, versao?: number) {
   const { lote, cliente, rots } = await loteCompleto(d.loteId);
   const r = rots.find((x) => x.conceitoId === conceitoId && (versao === undefined || x.versao === versao));
   if (!r) throw new Error(versao ? `O conceito não tem a versão ${versao}.` : "Este conceito ainda não tem roteiro.");
-  if (!cliente?.sigla) return { aviso: "O cliente ainda não tem sigla (pasta Cliente, aba Dados): sem ela não há código." };
+  if (!cliente?.sigla) return { aviso: "O cliente ainda não tem sigla (página do cliente, aba Dados): sem ela não há código." };
   if (!lote.numero) return { aviso: "Lote sem número: anterior ao código de anúncio." };
   const { formatos, estruturas } = await nomes();
   const codigo = codigoDoRoteiro({ sigla: cliente.sigla, lote: lote.numero, ordem: d.ordem, versao: r.versao });

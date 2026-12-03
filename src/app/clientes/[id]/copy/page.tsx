@@ -188,7 +188,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           método
         </Link>{" "}
         e as{" "}
-        <Link href={`/clientes/${id}/estudo#cliente:regras`} className="text-sky-700 hover:underline">
+        <Link href={`/clientes/${id}#aba:regras`} className="text-sky-700 hover:underline">
           regras do cliente
         </Link>{" "}
         ({regras ? `versão ${regras.versao}` : "nenhuma ainda"}, {compliance ? "com compliance" : "sem compliance"}).

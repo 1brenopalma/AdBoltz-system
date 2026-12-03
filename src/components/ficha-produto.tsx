@@ -8,7 +8,7 @@ import { BotaoExcluir } from "@/components/botao-excluir";
 import { confirmavelEmBloco, motivoDeFora, ORIGENS_ITEM, TIPOS_ITEM, type TipoItem } from "@/lib/ficha-tipos";
 import type { ItemNaTela, ProdutoNaTela } from "@/lib/ficha";
 
-// Aba Produto da pasta Cliente (D69): a ficha do produto, editada pelo Breno. Só item confirmado entra em conceito;
+// Aba Produto da página do cliente (D69, D76): a ficha do produto, editada pelo Breno. Só item confirmado entra em conceito;
 // oferta precisa também de validade conhecida e vigente.
 
 type Acoes = {

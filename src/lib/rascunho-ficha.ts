@@ -111,7 +111,7 @@ export function escolherPaginas(home: string, links: LinkDaPagina[], nomesProdut
 export async function prepararRascunho(clienteId: string): Promise<PreviaRascunho> {
   const db = await getDb();
   const [cliente] = await db.select().from(clientes).where(eq(clientes.id, clienteId));
-  if (!cliente?.site) throw new Error("Preencha o site do cliente (pasta Cliente, aba Dados).");
+  if (!cliente?.site) throw new Error("Preencha o site do cliente (página do cliente, aba Dados).");
   const nomes = (await db.select({ nome: produtos.nome }).from(produtos).where(eq(produtos.clienteId, clienteId))).map((p) => p.nome);
   const sinal = AbortSignal.timeout(90_000);
   const home = await lerPagina(cliente.site, sinal, { soDireta: true });

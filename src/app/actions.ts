@@ -68,7 +68,7 @@ export async function atualizarCliente(clienteId: string, form: FormData) {
     })
     .where(eq(clientes.id, clienteId));
   revalidatePath("/", "layout");
-  redirect(`/clientes/${clienteId}/estudo`);
+  redirect(`/clientes/${clienteId}`);
 }
 
 // Sigla do cliente no código do anúncio (D62). Devolve o erro em vez de lançar, para o formulário mostrar.
@@ -230,7 +230,7 @@ export async function coletarYoutubeAcao(clienteId: string, termos: string[], li
   const guardado = `${r.comentarios} comentários de ${r.videos} vídeos guardados${r.semComentarios ? ` (${r.semComentarios} vídeos sem comentário útil ficaram de fora)` : ""}.`;
   return "execucaoId" in extracao
     ? `${guardado} A extração das evidências já começou.`
-    : `${guardado} A extração não começou: ${extracao.motivo} Use "Extrair evidências" no arquivo, na pasta Cliente.`;
+    : `${guardado} A extração não começou: ${extracao.motivo} Use "Extrair evidências" no arquivo, na página do cliente, aba Arquivos.`;
 }
 
 // Coleta paga da fala do público pela Apify (Reclame Aqui ou avaliações do Google). Vira execução, com teto.

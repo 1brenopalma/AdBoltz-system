@@ -103,7 +103,8 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
   const daUrl = caminho.match(/^\/clientes\/([0-9a-f-]{36})/)?.[1] ?? null;
   const clienteId = daUrl ?? (clientes.some((c) => c.id === guardado) ? guardado : null);
   const cliente = clientes.find((c) => c.id === clienteId) ?? null;
-  const secaoAtual = caminho.split("/")[3] ?? "estudo";
+  // Sem seção (/clientes/<id>) é a página do cliente (D76): marca "Clientes", não uma tela do cliente.
+  const secaoAtual = caminho.split("/")[3] ?? "";
 
   useEffect(() => {
     if (daUrl && ler(CHAVE_CLIENTE) !== daUrl) gravar(CHAVE_CLIENTE, daUrl);
@@ -111,7 +112,7 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
 
   const urlFoto = (c: ClienteMenu) => (c.foto ? `/api/clientes/${c.id}/foto?v=${encodeURIComponent(c.foto)}` : null);
   const ativoCliente = daUrl ? DO_CLIENTE.findIndex((s) => s.pedaco === secaoAtual) : -1;
-  const ativoAgencia = daUrl ? -1 : DA_AGENCIA.findIndex((s) => caminho.startsWith(s.href));
+  const ativoAgencia = daUrl && secaoAtual ? -1 : DA_AGENCIA.findIndex((s) => caminho.startsWith(s.href));
   const noChat = caminho === "/" || caminho.startsWith("/chat");
   const visiveis = clientes.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
   const largura = recolhido ? "w-[4.5rem]" : "w-64 max-md:w-[4.5rem]";
@@ -198,7 +199,9 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
                       setListaAberta(false);
                       setBusca("");
                       gravar(CHAVE_CLIENTE, c.id);
-                      router.push(`/clientes/${c.id}/${DO_CLIENTE.some((s) => s.pedaco === secaoAtual) && daUrl ? secaoAtual : "estudo"}`);
+                      // Na página do cliente, troca para a página do outro; numa tela do cliente, para a mesma tela.
+                      const destino = daUrl && secaoAtual === "" ? "" : DO_CLIENTE.some((s) => s.pedaco === secaoAtual) && daUrl ? secaoAtual : "estudo";
+                      router.push(`/clientes/${c.id}${destino ? `/${destino}` : ""}`);
                     }}
                     className={`flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-sm hover:bg-zinc-100 ${c.id === clienteId ? "font-medium text-zinc-900" : "text-zinc-700"}`}
                   >

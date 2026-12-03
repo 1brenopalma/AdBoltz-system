@@ -38,7 +38,7 @@ async function parada(execucaoId: string): Promise<boolean> {
 // Roda a extração de um material. Devolve false quando a fila deve parar (o Breno parou a execução).
 async function extrair(materialId: string): Promise<boolean> {
   const extracao = await abrirExtracao(materialId);
-  // Sem conseguir começar, o arquivo fica "sem extrair" na pasta Cliente; a fila segue.
+  // Sem conseguir começar, o arquivo fica "sem extrair" na aba Arquivos da página do cliente; a fila segue.
   if (!("execucaoId" in extracao)) return true;
   await executarExtracaoMaterial(extracao.execucaoId);
   await substituirColetasAnteriores(materialId);

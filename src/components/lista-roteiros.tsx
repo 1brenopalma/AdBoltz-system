@@ -341,7 +341,7 @@ function Documento({
                   ))}
                 </ul>
               ) : (
-                <p className="text-zinc-500">Defina a sigla do cliente no Estudo (pasta Cliente, aba Dados) para gerar o código.</p>
+                <p className="text-zinc-500">Defina a sigla do cliente na página do cliente (aba Dados) para gerar o código.</p>
               )}
               <p className="text-xs text-zinc-500">Um anúncio por gancho. O código no começo liga o desempenho na Meta a este roteiro.</p>
             </section>

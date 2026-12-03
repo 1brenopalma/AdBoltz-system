@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { AvisoExecucao } from "@/components/aviso-execucao";
 import { AvatarCliente, urlFoto } from "@/components/avatar-cliente";
@@ -26,9 +27,13 @@ async function Topo({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3">
-        <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} />
-        <div className="min-w-0">
-          <p className="font-display text-xl leading-tight font-semibold text-zinc-900">{cliente.nome}</p>
+        <Link href={`/clientes/${id}`} title="Cadastro do cliente" className="shrink-0 rounded-lg">
+          <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <Link href={`/clientes/${id}`} className="font-display block text-xl leading-tight font-semibold text-zinc-900 hover:text-sky-700">
+            {cliente.nome}
+          </Link>
           {cliente.site && (
             <a
               href={cliente.site}

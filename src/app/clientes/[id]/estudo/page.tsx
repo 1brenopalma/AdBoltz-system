@@ -4,26 +4,17 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, evidencias, execucoes, materiais } from "@/db/schema";
 import {
-  atualizarCliente,
   iniciarAnalise,
   iniciarColetaMeta,
   iniciarDescobertaMeta,
-  iniciarExtracaoMaterial,
 } from "@/app/actions";
 import { coletarFontes, iniciarPreparoFontes, salvarFontesColeta } from "@/app/acoes-coleta";
-import { salvarCompliance, salvarMetodoAcao } from "@/app/acoes-criativos";
-import { AvatarCliente, urlFoto } from "@/components/avatar-cliente";
 import { Bancada } from "@/components/bancada";
 import { CabecalhoTela, Carregando, Pago, Selo } from "@/components/bloco";
 import { Abas, Cartao, Numeros } from "@/components/painel";
 import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
-import { EditorMetodo } from "@/components/editor-metodo";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
-import { FormCompliance } from "@/components/form-compliance";
-import { FormFoto } from "@/components/form-foto";
-import { FormSigla } from "@/components/form-sigla";
 import { RankingAnunciantes } from "@/components/ranking-anunciantes";
-import { BotaoExcluirMaterial, FormMaterial } from "@/components/form-material";
 import { ListaEvidencias } from "@/components/lista-evidencias";
 import { VisaoAnalise } from "@/components/visao-analise";
 import { custoMaximoAnalise, tokensEstimados, type AnaliseGuardada } from "@/lib/analise";
@@ -32,12 +23,10 @@ import { COLETA_YOUTUBE, FONTES_PUBLICO } from "@/lib/coleta-publico";
 import { PainelColeta } from "@/components/painel-coleta";
 import { anunciantesDoCadastro, paginaDe, TOKENS_NOVOS_ANALISE } from "@/lib/fontes-coleta";
 import { PREPARO_FONTES } from "@/lib/preparo-fontes";
+import { PRECO_EXTRACAO } from "@/lib/material";
 import { CATEGORIAS, COLETA_WEB } from "@/lib/coleta-web";
 import { COLETA_META, DESCOBERTA_META, paginaDoAnunciante, type ResultadoDescoberta } from "@/lib/coleta-meta";
 import { dataHora } from "@/lib/formato";
-import { custoMaximoExtracao, PRECO_EXTRACAO } from "@/lib/material";
-import { metodoAtual } from "@/lib/metodo";
-import { siglaTravada } from "@/lib/codigo-anuncio-banco";
 import { pendenciaDePersonas, personasArquivadas, personasAtuais } from "@/lib/personas";
 import { pedidosQuemCompra } from "@/lib/onboarding";
 import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
@@ -46,20 +35,6 @@ import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, salvarPersona, substituirPersonas } from "@/app/acoes-personas";
 import { custoMaximoRefazer, montarEntradaRefazer } from "@/lib/refazer-personas";
 import { formatarUsd } from "@/lib/precos";
-import { FichaProduto } from "@/components/ficha-produto";
-import { fichaDoCliente } from "@/lib/ficha";
-import { hojeLocal } from "@/lib/ficha-tipos";
-import {
-  confirmarItensDoSiteDeHoje,
-  definirProdutoAtivo,
-  definirSituacaoItem,
-  excluirItem,
-  excluirProduto,
-  iniciarRascunhoFicha,
-  prepararRascunhoFicha,
-  salvarItem,
-  salvarProduto,
-} from "@/app/acoes-ficha";
 
 const NOME_FONTE: Record<string, string> = {
   site_cliente: "Site do cliente",
@@ -84,7 +59,7 @@ const APOIO_WEB: Record<(typeof CATEGORIAS)[number]["fonte"], string> = {
 };
 const DETALHE_WEB: Record<(typeof CATEGORIAS)[number]["fonte"], string> = {
   site_cliente: "Lê a página inicial, planos ou preços, garantias, sobre e depoimentos do site do cliente.",
-  concorrente: "Lê os sites dos concorrentes informados no cadastro (pasta Cliente, aba Dados). Só se não houver nenhum é que o Claude procura concorrentes por conta própria.",
+  concorrente: "Lê os sites dos concorrentes informados no cadastro (página do cliente, aba Dados). Só se não houver nenhum é que o Claude procura concorrentes por conta própria.",
   noticia: "Busca notícias do nicho dos últimos 12 meses que mexam com o bolso, o problema ou o desejo de quem compra.",
   mercado: "Busca dados e tendências do setor: tamanho, crescimento, comportamento de compra, mudanças recentes.",
 };
@@ -106,10 +81,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = await getDb();
   const cliente = await carregarCliente(id);
-  const siglaFixa = await siglaTravada(id);
   const { rodando, temChave, temApify, temYoutube } = await situacao(id);
-  const regras = await metodoAtual(id);
-  const compliance = cliente.compliance?.trim() ?? "";
 
   const lista = await db.select().from(evidencias).where(eq(evidencias.clienteId, id)).orderBy(desc(evidencias.coletadoEm));
   // Evidências tiradas de material enviado (inclusive falas do público por upload) não contam como coleta da web.
@@ -138,7 +110,6 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     .from(materiais)
     .where(and(eq(materiais.clienteId, id), isNull(materiais.campanhaId)))
     .orderBy(desc(materiais.criadoEm));
-  const evidenciasDoMaterial = (materialId: string) => lista.filter((e) => e.url === `/api/clientes/${id}/materiais/${materialId}`);
   const maximoAnalise = custoMaximoAnalise(tokensEstimados(lista));
   // Última descoberta de anunciantes com ranking (mesmo parada no meio, o que já veio vale).
   const [descoberta] = await db
@@ -170,13 +141,6 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
 
   const tiposRodando = new Set((await execucoesRodando(id)).map((e) => e.tipo));
   const coletando = ["coleta_web", "coleta_meta", "descoberta_meta", "coleta_publico", "preparo_fontes"].some((t) => tiposRodando.has(t));
-  const camposFaltando = [
-    ["site", cliente.site],
-    ["concorrentes", cliente.concorrentes],
-    ["público", cliente.publico],
-  ]
-    .filter(([, v]) => !v)
-    .map(([n]) => n);
   const semExtrair = listaMateriais.filter((m) => !m.extraidoEm).length;
   const conferidas = lista.filter((e) => e.verificado).length;
   const analiseVelha = Boolean(analise && lista[0] && lista[0].coletadoEm > analise.criadoEm);
@@ -192,14 +156,11 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const avisoSemMaterial = temMaterialProprio ? null : (
     <p className="rounded-xl bg-amber-100 px-3 py-2.5 text-sm text-amber-900">
       O cliente ainda não mandou material próprio (call de onboarding ou briefing): as personas e a ficha do produto vão sair só de fonte
-      pública. O que pedir a ele está em <code>docs/onboarding-cliente.md</code>; o que ele mandar entra na pasta Cliente, aba Arquivos.
+      pública. O que pedir a ele está em <code>docs/onboarding-cliente.md</code>; o que ele mandar entra na página do cliente, aba <a href={`/clientes/${id}#aba:arquivos`} className="underline">Arquivos</a>.
     </p>
   );
   // "Refazer personas" (P3): custo máximo calculado do próprio pedido, antes de rodar.
   const entradaRefazer = await montarEntradaRefazer(id);
-  // Ficha do produto (D69): aba Produto da pasta Cliente.
-  const ficha = await fichaDoCliente(id);
-  const itensAConfirmar = ficha.itens.filter((i) => i.situacao === "a_confirmar" && i.tipo !== "nao_prometer").length;
   const evPorId = new Map(lista.map((ev) => [ev.id, ev]));
   const codigoDoId = new Map(Object.entries(daAnalise?.codigos ?? {}).map(([codigo, idEv]) => [idEv, codigo]));
   const evidenciasDe = (ids: string[]) =>
@@ -284,7 +245,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   Marque as fontes e clique em coletar: elas rodam uma depois da outra e tudo vira evidência sem outro passo. Com
                   “Analisar ao terminar” marcado, a análise roda no fim da fila. Os termos e
                   endereços de cada fonte ficam guardados no cliente; da próxima vez é só marcar. Nas falas do público (YouTube, Reclame
-                  Aqui, Google), o texto bruto fica guardado na pasta Cliente, aba Arquivos, e o custo mostrado já inclui a extração das
+                  Aqui, Google), o texto bruto fica guardado na página do cliente, aba Arquivos, e o custo mostrado já inclui a extração das
                   evidências.
                 </p>
                 <p>
@@ -304,7 +265,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     tetoUsd: PREPARO_FONTES.tetoUsd,
                     rodando: tiposRodando.has("preparo_fontes"),
                     ultimo: preparo?.concluidoEm ? { em: dataHora(preparo.concluidoEm), resumo: preparo.resumo ?? "" } : null,
-                    bloqueio: !temChave ? SEM_CHAVE : !cliente.descricao ? "Preencha antes o que o cliente vende (pasta Cliente, aba Dados)." : undefined,
+                    bloqueio: !temChave ? SEM_CHAVE : !cliente.descricao ? "Preencha antes o que o cliente vende (página do cliente, aba Dados)." : undefined,
                     acao: iniciarPreparoFontes.bind(null, id),
                   }}
                   linhas={[
@@ -500,7 +461,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-700">
                     {semExtrair} {semExtrair === 1 ? "arquivo ficou" : "arquivos ficaram"} sem as evidências extraídas (extração parada, com erro ou
                     anterior à extração automática).{" "}
-                    <a href="#cliente:arquivos" className="underline">
+                    <a href={`/clientes/${id}#aba:arquivos`} className="underline">
                       Abrir os arquivos
                     </a>
                   </p>
@@ -568,219 +529,6 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           },
         ]}
         pastas={[
-          {
-            ancora: "cliente",
-            nome: "Cliente",
-            titulo: cliente.nome,
-            quantidade: listaMateriais.length,
-            alerta: !cliente.descricao || camposFaltando.length > 0 || semExtrair > 0,
-            detalhe: !cliente.descricao
-              ? "falta o que vende"
-              : camposFaltando.length
-                ? `faltam: ${camposFaltando.join(", ")}`
-                : semExtrair > 0
-                  ? `${semExtrair} arquivos sem extrair`
-                  : "dados, regras e arquivos",
-            estado: "Dados, produto, regras e arquivos do cliente",
-            ajuda: (
-              <>
-                <p>Dados: o que o cliente vende, o site, os concorrentes e o público. Alimentam as coletas.</p>
-                <p>
-                  Produto: a ficha do produto. Cada fato da oferta (preço, cobrança, renovação, garantia, oferta...) com a fonte e a situação.
-                  Só item confirmado pode entrar em conceito; oferta precisa também de validade conhecida. O que está a confirmar vira
-                  pergunta para o cliente.
-                </p>
-                <p>
-                  Regras e compliance: entram em todo conceito e em todo roteiro deste cliente, e viram itens da checagem. Cada vez que você salva
-                  as regras, uma versão nova é guardada.
-                </p>
-                <p>
-                  Arquivos: o que o cliente manda (call de onboarding, briefing) e as falas do público coletadas. Ao guardar, a extração começa
-                  sozinha: o Claude tira trechos literais e o código confere cada um no texto. Se ela falhar ou for parada, o arquivo fica
-                  marcado como sem extrair e tem o botão para tentar de novo.
-                </p>
-              </>
-            ),
-            conteudo: (
-              <Abas
-                abas={[
-                  {
-                    nome: "Dados",
-                    chave: "dados",
-                    conteudo: (
-                      <>
-                        <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
-                          <div className="space-y-3">
-                            <AvatarCliente nome={cliente.nome} url={urlFoto(cliente.id, cliente.foto)} tamanho="g" />
-                            <FormFoto clienteId={cliente.id} temFoto={Boolean(cliente.foto)} />
-                          </div>
-                          <dl className="grid content-start gap-3 sm:grid-cols-2">
-                            <Linha rotulo="Nome" valor={cliente.nome} />
-                            <Linha rotulo="Site" valor={cliente.site} />
-                            <Linha rotulo="O que vende" valor={cliente.descricao} largo />
-                            <Linha rotulo="Concorrentes" valor={cliente.concorrentes} />
-                            <Linha rotulo="Público imaginado" valor={cliente.publico} />
-                          </dl>
-                        </div>
-                        <FormSigla clienteId={cliente.id} sigla={cliente.sigla} travada={Boolean(cliente.sigla) && siglaFixa} anteriores={cliente.siglasAnteriores ?? []} />
-                        <details className="rounded-xl border border-zinc-200" open={!cliente.descricao}>
-                          <summary className="cursor-pointer rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-900 hover:bg-zinc-100/60">Editar dados</summary>
-                          <form action={atualizarCliente.bind(null, cliente.id)} className="grid gap-3 border-t border-zinc-200 p-3 sm:grid-cols-2">
-                            <Campo nome="nome" rotulo="Nome *" valor={cliente.nome} obrigatorio />
-                            <Campo nome="site" rotulo="Site" valor={cliente.site} />
-                            <div className="sm:col-span-2">
-                              <Campo nome="descricao" rotulo="O que vende" valor={cliente.descricao} multilinha />
-                            </div>
-                            <Campo nome="concorrentes" rotulo="Concorrentes (um por linha)" valor={cliente.concorrentes} multilinha />
-                            <Campo nome="publico" rotulo="Público imaginado" valor={cliente.publico} multilinha />
-                            <div className="sm:col-span-2">
-                              <button className="rounded-full bg-acao px-4 py-2 text-sm font-medium text-sobre-acao hover:brightness-110">Salvar</button>
-                            </div>
-                          </form>
-                        </details>
-                      </>
-                    ),
-                  },
-                  {
-                    nome: "Produto",
-                    chave: "produto",
-                    contagem: ficha.itens.length,
-                    conteudo: (
-                      <>
-                        <Numeros
-                          itens={[
-                            { rotulo: "produtos e planos", valor: ficha.produtos.length },
-                            { rotulo: "itens", valor: ficha.itens.length },
-                            { rotulo: "confirmados", valor: ficha.itens.filter((i) => i.situacao === "confirmado").length },
-                            { rotulo: "a confirmar", valor: itensAConfirmar, alerta: itensAConfirmar > 0 },
-                          ]}
-                        />
-                        <FichaProduto
-                          produtos={ficha.produtos}
-                          itens={ficha.itens}
-                          hoje={hojeLocal()}
-                          acoes={{
-                            salvarProduto: salvarProduto.bind(null, id),
-                            ativarProduto: definirProdutoAtivo,
-                            excluirProduto,
-                            salvarItem: salvarItem.bind(null, id),
-                            situacaoItem: definirSituacaoItem,
-                            excluirItem,
-                            confirmarDoSiteDeHoje: confirmarItensDoSiteDeHoje.bind(null, id),
-                            prepararRascunho: prepararRascunhoFicha.bind(null, id),
-                            rodarRascunho: iniciarRascunhoFicha.bind(null, id),
-                          }}
-                          rascunhoBloqueado={!temChave ? SEM_CHAVE : !cliente.site ? "Preencha o site do cliente na aba Dados." : rodando ? AGUARDE : null}
-                        />
-                      </>
-                    ),
-                  },
-                  {
-                    nome: "Regras",
-                    chave: "regras",
-                    conteudo: (
-                      <>
-                        <Cartao
-                          titulo="Regras de escrita deste cliente"
-                          apoio="Valem só para este cliente e somam ao método da agência."
-                          lado={regras ? <Selo tom="verde" icone="feito">versão {regras.versao}</Selo> : <Selo tom="ambar" icone="atencao">nenhuma ainda</Selo>}
-                        >
-                          <EditorMetodo
-                            texto={regras?.texto ?? ""}
-                            versao={regras?.versao ?? null}
-                            linhas={10}
-                            dica="Regras que valem só para este cliente: o que nunca dizer, números ou promessas proibidos, CTA e destino, tom."
-                            acao={salvarMetodoAcao.bind(null, id)}
-                          />
-                        </Cartao>
-                        <Cartao titulo="Compliance" lado={compliance ? <Selo tom="verde" icone="feito">preenchido</Selo> : <Selo tom="cinza">vazio</Selo>}>
-                          <FormCompliance texto={compliance} acao={salvarCompliance.bind(null, id)} />
-                        </Cartao>
-                      </>
-                    ),
-                  },
-                  {
-                    nome: "Arquivos",
-                    chave: "arquivos",
-                    contagem: listaMateriais.length,
-                    conteudo: (
-                      <>
-                        <Numeros
-                          itens={[
-                            { rotulo: "arquivos guardados", valor: listaMateriais.length },
-                            { rotulo: "sem extrair", valor: semExtrair, alerta: semExtrair > 0 },
-                            { rotulo: "evidências extraídas", valor: lista.filter(deMaterial).length },
-                            { rotulo: "de falas do público", valor: listaMateriais.filter((m) => m.natureza === "publico").length },
-                          ]}
-                        />
-                        <details className="rounded-xl border border-zinc-200" open={listaMateriais.length === 0}>
-                          <summary className="cursor-pointer rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-900 hover:bg-zinc-100/60">
-                            Adicionar arquivo ou texto
-                          </summary>
-                          <div className="space-y-2 border-t border-zinc-200 p-3">
-                            <FormMaterial clienteId={id} extracao={PRECO_EXTRACAO} />
-                          </div>
-                        </details>
-                        {listaMateriais.length > 0 && (
-                          <ul className="space-y-3">
-                            {listaMateriais.map((m) => {
-                              const doMaterial = evidenciasDoMaterial(m.id);
-                              const conferidasDoMaterial = doMaterial.filter((e) => e.verificado).length;
-                              return (
-                                <li key={m.id}>
-                                  <Cartao
-                                    titulo={m.descricao || m.nome}
-                                    apoio={`${m.descricao ? `${m.nome}, ` : ""}${m.tipo.toUpperCase()}, ${tamanhoTexto(m.caracteres)}, ${dataHora(m.criadoEm)}`}
-                                    lado={
-                                      <span className="flex flex-wrap items-center gap-2">
-                                        {m.natureza === "publico" && <Selo tom="azul">falas do público</Selo>}
-                                        {m.extraidoEm ? (
-                                          <Selo tom="verde" icone="feito">
-                                            {doMaterial.length} evidências
-                                          </Selo>
-                                        ) : (
-                                          <Selo tom="ambar" icone="atencao">
-                                            sem extrair
-                                          </Selo>
-                                        )}
-                                      </span>
-                                    }
-                                  >
-                                    <p className="line-clamp-2 text-xs text-zinc-500">{m.previa}</p>
-                                    {m.extraidoEm && (
-                                      <p className="text-sm text-zinc-600">
-                                        {conferidasDoMaterial} de {doMaterial.length} conferidas no texto, extraídas em {dataHora(m.extraidoEm)}.
-                                      </p>
-                                    )}
-                                    <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                                      <BotaoComEstimativa
-                                        rotulo={rodando ? "Aguarde a execução em andamento..." : m.extraidoEm ? "Extrair de novo" : "Extrair evidências"}
-                                        estimativa={`no máximo ${formatarUsd(custoMaximoExtracao(m.caracteres))}`}
-                                        detalhe={`Uma chamada ao Claude com o texto inteiro do arquivo. O máximo considera a saída mais longa possível; o normal é bem menos.${m.extraidoEm ? " As evidências desta extração substituem as anteriores deste arquivo." : ""} Você pode parar a qualquer momento.`}
-                                        desabilitado={rodando || !temChave}
-                                        motivoDesabilitado={!temChave ? SEM_CHAVE : undefined}
-                                        acao={iniciarExtracaoMaterial.bind(null, m.id)}
-                                      />
-                                      <span className="ml-auto flex items-center gap-3 py-2 text-sm">
-                                        <a href={`/api/clientes/${id}/materiais/${m.id}`} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
-                                          Abrir
-                                        </a>
-                                        <BotaoExcluirMaterial clienteId={id} materialId={m.id} evidencias={doMaterial.length} />
-                                      </span>
-                                    </div>
-                                  </Cartao>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            ),
-          },
           {
             ancora: "evidencias",
             nome: "Evidências",
@@ -926,45 +674,5 @@ function Fonte({
       </summary>
       <div className="space-y-4 border-t border-zinc-200 px-4 py-4">{children}</div>
     </details>
-  );
-}
-
-function tamanhoTexto(caracteres: number) {
-  return caracteres < 1000 ? `${caracteres} caracteres` : `${Math.round(caracteres / 1000)} mil caracteres`;
-}
-
-// Um campo da ficha: rótulo pequeno em cima, valor embaixo, num cartão.
-function Linha({ rotulo, valor, largo }: { rotulo: string; valor: string | null; largo?: boolean }) {
-  return (
-    <div className={`rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 ${largo ? "sm:col-span-2" : ""}`}>
-      <dt className="text-xs text-zinc-500">{rotulo}</dt>
-      <dd className={`mt-0.5 text-sm whitespace-pre-line ${valor ? "text-zinc-900" : "text-zinc-400"}`}>{valor ?? "Não informado"}</dd>
-    </div>
-  );
-}
-
-function Campo({
-  nome,
-  rotulo,
-  valor,
-  multilinha,
-  obrigatorio,
-}: {
-  nome: string;
-  rotulo: string;
-  valor: string | null;
-  multilinha?: boolean;
-  obrigatorio?: boolean;
-}) {
-  const classe = "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm";
-  return (
-    <label className="block space-y-1">
-      <span className="text-sm font-medium">{rotulo}</span>
-      {multilinha ? (
-        <textarea name={nome} rows={3} defaultValue={valor ?? ""} className={classe} />
-      ) : (
-        <input name={nome} defaultValue={valor ?? ""} required={obrigatorio} className={classe} />
-      )}
-    </label>
   );
 }

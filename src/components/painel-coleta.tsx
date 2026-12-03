@@ -227,7 +227,7 @@ export function PainelColeta({
         </ul>
         <p className="text-sm text-zinc-500">
           Os anúncios ativos do cliente e dos concorrentes do cadastro, até {meta.anunciosPorAnunciante} de cada, lidos da página do
-          Facebook que o Claude encontrou. Os vídeos vêm com a fala transcrita, que é onde está o gancho. Para mudar a lista, edite os concorrentes na pasta Cliente, aba Dados, e busque as fontes de
+          Facebook que o Claude encontrou. Os vídeos vêm com a fala transcrita, que é onde está o gancho. Para mudar a lista, edite os concorrentes na página do cliente, aba Dados, e busque as fontes de
           novo. Para escolher anunciantes pelo ranking do nicho, use a descoberta, mais abaixo.
         </p>
       </>
