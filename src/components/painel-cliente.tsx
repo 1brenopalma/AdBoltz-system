@@ -346,16 +346,23 @@ export function PainelCliente({
           <div className="relative">
           <ul
             ref={grade}
-            className={`relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3 largo:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
+            // Sem espaço vertical na grade: cada cartão ocupa 5 linhas dela (subgrid) e o vão entre fileiras é o pb-4 do li.
+            className={`relative grid gap-x-4 gap-y-0 sm:grid-cols-2 lg:grid-cols-3 largo:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
             // Antes da primeira medida (a página vem do servidor sem saber as colunas), um corte aproximado.
             style={recolhido ? { maxHeight: corte ? (sobra > 0 ? corte.altura : undefined) : "36rem" } : undefined}
           >
             {visiveis.map((p, indice) => (
-              <li key={p.id} inert={recolhido && sobra > 0 && corte !== null && indice >= corte.colunas * FILEIRAS_A_MOSTRA}>
-                {/* Estrutura fixa (D76, 2026-12-03): todos os cartões normais com a mesma altura, e as propostas iguais
-                    entre si; nenhum estica para acompanhar o vizinho (o li estica, o cartão não). */}
+              // Alinhamento por fileira (D77, 2026-12-03): cada cartão ocupa 5 linhas da grade do Público (nome, resumo, linha
+              // fina, selos, faixa da proposta) e os filhos usam subgrid, então cada parte tem a altura da maior daquela
+              // fileira. Fileira sem selos quebrados fica com uma linha de selos; se um quebra, os vizinhos acompanham.
+              // O cartão normal ocupa só as 4 primeiras: não estica até a faixa de Aprovar e Descartar da proposta vizinha.
+              <li
+                key={p.id}
+                inert={recolhido && sobra > 0 && corte !== null && indice >= corte.colunas * FILEIRAS_A_MOSTRA}
+                className="row-span-5 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 pb-4"
+              >
                 <div
-                  className={`flex flex-col rounded-2xl border bg-white transition-colors ${
+                  className={`grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-2xl border bg-white transition-colors ${p.proposta ? "row-span-5" : "row-span-4"} ${
                     aberto?.tipo === "persona" && aberto.id === p.id
                       ? "border-sky-500 ring-1 ring-sky-500"
                       : p.proposta
@@ -363,14 +370,18 @@ export function PainelCliente({
                         : "border-zinc-200 hover:border-zinc-400"
                   } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
                 >
-                  <button type="button" onClick={() => setAberto({ tipo: "persona", id: p.id })} className="flex flex-col rounded-2xl p-3.5 text-left">
-                    <span className="flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAberto({ tipo: "persona", id: p.id })}
+                    className="row-span-4 grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-subgrid gap-x-3 gap-y-0 rounded-2xl p-3.5 text-left"
+                  >
+                    <span className="row-span-2">
                       <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={56} />
-                      <span className="flex min-w-0 flex-1 flex-col pt-0.5">
-                        {/* Nome numa linha; as contagens, pequenas e em cinza, no canto superior direito. */}
-                        <span className="flex items-baseline gap-2">
-                          <span className="min-w-0 flex-1 truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
-                          <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
+                    </span>
+                    {/* Nome numa linha; as contagens, pequenas e em cinza, no canto superior direito. */}
+                    <span className="flex items-baseline gap-2 pt-0.5">
+                      <span className="min-w-0 flex-1 truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
+                      <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
                         <span
                           className="inline-flex items-center gap-1"
                           title={`${p.evidencias.length} ${p.evidencias.length === 1 ? "evidência ligada" : "evidências ligadas"}, ${p.apoio.publico} do público`}
@@ -382,15 +393,13 @@ export function PainelCliente({
                           <IconeCopy className="h-3.5 w-3.5" />
                           {p.conceitos}
                         </span>
-                          </span>
-                        </span>
-                        {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
-                        <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
                       </span>
                     </span>
-                    {/* Só os selos, sempre com texto (D77, 2026-12-03): quebram em no máximo 2 linhas, e o espaço das 2 é
-                        reservado em todos os cartões, para a altura não variar. */}
-                    <span className="mt-3 flex h-[3.125rem] flex-wrap content-start items-start gap-1.5 overflow-hidden border-t border-zinc-200 pt-2.5 box-content">
+                    {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
+                    <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
+                    <span aria-hidden className="col-span-full mt-3 mb-2.5 border-t border-zinc-200" />
+                    {/* Só os selos, sempre com texto (D77): quebram de linha quando não cabem. */}
+                    <span className="col-span-full flex flex-wrap content-start items-start gap-1.5">
                       <SeloForca forca={p.forca} />
                       {p.hipotese && <SeloHipotese />}
                       {p.proposta && (
