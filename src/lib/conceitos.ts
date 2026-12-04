@@ -119,7 +119,10 @@ const ConceitoProposto = z.object({
       consciencia: z.enum(NIVEIS_CONSCIENCIA),
       angulo: z.string().describe("A ideia central do criativo, em uma frase."),
       situacao: z.string().describe("A situação real que a persona vive, em uma frase: um momento concreto, não um resumo do problema."),
-      provaAMostrar: z.string().describe("O que se vê ou se prova no anúncio: uma demonstração, um número das evidências ou um caso."),
+      // D78: uma cena e no máximo um fato; a lista de itens virava lista no roteiro.
+      provaAMostrar: z
+        .string()
+        .describe("O que se vê ou se prova no anúncio: UMA cena (o que a pessoa vê ou vive) e no máximo UM fato da oferta. Nunca uma lista de itens, recursos ou do que o pacote inclui."),
       falaQueAbre: z.string().describe("A fala literal do público que ancora o conceito, copiada da evidência sem mudar palavras. Texto vazio se nenhuma servir."),
       falaQueAbreEvidencia: z.string().describe("O código da evidência de onde a fala foi copiada (E1, E2...). Texto vazio se não houver fala."),
       portaVoz: z.string().describe("Quem fala em primeira pessoa no anúncio: dono, especialista, funcionário, cliente encenado ou pessoa comum."),
@@ -156,7 +159,7 @@ Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e
 - Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
 - Estrutura narrativa (só vídeo): escolha para cada criativo a estrutura da lista ESTRUTURAS NARRATIVAS que melhor entrega aquela mensagem (campo estrutura). A estrutura é a forma do conceito: o que acontece no vídeo depois do gancho. Escolha pelo "quando usar" de cada uma.
 - Conceitos diferentes de verdade: a Meta trata como um anúncio só os criativos que só mudam o gancho. Respeite os limites de variedade da seção PEDIDO (motivos, estruturas, forma do CTA e mecanismo do gancho principal).
-- Cada conceito diz quem fala (portaVoz, em primeira pessoa), que situação real a persona vive (situacao), o que se vê ou se prova (provaAMostrar) e, quando houver, a fala literal do público que o ancora (falaQueAbre, copiada da evidência sem mudar palavras, com o código dela). Esses campos não dependem do formato.
+- Cada conceito diz quem fala (portaVoz, em primeira pessoa), que situação real a persona vive (situacao), o que se vê ou se prova (provaAMostrar: uma cena e no máximo um fato, nunca lista de itens) e, quando houver, a fala literal do público que o ancora (falaQueAbre, copiada da evidência sem mudar palavras, com o código dela). Esses campos não dependem do formato.
 - Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Em vídeo, sugira só formatos compatíveis com a estrutura escolhida: os que usam a estrutura do conceito, ou os de forma própria que combinam com ela (a lista de formatos diz). Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
 - Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
 Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.

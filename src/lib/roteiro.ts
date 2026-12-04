@@ -17,6 +17,7 @@ import {
   execucoes,
   lotes,
   metodos,
+  personas,
   roteiros,
   type Conceito,
 } from "@/db/schema";
@@ -27,7 +28,9 @@ import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { aberturaComRotulo, CHAVES_MECANISMO, MECANISMOS, normalizarMecanismo, PALAVRAS_MAX_ROTULO, type Mecanismo } from "@/lib/mecanismos";
 import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato, REFERENCIAS_PARA_FIRMAR } from "@/lib/formato-anuncio";
-import { blocoReferencias, blocoReferenciasEnxuto, listarReferencias, referenciasDoRoteiro } from "@/lib/referencia";
+import { blocoExemplares, blocoReferencias, blocoReferenciasEnxuto, exemplaresDoRoteiro, listarReferencias, REFERENCIA, referenciasDoRoteiro } from "@/lib/referencia";
+import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
+import { ESQUELETO_PADRAO } from "@/lib/esqueletos-iniciais";
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
 import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
@@ -52,13 +55,18 @@ export const ESCRITA = {
   reservaMinimaUsd: 0.2,
   palavrasMaxGancho: 20,
   palavrasMaxTituloEstatico: 8,
+  // Pedido "corrido" (D78): a etapa 1 escreve só o texto falado; a etapa 2, de edição, é do Sonnet.
+  maxTokensCorrido: 4000,
+  modeloEdicao: "claude-sonnet-5-5",
   // Versão do pedido do redator nas execuções novas (D74, item 10). "atual" é o pedido de antes, guardado como versão;
   // execução sem `pedido` em parametros (anterior à D74) roda com ele. Fica "atual" até o teste às cegas (item 11)
   // decidir; se o enxuto ganhar, vira "enxuto" (pedido do Breno, 2026-12-02).
   pedidoPadrao: "atual" as VersaoPedido,
 };
 
-export type VersaoPedido = "atual" | "enxuto";
+// "corrido" (D78): alternativa ao "atual" em duas etapas (texto corrido pelo Opus, edição pelo Sonnet); só para vídeo.
+// Estático e carrossel pedidos como "corrido" saem pelo "atual".
+export type VersaoPedido = "atual" | "enxuto" | "corrido";
 
 export const SaidaRoteiro = z.object({
   ganchos: z
@@ -91,7 +99,10 @@ export const SaidaRoteiro = z.object({
     .describe("Todo número do texto que não está escrito nos fatos e sai de uma conta com eles (soma, taxa sobre um valor, total, diferença). Lista vazia se não houver."),
   duvidas: z.array(z.string()).describe("O que faltou de fato da oferta ou precisa ser confirmado."),
 });
-export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro>;
+// `corrido` (D78): o texto da etapa 1 e as mudanças da edição, guardados junto do roteiro escrito pelo pedido "corrido".
+export type ConteudoRoteiro = z.infer<typeof SaidaRoteiro> & {
+  corrido?: { ganchos: string[]; texto: string; mudancas: MudancaEdicao[] };
+};
 
 // Pedido enxuto (D74, item 10): os mesmos campos, com as regras de forma ditas uma vez aqui (gancho falado, mecanismos,
 // gancho visual, dúvidas) em vez de no texto de sistema e no método. Lê-se com o mesmo SaidaRoteiro.
@@ -123,6 +134,68 @@ const SaidaRoteiroEnxuta = SaidaRoteiro.extend({
 // Texto de sistema do pedido enxuto. Os princípios de escrita vêm do método (bloco Escrita, v9).
 const SISTEMA_ENXUTO = `Você é redator sênior de uma agência de anúncios para Meta Ads no Brasil. Escreve UM anúncio por vez, a partir de uma ideia já aprovada pelo diretor de criação: pessoa, público, ângulo, promessa e formato vêm dela e não mudam.
 O pedido traz, nesta ordem: a ideia; o formato, com as partes e o tamanho; os roteiros de referência, que são o guia principal; os padrões do formato; o que pode e o que não pode ser afirmado; e o que a pesquisa traz desta ideia.`;
+
+// ---------- Pedido "corrido" (D78) ----------
+// Duas etapas. Etapa 1 (Opus): o redator escreve o vídeo como vai ser falado, texto corrido, com poucas regras e uma
+// entrada enxuta (a pessoa inteira, a ideia curta, a voz do público, os fatos escolhidos e as exemplares). Etapa 2
+// (Sonnet): o editor divide o texto nas partes do esqueleto do formato, monta cena, legenda, fatos e dúvidas, e só mexe
+// no trecho que quebra uma regra, listando cada mudança. Depois, a checagem de sempre.
+
+const SaidaCorrida = z.object({
+  ganchos: z.array(z.string()).describe("Exatamente 3 ganchos falados, cada um com no máximo 20 palavras. Os 3 abrem o mesmo texto."),
+  texto: z
+    .string()
+    .describe(
+      "O resto do vídeo, do fim do gancho até o CTA, em texto corrido: só o que a pessoa fala, do jeito que vai gravar. Sem rótulos de partes, sem títulos, sem direção de cena, sem lista. Parágrafos separados por linha em branco quando a fala muda de rumo.",
+    ),
+});
+type TextoCorrido = z.infer<typeof SaidaCorrida>;
+
+const SaidaEdicao = SaidaRoteiroEnxuta.extend({
+  ganchos: z
+    .array(z.string())
+    .describe("Os 3 ganchos do redator, copiados como estão. Só mude o que quebra uma regra (e liste em mudancas)."),
+  partes: z
+    .array(z.object({ rotulo: z.string(), falas: z.array(z.string()) }))
+    .describe(
+      "As partes pedidas, na ordem e com os rótulos exatos. Em falas, os trechos do texto do redator copiados como estão, um item por trecho (pode ter várias frases). Cada palavra do texto vai para uma parte: nada se acrescenta, nada se tira. Parte opcional que o texto não tem fica fora.",
+    ),
+  mudancas: z
+    .array(
+      z.object({
+        antes: z.string().describe("O trecho como o redator escreveu, copiado do texto."),
+        depois: z.string().describe("O trecho como ficou."),
+        regra: z.string().describe("A regra que o trecho quebrava."),
+      }),
+    )
+    .describe("Cada mudança no texto do redator, com a regra que ela resolve. Lista vazia se nada quebrou regra."),
+});
+
+export type MudancaEdicao = { antes: string; depois: string; regra: string };
+
+const SISTEMA_CORRIDO = `Você é redator de anúncios em vídeo para Meta Ads no Brasil. Escreve o que a pessoa vai falar na gravação: texto corrido, em fala, como se já estivesse gravando. Sem rótulos de partes, sem lista, sem direção de cena.
+Poucas regras, todas obrigatórias:
+- Não invente fato da oferta (preço, taxa, parcela, prazo, o que inclui, garantia, condição, resultado prometido, qualquer número sobre o produto): só os fatos que o pedido traz.
+- Não prometa nem sugira o que os fatos não confirmam, nem nada da lista "não afirme".
+- Os 3 ganchos abrem o mesmo texto: depois de qualquer um deles, o texto continua bem.
+- Soe como gente falando. Imite o ritmo, o tamanho das frases e o jeito de falar dos roteiros exemplares, quando o pedido trouxer.
+- Cada gancho tem no máximo 20 palavras.
+- Nunca apresente como depoimento real uma fala que não existe.`;
+
+const SISTEMA_EDICAO = `Você é o editor de roteiros de uma agência de anúncios para Meta Ads no Brasil. Recebe um roteiro de vídeo já escrito pelo redator, em texto corrido (3 ganchos e o texto), e o prepara para a gravação. Você não reescreve: o texto é do redator.
+O que fazer:
+1. Divida o texto nas partes pedidas, na ordem e com os rótulos exatos, copiando as palavras como estão. Cada palavra do texto vai para uma parte; nada se acrescenta, nada se tira. Parte opcional que o texto não tem fica fora. Se o texto não tiver nada para uma parte obrigatória, ponha nela o trecho que mais se aproxima e diga nas dúvidas.
+2. Monte a direção de cena (uma linha por trecho falado: cena, texto na tela e som; na do primeiro gancho, um gancho visual), a legenda do anúncio (título e texto principal, escritos por você), a mecânica e o mecanismo de cada gancho, os fatos da oferta usados com o código (IF1...), as contas e as dúvidas.
+3. Confira o texto contra as regras fixas abaixo, o método da agência, as regras e o compliance do cliente e os fatos do pedido. Só mude o trecho que quebra uma regra, com a menor mudança que resolve, e liste cada mudança em mudancas (trecho antes, trecho depois, regra). Não reescreva, não "melhore", não corte e não acrescente o que não quebra regra: gosto, ritmo e escolha de palavras são do redator. Na dúvida, não mude e escreva a dúvida.
+Regras fixas:
+- Fato da oferta só dos fatos do pedido; nada do "não afirme" nem do "a confirmar". Fato que não está nos fatos sai do texto e vai para as dúvidas.
+- Preço vai sempre com a condição dele, em qualquer parte, inclusive nos ganchos.
+- Cada gancho começa com frase falada, com verbo, nunca com o rótulo do assunto seguido da frase (dois-pontos, vírgula ou travessão), e tem no máximo ${ESCRITA.palavrasMaxGancho} palavras.
+- No texto que vai ao ar (ganchos, falas, texto na tela e legenda), nunca as palavras ${PALAVRAS_QUE_REPROVAM.join(" e ")}: são termos internos da agência.
+- Valor com centavos não vai na fala; se o texto precisar dele, fica na legenda.
+- Pergunta ou objeção cuja resposta depende de algo a confirmar sai do texto.
+O método da agência foi escrito para quem escreve: use-o só para achar regra quebrada, nunca como pedido de reescrita.`;
+
 
 // A regra "produto ou categoria no início do gancho" saiu na D70 (decisão do Breno).
 // Em todo item, a explicação vem antes do veredito (D69, pedido do Breno): o modelo escreve na ordem do esquema e,
@@ -255,6 +328,17 @@ export function montarTexto(formato: string, c: ConteudoRoteiro): string {
     `**Fatos usados**\n${c.fatosUsados.length ? c.fatosUsados.map((f) => `- ${f.fato} (${f.evidencia})`).join("\n") : "- Nenhum"}`,
   );
   if (c.duvidas.length) notas.push(`**Dúvidas**\n${c.duvidas.map((d) => `- ${d}`).join("\n")}`);
+  // Pedido "corrido" (D78): o que a edição mudou e o texto do redator como veio.
+  if (c.corrido) {
+    notas.push(
+      `**Mudanças da edição**\n${
+        c.corrido.mudancas.length
+          ? c.corrido.mudancas.map((m) => `- "${m.antes}" virou "${m.depois}" (${m.regra})`).join("\n")
+          : "- Nenhuma: o texto do redator ficou como veio."
+      }`,
+    );
+    notas.push(`**Texto do redator, antes da edição**\n${c.corrido.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\n${c.corrido.texto.trim()}`);
+  }
   return `${partes.join("\n\n")}\n\n${notas.join("\n\n")}\n`;
 }
 
@@ -421,7 +505,53 @@ function checarPorCodigo(
         ? `${numeros.length} número(s), todos nas evidências${calculados.size ? `, nos fatos ou em conta conferida` : ""}.`
         : "Nenhum número no texto.",
   });
+  // Pedido "corrido" (D78): a edição só podia mexer no que listou.
+  const edicao = conferirEdicao(c);
+  if (edicao) itens.push(edicao);
   return itens;
+}
+
+// Palavras do texto, sem pontuação, para comparar o texto do redator com o editado.
+function palavrasDe(t: string): string[] {
+  return t
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+// Quantas palavras diferem entre duas sequências (as que sobram fora da maior sequência comum).
+function palavrasDiferentes(a: string[], b: string[]): number {
+  let anterior = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const atual = [0];
+    for (let j = 1; j <= b.length; j++) atual[j] = a[i - 1] === b[j - 1] ? anterior[j - 1] + 1 : Math.max(anterior[j], atual[j - 1]);
+    anterior = atual;
+  }
+  return a.length + b.length - 2 * anterior[b.length];
+}
+
+// Confere, por código, que o texto editado é o do redator com as mudanças listadas e nada mais (D78). Só avisa.
+function conferirEdicao(c: ConteudoRoteiro): ItemChecagem | null {
+  if (!c.corrido) return null;
+  let esperado = [...c.corrido.ganchos, c.corrido.texto].join("\n");
+  let semTrecho = 0;
+  for (const m of c.corrido.mudancas) {
+    if (m.antes && esperado.includes(m.antes)) esperado = esperado.replace(m.antes, m.depois);
+    else semTrecho++;
+  }
+  const editado = [...c.ganchos, ...falasDepoisDosGanchos(c)].join("\n");
+  const diferentes = palavrasDiferentes(palavrasDe(esperado), palavrasDe(editado));
+  const n = c.corrido.mudancas.length;
+  if (diferentes === 0) {
+    return { regra: "Edição mexeu só no que listou", ok: true, detalhe: n ? `${n} mudança(s) listada(s), nada além.` : "O texto do redator ficou como veio." };
+  }
+  return {
+    regra: "Edição mexeu só no que listou",
+    ok: true,
+    aviso: true,
+    detalhe: `${diferentes} palavra(s) diferentes do texto do redator fora das mudanças listadas${semTrecho ? ` (${semTrecho} mudança(s) com o trecho de antes fora do texto)` : ""}. Compare com o texto do redator no fim do documento.`,
+  };
 }
 
 function itensDaChecagemClaude(s: z.infer<typeof SaidaChecagem>, temCompliance: boolean, comProduto = false): ItemChecagem[] {
@@ -499,7 +629,15 @@ type Contexto = {
   // Pedido enxuto (D74, item 10): texto de sistema curto e as frases literais do público que a análise separou.
   sistemaEnxuto: Anthropic.TextBlockParam[];
   frases: { frase: string; evidencia: string; tema: string }[];
+  // Pedido "corrido" (D78): o sistema das duas etapas, cada evidência da análise pelo código e as personas do cliente
+  // com as falas ligadas e a marca de hipótese.
+  sistemaCorrido: Anthropic.TextBlockParam[];
+  sistemaEdicao: Anthropic.TextBlockParam[];
+  evidenciaInfo: Map<string, EvidenciaInfo>;
+  personas: Map<string, { persona: typeof personas.$inferSelect; falas: EvidenciaInfo[]; hipotese: boolean }>;
 };
+
+type EvidenciaInfo = { id: string; fonte: string; trecho: string };
 
 // O gancho do Breno vale para o conceito enquanto o começo do gancho dele for esse gancho (se o Breno trocar o começo
 // do gancho no cartão, o conceito volta à regra de sempre).
@@ -589,9 +727,11 @@ async function montarContexto(
   const linhasEv: string[] = [];
   const evidenciaPorCodigo = new Map<string, string>();
   const trechoPorCodigo = new Map<string, string>();
+  const evidenciaInfo = new Map<string, EvidenciaInfo>();
   for (const [codigo, id] of Object.entries(conteudo.codigos)) {
     const e = porId.get(id);
     if (!e) continue;
+    evidenciaInfo.set(codigo, { id: e.id, fonte: e.fonte, trecho: e.trecho });
     const linha = `[${codigo}] ${e.fonte} | ${e.titulo ?? ""} | ${e.url}\n${e.trecho}`;
     linhasEv.push(linha);
     evidenciaPorCodigo.set(codigo, linha);
@@ -649,6 +789,48 @@ async function montarContexto(
       cache_control: { type: "ephemeral" },
     },
   ];
+  // Pedido "corrido" (D78): sistema curto do redator; o da edição leva o método (Vale para os dois + Escrita) e as
+  // regras do cliente, em cache entre os roteiros do lote.
+  const sistemaCorrido: Anthropic.TextBlockParam[] = [
+    {
+      type: "text",
+      text: [SISTEMA_CORRIDO, `Anunciante: ${cliente?.nome}${cliente?.descricao ? `. O que vende: ${cliente.descricao}` : ""}`].join("\n\n"),
+    },
+  ];
+  const sistemaEdicao: Anthropic.TextBlockParam[] = [
+    { type: "text", text: SISTEMA_EDICAO },
+    {
+      type: "text",
+      text: [
+        "# MÉTODO DA AGÊNCIA",
+        metodoParaEscrita(mGlobal),
+        "# REGRAS DESTE CLIENTE",
+        mCliente?.texto?.trim() || "Nenhuma regra específica cadastrada.",
+        compliance ? `# COMPLIANCE DESTE CLIENTE (obrigatório, vale acima do método)\n${compliance}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+  // Personas do cliente com as falas ligadas (as de compra primeiro) e a marca de hipótese, pela regra da tela.
+  const listaPersonas = await db.select().from(personas).where(eq(personas.clienteId, lote.clienteId));
+  const faltam = [...new Set(listaPersonas.flatMap((p) => [...p.compraEvidenciaIds, ...p.evidenciaIds]))].filter((id) => !porId.has(id));
+  const extras = faltam.length ? await db.select().from(evidencias).where(inArray(evidencias.id, faltam)) : [];
+  const todasEv = new Map([...lista, ...extras].map((e) => [e.id, e]));
+  const personasCtx: Contexto["personas"] = new Map(
+    listaPersonas.map((p) => [
+      p.id,
+      {
+        persona: p,
+        falas: [...new Set([...p.compraEvidenciaIds, ...p.evidenciaIds])]
+          .map((id) => todasEv.get(id))
+          .filter((e): e is NonNullable<typeof e> => Boolean(e))
+          .map((e) => ({ id: e.id, fonte: e.fonte, trecho: e.trecho })),
+        hipotese: ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (id) => todasEv.get(id)?.fonte)),
+      },
+    ]),
+  );
   const frases = (conteudo.frases ?? [])
     .filter((f) => f.literal && !f.contraCliente)
     .map((f) => ({ frase: f.frase, evidencia: f.evidencia, tema: f.tema }));
@@ -667,6 +849,10 @@ async function montarContexto(
       ganchoFixo: (lote.pedido as { ganchoFixo?: string | null } | null)?.ganchoFixo?.trim() || null,
       sistemaEnxuto,
       frases,
+      sistemaCorrido,
+      sistemaEdicao,
+      evidenciaInfo,
+      personas: personasCtx,
     },
     clienteId: lote.clienteId,
   };
@@ -883,6 +1069,239 @@ function pedidoEnxuto(
     .join("\n\n");
 }
 
+// ---------- Pedido "corrido" (D78): montagem ----------
+
+const MAX_FALAS_CORRIDO = 5;
+const MAX_FALAS_TOM = 2;
+const CARACTERES_FALA = 500;
+
+export function usaCorrido(pedido: VersaoPedido | undefined, d: Pick<Conceito, "midia">): boolean {
+  return pedido === "corrido" && d.midia.startsWith("video");
+}
+
+// Partes do pedido "corrido": sempre o esqueleto do formato, nunca a estrutura do conceito (D78).
+function partesDoCorrido(formato: FormatoAnuncio | null): Parte[] {
+  return partesDoFormato(formato) ?? ESQUELETO_PADRAO;
+}
+
+// As partes que a checagem "Estrutura completa" espera: as do esqueleto do formato no roteiro do pedido "corrido".
+function partesEsperadas(d: Conceito, estrutura: Estrutura | null, formato: FormatoAnuncio | null, c: ConteudoRoteiro): Parte[] {
+  return c.corrido ? partesDoCorrido(formato) : partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formato));
+}
+
+// Texto do item da ficha sem a nota de conferência do cadastro ("no original consta ...", que vira dúvida) e com a marca
+// de valor com centavos (não vai na fala).
+function limparItemDaFicha(texto: string): { texto: string; nota: string | null; centavos: boolean } {
+  const notas: string[] = [];
+  const limpo = texto
+    .replace(/\s*\(([^()]*?\b(?:no original|consta|conferir|confirmar|verificar|revisar)\b[^()]*)\)/giu, (_, n: string) => {
+      notas.push(n.trim());
+      return "";
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+  return { texto: limpo, nota: notas.length ? notas.join("; ") : null, centavos: /R\$\s?\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/.test(limpo) };
+}
+
+// Fatos da oferta do pedido "corrido" (D78, item 1d): os da ligação e, à parte, os outros que podem ser prometidos
+// ("no máximo um destes"), com a mesma numeração IF1... da checagem; e o que não pode ser afirmado. As notas de
+// conferência saem do texto e voltam como dúvidas do roteiro.
+function fatosCorridos(d: Conceito, ficha: Contexto["ficha"]): { texto: string; notas: string[] } | null {
+  const produto = d.produtoId ? ficha.produtos.find((p) => p.id === d.produtoId) : null;
+  if (!produto) return null;
+  const doProduto = ficha.itens.filter((i) => i.produtoId === produto.id || !i.produtoId);
+  const pode = doProduto.filter((i) => podePrometer(i));
+  const naoPrometer = doProduto.filter((i) => i.tipo === "nao_prometer");
+  const aConfirmar = doProduto.filter((i) => i.tipo !== "nao_prometer" && !podePrometer(i));
+  const nome = (t: string) => TIPOS_ITEM[t as TipoItem]?.nome ?? t;
+  const daLigacao = new Set(Array.isArray(d.ligacaoItens) ? (d.ligacaoItens as string[]) : []);
+  const notas: string[] = [];
+  const linha = (i: ItemNaTela, n: number) => {
+    const { texto, nota, centavos } = limparItemDaFicha(i.texto);
+    if (nota) notas.push(`IF${n + 1} (${nome(i.tipo)}: ${texto}): o cadastro traz a nota "${nota}". Confirmar com o cliente.`);
+    return `- [IF${n + 1}] ${nome(i.tipo)}: ${texto}${centavos ? " (valor com centavos: não diga na fala; se precisar, fica para a legenda)" : ""}`;
+  };
+  const numerados = pode.map((i, n) => ({ i, n }));
+  const escolhidos = numerados.filter(({ i }) => daLigacao.has(i.id));
+  const outros = numerados.filter(({ i }) => !daLigacao.has(i.id));
+  const texto = [
+    "O QUE PODE SER DITO DA OFERTA",
+    `Produto: ${produto.nome}`,
+    d.ligacao ? `Por que ele atende esta pessoa: ${d.ligacao}` : "",
+    "Fatos escolhidos para este anúncio (fato da oferta só destes; cite o código):",
+    ...(escolhidos.length ? escolhidos.map(({ i, n }) => linha(i, n)) : ["- Nenhum escolhido."]),
+    outros.length ? `Pode usar no máximo um destes:\n${outros.map(({ i, n }) => linha(i, n)).join("\n")}` : "",
+    naoPrometer.length ? `Não afirme nem sugira:\n${naoPrometer.map((i) => `- ${limparItemDaFicha(i.texto).texto}`).join("\n")}` : "",
+    aConfirmar.length ? `A confirmar (não afirme):\n${aConfirmar.map((i) => `- ${nome(i.tipo)}: ${limparItemDaFicha(i.texto).texto}`).join("\n")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return { texto, notas };
+}
+
+// A pessoa inteira (D78, item 1a). Conceito antigo, sem persona ligada: o nome e o público do conceito.
+function blocoPessoa(ctx: Contexto, d: Conceito): string {
+  const p = d.personaId ? ctx.personas.get(d.personaId)?.persona : undefined;
+  if (!p) {
+    return ["A PESSOA", d.persona ? `Quem é: ${d.persona}` : "", `Neste anúncio: ${d.publico}`, `Nível de consciência: ${d.consciencia}`].filter(Boolean).join("\n");
+  }
+  return [
+    "A PESSOA",
+    p.nomeFicticio ? `Nome: ${p.nomeFicticio} (para você imaginar a pessoa; não precisa entrar no texto)` : "",
+    `Em uma frase: ${p.nome}`,
+    `Quem é: ${p.quem}`,
+    `O que quer: ${p.quer}`,
+    `O que trava: ${p.trava}`,
+    p.gatilho ? `Gatilho de compra: ${p.gatilho}` : "",
+    `Nível de consciência: ${p.consciencia}${d.consciencia && d.consciencia !== p.consciencia ? ` (neste anúncio: ${d.consciencia})` : ""}`,
+    d.publico ? `Neste anúncio, quem exatamente: ${d.publico}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// A ideia, curta (D78, item 1b).
+function blocoIdeia(ctx: Contexto, d: Conceito): string {
+  const mecanismo = normalizarMecanismo(d.tipoGancho);
+  const forma = d.formaCta ? FORMAS_CTA[d.formaCta as FormaCta] : null;
+  const fixo = ganchoFixoDe(ctx, d);
+  return [
+    "A IDEIA",
+    `Ângulo: ${d.angulo}`,
+    `Promessa: ${d.promessa}`,
+    d.situacao ? `A cena: ${d.situacao}` : "",
+    d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
+    d.provaAMostrar ? `Ideia de prova, não lista: ${d.provaAMostrar}` : "",
+    fixo
+      ? `Primeiro gancho: exatamente esta frase, palavra por palavra: "${fixo}". Os outros dois abrem o mesmo texto de outros jeitos.`
+      : `Primeiro gancho: parta desta ideia, ajustando as palavras: "${d.inicioGancho}".${mecanismo ? ` Jeito de abrir: ${MECANISMOS[mecanismo].nome} (${MECANISMOS[mecanismo].descricao}).` : ""}`,
+    forma ? `Como fecha: ${forma.nome} (${forma.descricao}).` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// A voz do público (D78, item 1c). Persona com evidência: as falas literais do público das evidências de base do
+// conceito e as ligadas à persona, até 5. Persona hipótese: nenhuma fala como dela; até 2 falas gerais, só para tom.
+function blocoVoz(ctx: Contexto, d: Conceito): string {
+  const pessoa = d.personaId ? ctx.personas.get(d.personaId) : undefined;
+  const doConceito = [d.falaQueAbreEvidencia ?? "", ...((d.evidencias as string[]) ?? [])]
+    .map((k) => ctx.evidenciaInfo.get(k))
+    .filter((e): e is EvidenciaInfo => Boolean(e));
+  const vistas = new Set<string>();
+  const falas = [...doConceito, ...(pessoa?.falas ?? [])].filter((e) => {
+    if (e.fonte !== "publico" || vistas.has(e.id)) return false;
+    vistas.add(e.id);
+    return true;
+  });
+  const corta = (t: string) => {
+    const s = t.replace(/\s+/g, " ").trim();
+    return s.length > CARACTERES_FALA ? `${s.slice(0, CARACTERES_FALA).trimEnd()}…` : s;
+  };
+  const nunca = "Nunca apresente como depoimento real uma fala que não existe.";
+  if (pessoa?.hipotese) {
+    const tom = falas.slice(0, MAX_FALAS_TOM);
+    return [
+      "A VOZ DO PÚBLICO",
+      `Esta pessoa é hipótese: não há fala dela. A voz sai do que ela quer, do que trava e do gatilho. ${nunca}`,
+      tom.length
+        ? `Falas de outro público, só para tom, nunca como depoimento nem como fala desta pessoa:\n${tom.map((f) => `- "${corta(f.trecho)}"`).join("\n")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  const lista = falas.slice(0, MAX_FALAS_CORRIDO);
+  if (!lista.length) return `A VOZ DO PÚBLICO\nNenhuma fala literal do público ligada a esta pessoa. A voz sai do que ela quer, do que trava e do gatilho. ${nunca}`;
+  return [
+    "A VOZ DO PÚBLICO",
+    `Falas literais de quem vive isso (comentários, reclamações, avaliações), copiadas como foram escritas. Use o jeito de falar; pode citar uma como fala de alguém do público. ${nunca}`,
+    ...lista.map((f) => `- "${corta(f.trecho)}"`),
+  ].join("\n");
+}
+
+// O formato (D78, item 1e): nome, como executar, duração e o limite de palavras.
+function blocoFormatoCorrido(d: Conceito, formato: FormatoAnuncio | null): string {
+  const segundos = segundosMaximos(d.duracao);
+  return [
+    "O FORMATO",
+    formato ? `${formato.nome}. Como executar: ${formato.comoExecutar}` : "",
+    d.duracao ? `Duração: ${d.duracao}` : "",
+    segundos
+      ? `Tamanho: depois dos 3 ganchos, no máximo ${Math.floor(segundos * PALAVRAS_POR_SEGUNDO)} palavras (${segundos} s a ${String(PALAVRAS_POR_SEGUNDO).replace(".", ",")} por segundo). Conte antes de entregar; se passar, corte.`
+      : "",
+    `Cada gancho: no máximo ${ESCRITA.palavrasMaxGancho} palavras.`,
+    mesmaPergunta(formato)
+      ? "Ganchos deste formato: os 3 são a MESMA pergunta do público, dita de 3 jeitos. O texto começa pela resposta, sem repetir a pergunta."
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function pedidoCorrido(ctx: Contexto, d: Conceito, instrucao: string | null, formato: FormatoAnuncio | null, apoio: Apoio): string {
+  const fatos = fatosCorridos(d, ctx.ficha);
+  const secoes = [
+    "Escreva este anúncio em vídeo.",
+    blocoPessoa(ctx, d),
+    blocoIdeia(ctx, d),
+    blocoVoz(ctx, d),
+    fatos?.texto ?? "O QUE PODE SER DITO DA OFERTA\nSem produto definido: não afirme nenhum fato da oferta (preço, prazo, o que inclui, garantia, resultado prometido).",
+    ctx.campanha ? `CAMPANHA (oferta e regras deste período)\n${ctx.campanha}` : "",
+    blocoFormatoCorrido(d, formato),
+    blocoExemplares(exemplaresDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem)),
+    "COMO ENTREGAR\nEm ganchos, os 3 ganchos. Em texto, o resto do vídeo, corrido, do jeito que vai ser falado.",
+    instrucao ? `Ajuste pedido pelo Breno nesta versão: ${instrucao}` : "",
+  ];
+  return secoes.filter(Boolean).join("\n\n");
+}
+
+// Etapa 2 (Sonnet): o pedido da edição.
+function paramsEdicao(ctx: Contexto, d: Conceito, formato: FormatoAnuncio | null, bruto: TextoCorrido): Anthropic.MessageCreateParamsNonStreaming {
+  const fixo = ganchoFixoDe(ctx, d);
+  const partes = partesDoCorrido(formato);
+  const conteudo = [
+    [
+      `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}${formato ? `. Formato: ${formato.nome}. Como executar: ${formato.comoExecutar}` : ""}`,
+      "PARTES (na ordem, com estes rótulos exatos):",
+      ...partes.map((p, i) => `${i + 1}. ${p.rotulo}${p.opcional ? " (opcional)" : ""}: ${p.instrucao}`),
+      mesmaPergunta(formato) ? "Os 3 ganchos deste formato são a mesma pergunta dita de 3 jeitos: em mecanismosGanchos, o mesmo mecanismo nos 3." : "",
+      fixo ? `O primeiro gancho é do dono da agência, palavra por palavra ("${fixo}"): não mude.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    fatosCorridos(d, ctx.ficha)?.texto ?? "O QUE PODE SER DITO DA OFERTA\nSem produto definido: o texto não afirma fato da oferta.",
+    ctx.campanha ? `CAMPANHA\n${ctx.campanha}` : "",
+    `ROTEIRO DO REDATOR\n${bruto.ganchos.map((g, i) => `H${i + 1}: ${g}`).join("\n")}\n\nTEXTO:\n${bruto.texto.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return {
+    model: ESCRITA.modeloEdicao,
+    max_tokens: ESCRITA.maxTokensRoteiro,
+    system: ctx.sistemaEdicao,
+    output_config: { effort: "medium", format: zodOutputFormat(SaidaEdicao) },
+    messages: [{ role: "user", content: conteudo }],
+  };
+}
+
+async function editarCorrido(
+  anthropic: Anthropic,
+  ctx: Contexto,
+  d: Conceito,
+  formato: FormatoAnuncio | null,
+  bruto: TextoCorrido,
+  signal?: AbortSignal,
+): Promise<{ conteudo: ConteudoRoteiro; usage: Anthropic.Usage }> {
+  const resposta = await anthropic.messages.create(paramsEdicao(ctx, d, formato, bruto), { signal });
+  const { mudancas, ...resto } = lerJson(resposta, SaidaEdicao);
+  const notas = fatosCorridos(d, ctx.ficha)?.notas ?? [];
+  return {
+    conteudo: { ...resto, duvidas: [...resto.duvidas, ...notas], corrido: { ganchos: bruto.ganchos, texto: bruto.texto, mudancas } },
+    usage: resposta.usage,
+  };
+}
+
 function paramsRoteiro(
   ctx: Contexto,
   d: Conceito,
@@ -892,6 +1311,16 @@ function paramsRoteiro(
   apoio: Apoio,
   pedido: VersaoPedido = "atual",
 ): Anthropic.MessageCreateParamsNonStreaming {
+  // Pedido "corrido" (D78), etapa 1: o texto falado. A etapa 2 é `editarCorrido`.
+  if (usaCorrido(pedido, d)) {
+    return {
+      model: ESCRITA.modelo,
+      max_tokens: ESCRITA.maxTokensCorrido,
+      system: ctx.sistemaCorrido,
+      output_config: { effort: "medium", format: zodOutputFormat(SaidaCorrida) },
+      messages: [{ role: "user", content: pedidoCorrido(ctx, d, instrucao, formato, apoio) }],
+    };
+  }
   if (pedido === "enxuto") {
     return {
       model: ESCRITA.modelo,
@@ -1000,7 +1429,13 @@ export async function previaDoPedido(conceitoId: string, pedido: VersaoPedido, u
   const p = paramsRoteiro(contexto, d, null, estrutura, formatoDe(d), apoio, pedido);
   const sistema = (p.system as Anthropic.TextBlockParam[]).map((b) => b.text).join("\n\n");
   const mensagem = String(p.messages[0].content);
-  return { sistema, mensagem, tokensEntrada: tokensDe(sistema.length + mensagem.length) };
+  // Pedido "corrido" (D78): também a entrada da edição, com um texto do tamanho máximo no lugar do que o redator escreveria.
+  let tokensEdicao: number | null = null;
+  if (usaCorrido(pedido, d)) {
+    const e = paramsEdicao(contexto, d, formatoDe(d), { ganchos: ["", "", ""], texto: "" });
+    tokensEdicao = tokensDe((e.system as Anthropic.TextBlockParam[]).map((b) => b.text).join("").length + String(e.messages[0].content).length) + 400;
+  }
+  return { sistema, mensagem, tokensEntrada: tokensDe(sistema.length + mensagem.length), tokensEdicao };
 }
 
 async function estruturasDosConceitos(lista: Conceito[]): Promise<(d: Conceito) => Estrutura | null> {
@@ -1041,6 +1476,20 @@ async function formatosDosConceitos(): Promise<{ formatoDe: (d: Conceito) => For
 export async function estimarEscrita(loteId: string, quantidade: number, usados: MetodosUsados = {}, pedido: VersaoPedido = ESCRITA.pedidoPadrao) {
   const { contexto } = await montarContexto(loteId, usados);
   const p = PRECOS[ESCRITA.modelo];
+  // Pedido "corrido" (D78): etapa 1 no Opus (sistema curto, pedido de até 2.500 tokens e até 4 exemplares) com saída
+  // curta; etapa 2 no Sonnet (método, regras e o texto), sempre na hora; a checagem de sempre.
+  if (pedido === "corrido") {
+    const s = PRECOS[ESCRITA.modeloEdicao];
+    const t1 = tokensDe(contexto.sistemaCorrido.map((b) => b.text).join("").length) + 2500 + REFERENCIA.exemplaresPorRoteiro * tokensDe(REFERENCIA.caracteresNoPedido);
+    const t2 = tokensDe(contexto.sistemaEdicao.map((b) => b.text).join("").length) + 3000;
+    const etapa1 = (p.entrada * t1 + p.saida * ESCRITA.maxTokensCorrido) / 1e6;
+    const etapa2 = (s.entrada * t2 + s.saida * ESCRITA.maxTokensRoteiro) / 1e6;
+    const dbC = await getDb();
+    const doLoteC = await dbC.select().from(conceitos).where(eq(conceitos.loteId, loteId));
+    const maiorC = Math.max(0, ...doLoteC.map((d) => evidenciasDaChecagem(contexto, d).texto.length));
+    const checagemC = (p.entrada * (tokensDe(maiorC) + 2500) + p.saida * ESCRITA.maxTokensChecagem) / 1e6;
+    return { imediatoMax: quantidade * (etapa1 + etapa2 + checagemC), loteMax: quantidade * (etapa1 / 2 + etapa2 + checagemC) };
+  }
   // Pedido enxuto (D74): sistema curto, mais o dossiê, as frases do público e os fatos de cada roteiro (até 2.500 tokens).
   const tokensSistema =
     pedido === "enxuto"
@@ -1168,7 +1617,7 @@ export async function guardarRoteiroDoChat(conceitoId: string, conteudo: Conteud
   }
   const custo = custoUsd(ESCRITA.modelo, consumo);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesEsperadas(d, estrutura, formatoDe(d), conteudo), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
     ...itensClaude,
     {
       regra: "Escrito no chat",
@@ -1212,7 +1661,7 @@ export async function guardarVersaoEditada(roteiroId: string, conteudo: Conteudo
   const { formatoDe } = await formatosDosConceitos();
   const estrutura = (await estruturasDosConceitos([d]))(d);
   const checagem: ItemChecagem[] = [
-    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
+    ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesEsperadas(d, estrutura, formatoDe(d), conteudo), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
     {
       regra: "Sem checagem pelo Claude",
       ok: true,
@@ -1266,16 +1715,18 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
   const controle = registrarExecucao(execucaoId);
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const { consumo, somar } = criarConsumo();
-  const gasto = () => custoUsd(ESCRITA.modelo, consumo);
+  // Etapa 2 do pedido "corrido" (D78), no Sonnet.
+  const edicao = criarConsumo();
+  const gasto = () => custoUsd(ESCRITA.modelo, consumo) + custoUsd(ESCRITA.modeloEdicao, edicao.consumo);
   const salvar = (extra: Partial<typeof execucoes.$inferInsert> = {}) =>
     db
       .update(execucoes)
       .set({
         custoUsd: gasto(),
-        tokensEntrada: consumo.entrada,
-        tokensSaida: consumo.saida,
-        tokensCacheEscrita: consumo.cacheEscrita,
-        tokensCacheLeitura: consumo.cacheLeitura,
+        tokensEntrada: consumo.entrada + edicao.consumo.entrada,
+        tokensSaida: consumo.saida + edicao.consumo.saida,
+        tokensCacheEscrita: consumo.cacheEscrita + edicao.consumo.cacheEscrita,
+        tokensCacheLeitura: consumo.cacheLeitura + edicao.consumo.cacheLeitura,
         ...extra,
       })
       .where(eq(execucoes.id, execucaoId));
@@ -1303,8 +1754,15 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       registrar("nota", `Escrevendo: "${d.inicioGancho}..."`);
       const estrutura = estruturaDe(d);
       const doFormato = partesDoFormato(formatoDe(d));
+      const corrido = usaCorrido(par.pedido, d);
       if (doFormato) registrar("nota", `Partes do formato ${formatoDe(d)?.nome}: ${doFormato.map((x) => x.rotulo).join(", ")}.`);
-      else if (estrutura) registrar("nota", `Conceito antigo, sem formato: estrutura ${estrutura.nome}.`);
+      else if (estrutura && !corrido) registrar("nota", `Conceito antigo, sem formato: estrutura ${estrutura.nome}.`);
+      if (corrido) {
+        registrar("nota", "Pedido corrido (D78). Etapa 1: o redator (Opus) escreve o texto falado.");
+        if (!exemplaresDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem).length) {
+          registrar("aviso", `O formato ${formatoDe(d)?.nome ?? "do conceito"} não tem roteiro exemplar marcado: o roteiro #${d.ordem} vai sem referência.`);
+        }
+      }
       const stream = anthropic.messages.stream(paramsRoteiro(contexto, d, par.instrucao ?? null, estrutura, formatoDe(d), apoio, par.pedido ?? "atual"), {
         signal: controle.signal,
       });
@@ -1313,7 +1771,18 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       streamAtual = null;
       somar(resposta.usage);
       await salvar();
-      const conteudo = lerJson(resposta, SaidaRoteiro);
+      let conteudo: ConteudoRoteiro;
+      if (corrido) {
+        registrar("nota", "Etapa 2: o editor (Sonnet) divide nas partes do formato, monta cena e legenda e confere as regras.");
+        const editado = await editarCorrido(anthropic, contexto, d, formatoDe(d), lerJson(resposta, SaidaCorrida), controle.signal);
+        edicao.somar(editado.usage);
+        await salvar();
+        conteudo = editado.conteudo;
+        const n = conteudo.corrido?.mudancas.length ?? 0;
+        registrar("nota", n ? `A edição mudou ${n} trecho(s) por regra.` : "A edição não mudou o texto do redator.");
+      } else {
+        conteudo = lerJson(resposta, SaidaRoteiro);
+      }
 
       registrar(
         "nota",
@@ -1324,7 +1793,7 @@ export async function executarEscritaImediata(execucaoId: string): Promise<void>
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estrutura, formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesEsperadas(d, estrutura, formatoDe(d), conteudo), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = gasto() - antes;
@@ -1378,16 +1847,18 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
   const { registrar, aguardar } = criarRegistro(db, execucaoId);
   const lote = criarConsumo(); // tokens da fila, cobrados pela metade
   const checagens = criarConsumo(); // tokens das checagens, preço cheio
-  const gasto = () => custoUsd(ESCRITA.modelo, lote.consumo) / 2 + custoUsd(ESCRITA.modelo, checagens.consumo);
+  const edicao = criarConsumo(); // etapa 2 do pedido "corrido" (D78), no Sonnet, preço cheio
+  const gasto = () =>
+    custoUsd(ESCRITA.modelo, lote.consumo) / 2 + custoUsd(ESCRITA.modelo, checagens.consumo) + custoUsd(ESCRITA.modeloEdicao, edicao.consumo);
   const salvar = (extra: Partial<typeof execucoes.$inferInsert> = {}) =>
     db
       .update(execucoes)
       .set({
         custoUsd: gasto(),
-        tokensEntrada: lote.consumo.entrada + checagens.consumo.entrada,
-        tokensSaida: lote.consumo.saida + checagens.consumo.saida,
-        tokensCacheEscrita: lote.consumo.cacheEscrita + checagens.consumo.cacheEscrita,
-        tokensCacheLeitura: lote.consumo.cacheLeitura + checagens.consumo.cacheLeitura,
+        tokensEntrada: lote.consumo.entrada + checagens.consumo.entrada + edicao.consumo.entrada,
+        tokensSaida: lote.consumo.saida + checagens.consumo.saida + edicao.consumo.saida,
+        tokensCacheEscrita: lote.consumo.cacheEscrita + checagens.consumo.cacheEscrita + edicao.consumo.cacheEscrita,
+        tokensCacheLeitura: lote.consumo.cacheLeitura + checagens.consumo.cacheLeitura + edicao.consumo.cacheLeitura,
         ...extra,
       })
       .where(eq(execucoes.id, execucaoId));
@@ -1402,6 +1873,11 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
     const { formatoDe, apoio } = await formatosDosConceitos();
 
     if (!batchId) {
+      for (const d of lista) {
+        if (usaCorrido(par.pedido, d) && !exemplaresDoRoteiro(apoio.referencias, d.formatoAnuncioId, d.ordem).length) {
+          registrar("aviso", `O formato ${formatoDe(d)?.nome ?? "do conceito"} não tem roteiro exemplar marcado: o roteiro #${d.ordem} vai sem referência.`);
+        }
+      }
       const batch = await anthropic.messages.batches.create({
         requests: lista.map((d) => ({
           custom_id: d.id,
@@ -1442,8 +1918,16 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const msg = r.result.message;
       lote.somar(msg.usage);
       let conteudo: ConteudoRoteiro;
+      const antesEdicao = custoUsd(ESCRITA.modeloEdicao, edicao.consumo);
       try {
-        conteudo = lerJson(msg, SaidaRoteiro);
+        if (usaCorrido(par.pedido, d)) {
+          registrar("nota", `Roteiro #${d.ordem}: etapa 2, o editor (Sonnet) divide nas partes do formato e confere as regras.`);
+          const editado = await editarCorrido(anthropic, contexto, d, formatoDe(d), lerJson(msg, SaidaCorrida), controle.signal);
+          edicao.somar(editado.usage);
+          conteudo = editado.conteudo;
+        } else {
+          conteudo = lerJson(msg, SaidaRoteiro);
+        }
       } catch (e) {
         registrar("aviso", `Roteiro #${d.ordem}: ${mensagemDeErro(e)}`);
         continue;
@@ -1453,14 +1937,14 @@ export async function executarEscritaLote(execucaoId: string): Promise<void> {
       const respChecagem = await anthropic.messages.create(paramsChecagem(contexto, conteudo, d), { signal: controle.signal });
       checagens.somar(respChecagem.usage);
       const checagem = [
-        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesDoRoteiro(d.midia, estruturaDe(d), formatoParaPartes(formatoDe(d))), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
+        ...checarPorCodigo(d.midia, conteudo, `${contexto.corpusFatos}\n${fatosDoProduto(d, contexto.ficha)?.corpus ?? ""}`, partesEsperadas(d, estruturaDe(d), formatoDe(d), conteudo), { duracao: d.duracao, ganchoFixo: ganchoFixoDe(contexto, d), mesmaPergunta: mesmaPergunta(formatoDe(d)) }),
         ...itensDaChecagemClaude(lerJson(respChecagem, SaidaChecagem), Boolean(contexto.compliance), Boolean(fatosDoProduto(d, contexto.ficha))),
       ];
       const custoDeste = custoUsd(ESCRITA.modelo, (() => {
         const c = criarConsumo();
         c.somar(msg.usage);
         return c.consumo;
-      })()) / 2 + (custoUsd(ESCRITA.modelo, checagens.consumo) - antesChecagem);
+      })()) / 2 + (custoUsd(ESCRITA.modelo, checagens.consumo) - antesChecagem) + (custoUsd(ESCRITA.modeloEdicao, edicao.consumo) - antesEdicao);
 
       await db.insert(roteiros).values({
         conceitoId: d.id,

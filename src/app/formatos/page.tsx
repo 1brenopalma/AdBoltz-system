@@ -83,6 +83,7 @@ async function Conteudo() {
         texto: r.texto,
         porque: r.porque,
         ativa: r.ativa,
+        exemplar: r.exemplar,
         arquivo: r.origem === "obsidian" ? r.arquivo : null,
         dados: r.origem === "obsidian" ? (r.dados as Record<string, string> | null) : null,
       }))}

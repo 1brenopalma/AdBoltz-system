@@ -404,6 +404,14 @@ export async function definirReferenciaAtiva(id: string, ativa: boolean) {
   revalidatePath("/formatos");
 }
 
+// Exemplar (D78): só as da tela; as do Obsidian vêm da propriedade "exemplar" da nota.
+export async function definirReferenciaExemplar(id: string, exemplar: boolean) {
+  await recusarSeDoObsidian(id);
+  const db = await getDb();
+  await db.update(referencias).set({ exemplar, atualizadoEm: new Date() }).where(eq(referencias.id, id));
+  revalidatePath("/formatos");
+}
+
 export async function excluirReferencia(id: string) {
   await recusarSeDoObsidian(id);
   const db = await getDb();

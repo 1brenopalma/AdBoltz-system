@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "902f0954-0c2f-4cb8-b7cf-bb316b27896f",
+  "prevIds": [
+    "7ce94221-3bad-4960-b20d-8d3cbaf3267a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "referencias",
+        "exemplar"
+      ],
+      "writes": [
+        "s|col|public.referencias.exemplar",
+        "n|col|public.referencias.exemplar",
+        "e|col|public.referencias.exemplar"
+      ],
+      "reads": [
+        "n|tbl|public.referencias",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "referencias",
+        "name": "exemplar",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

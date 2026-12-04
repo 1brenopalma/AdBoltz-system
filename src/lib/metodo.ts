@@ -142,7 +142,8 @@ export function metodoParaEscritaEnxuta(m: Metodo): string {
 // ao bloco Escrita da v8, com a limpeza da D75).
 export const VERSAO_METODO_ENXUTO = 9;
 
-export async function metodoGlobalDoPedido(pedido: "atual" | "enxuto"): Promise<Metodo> {
+// O pedido "corrido" (D78) usa o mesmo método do "atual", na etapa da edição.
+export async function metodoGlobalDoPedido(pedido: "atual" | "enxuto" | "corrido"): Promise<Metodo> {
   const ultimo = await metodoGlobal();
   const db = await getDb();
   const versao = pedido === "enxuto" ? eq(metodos.versao, VERSAO_METODO_ENXUTO) : ne(metodos.versao, VERSAO_METODO_ENXUTO);

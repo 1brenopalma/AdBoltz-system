@@ -90,6 +90,7 @@ export function TelaFormatos({
             nome={f.nome}
             marca={MIDIAS[f.midia] ?? f.midia}
             quantidade={doFormato(f.id).length}
+            exemplares={doFormato(f.id).filter((r) => r.ativa && r.exemplar).length}
             esqueleto={f.partes.map((p) => (p.opcional ? `(${p.rotulo}, opcional)` : p.rotulo))}
             arquivado={!f.ativa}
             provisorio={f.ativa && doFormato(f.id).filter((r) => r.ativa).length < 3}
@@ -137,6 +138,7 @@ function Linha({
   nome,
   marca,
   quantidade,
+  exemplares = 0,
   esqueleto,
   arquivado,
   provisorio,
@@ -146,6 +148,8 @@ function Linha({
   nome: string;
   marca: string;
   quantidade: number;
+  // Roteiros exemplares ativos (D78): os únicos que entram no pedido "corrido".
+  exemplares?: number;
   esqueleto?: string[];
   arquivado?: boolean;
   // Menos de 3 roteiros de referência ativos (D74): esqueleto e ficha ainda são rascunho.
@@ -173,6 +177,7 @@ function Linha({
         )}
         <span className={`ml-auto text-xs ${quantidade ? "font-medium text-zinc-900" : "text-zinc-400"}`}>
           {quantidade === 0 ? "sem roteiros" : quantidade === 1 ? "1 roteiro" : `${quantidade} roteiros`}
+          {exemplares > 0 && <span className="font-normal text-zinc-500">{` · ${exemplares} ${exemplares === 1 ? "exemplar" : "exemplares"}`}</span>}
         </span>
       </button>
       {aberto && (

@@ -1,0 +1,1 @@
+ALTER TABLE "referencias" ADD COLUMN "exemplar" boolean DEFAULT false NOT NULL;

@@ -15,6 +15,8 @@ export const REFERENCIA = {
   caracteresMaximos: 8000,
   // No pedido, cada uma entra cortada neste tamanho.
   caracteresNoPedido: 3500,
+  // Pedido "corrido" (D78): só as exemplares do mesmo formato, até este número.
+  exemplaresPorRoteiro: 4,
 };
 
 export async function listarReferencias(apenasAtivas = false): Promise<Referencia[]> {
@@ -57,34 +59,65 @@ function filaEmGiro(lista: Referencia[]): Referencia[] {
   return fila;
 }
 
-// As referências que valem para um roteiro (D61): até 3 do mesmo formato, escolhidas em giro pela ordem do
-// conceito no lote (o mesmo conceito recebe sempre as mesmas; conceitos vizinhos recebem outras), com
-// mecanismos de gancho diferentes entre si. As gerais completam quando faltar do formato.
-// Referência de outro formato não entra: ensinaria o esqueleto errado.
+// Escolha em giro pela ordem do conceito no lote (o mesmo conceito recebe sempre as mesmas; conceitos vizinhos
+// recebem outras), com mecanismos de gancho diferentes entre si.
+function escolherEmGiro(lista: Referencia[], quantas: number, ordem: number): Referencia[] {
+  const fila = filaEmGiro(lista);
+  if (fila.length <= quantas) return fila;
+  const inicio = ((Math.max(ordem, 1) - 1) * quantas) % fila.length;
+  const aPartir = Array.from({ length: fila.length }, (_, i) => fila[(inicio + i) % fila.length]);
+  // Primeiro uma de cada mecanismo; só repete mecanismo se não houver outro para completar.
+  const escolhidas: Referencia[] = [];
+  const vistos = new Set<string>();
+  for (const r of aPartir) {
+    const m = mecanismoDa(r) ?? `sem:${r.id}`;
+    if (escolhidas.length < quantas && !vistos.has(m)) {
+      escolhidas.push(r);
+      vistos.add(m);
+    }
+  }
+  for (const r of aPartir) if (escolhidas.length < quantas && !escolhidas.includes(r)) escolhidas.push(r);
+  return escolhidas;
+}
+
+// As referências que valem para um roteiro (D61): até 3 do mesmo formato, escolhidas em giro. As gerais completam
+// quando faltar do formato. Referência de outro formato não entra: ensinaria o esqueleto errado.
 export function referenciasDoRoteiro(todas: Referencia[], formatoAnuncioId: string | null, ordem = 1): Referencia[] {
   const ativas = todas.filter((r) => r.ativa);
-  const escolher = (lista: Referencia[], quantas: number) => {
-    const fila = filaEmGiro(lista);
-    if (fila.length <= quantas) return fila;
-    const inicio = ((Math.max(ordem, 1) - 1) * quantas) % fila.length;
-    const aPartir = Array.from({ length: fila.length }, (_, i) => fila[(inicio + i) % fila.length]);
-    // Primeiro uma de cada mecanismo; só repete mecanismo se não houver outro para completar.
-    const escolhidas: Referencia[] = [];
-    const vistos = new Set<string>();
-    for (const r of aPartir) {
-      const m = mecanismoDa(r) ?? `sem:${r.id}`;
-      if (escolhidas.length < quantas && !vistos.has(m)) {
-        escolhidas.push(r);
-        vistos.add(m);
-      }
-    }
-    for (const r of aPartir) if (escolhidas.length < quantas && !escolhidas.includes(r)) escolhidas.push(r);
-    return escolhidas;
-  };
+  const escolher = (lista: Referencia[], quantas: number) => escolherEmGiro(lista, quantas, ordem);
   const doFormato = formatoAnuncioId ? escolher(ativas.filter((r) => r.formatoAnuncioId === formatoAnuncioId), REFERENCIA.porRoteiro) : [];
   const faltam = REFERENCIA.porRoteiro - doFormato.length;
   const gerais = faltam > 0 ? escolher(ativas.filter((r) => !r.formatoAnuncioId), faltam) : [];
   return [...doFormato, ...gerais];
+}
+
+// Pedido "corrido" (D78): só as exemplares ativas do mesmo formato, até 4, em giro. Sem exemplar, nenhuma (nem geral):
+// referência fraca ou de outro nicho ensinava o jeito errado.
+export function exemplaresDoRoteiro(todas: Referencia[], formatoAnuncioId: string | null, ordem = 1): Referencia[] {
+  if (!formatoAnuncioId) return [];
+  const lista = todas.filter((r) => r.ativa && r.exemplar && r.formatoAnuncioId === formatoAnuncioId);
+  return escolherEmGiro(lista, REFERENCIA.exemplaresPorRoteiro, ordem);
+}
+
+// Bloco das exemplares no pedido "corrido" (D78): o jeito de falar a imitar. Do "O que NÃO imitar" fica só o que o
+// Breno escreveu (sem `anotado_por`).
+export function blocoExemplares(lista: Referencia[]): string {
+  if (lista.length === 0) return "";
+  const doBreno = (r: Referencia) => ((r.dados as Record<string, unknown> | null)?.anotado_por ? "" : evitarDa(r));
+  return [
+    "ROTEIROS EXEMPLARES (o dono da agência marcou como modelo). Imite o ritmo, o tamanho das frases e o jeito de falar. Não copie frase, fato, número nem assunto: podem ser de outro cliente e de outro nicho. Se vierem com rótulos de partes, ignore os rótulos.",
+    ...lista.map((r, i) =>
+      [
+        `--- Exemplar ${i + 1}: ${r.titulo}`,
+        r.porque.trim() ? `O que ele tem de bom: ${r.porque.trim()}` : "",
+        doBreno(r) ? `O que NÃO imitar nele: ${doBreno(r)}` : "",
+        r.texto.slice(0, REFERENCIA.caracteresNoPedido),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+    "--- Fim dos exemplares",
+  ].join("\n");
 }
 
 // "evitar" vem das propriedades da nota do Obsidian (D37).

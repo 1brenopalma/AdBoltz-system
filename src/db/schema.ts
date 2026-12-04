@@ -231,6 +231,9 @@ export const referencias = pgTable("referencias", {
   // O que este roteiro tem de bom, nas palavras do Breno: é o que o Claude deve imitar.
   porque: text("porque").notNull().default(""),
   ativa: boolean("ativa").notNull().default(true),
+  // Exemplar (D78): o Breno marcou como roteiro modelo. Só as exemplares entram no pedido "corrido" do redator (até 4
+  // do mesmo formato). As do Obsidian vêm da propriedade "exemplar: true" da nota; as da tela, do botão.
+  exemplar: boolean("exemplar").notNull().default(false),
   // De onde veio: "tela" (subido ou colado no sistema) ou "obsidian" (nota da pasta do Obsidian, D34).
   // As do Obsidian são só leitura aqui: mudam na nota e chegam pela sincronização.
   origem: text("origem").notNull().default("tela"),

@@ -216,7 +216,7 @@ const CamposDoConceito = {
   personaId: id("da persona (ver_personas)").optional(),
   duracao: z.enum(DURACOES).optional().describe("Só para vídeo"),
   situacao: z.string().optional().describe("A situação real que a persona vive, em uma frase: um momento concreto"),
-  provaAMostrar: z.string().optional().describe("O que se vê ou se prova no anúncio"),
+  provaAMostrar: z.string().optional().describe("O que se vê ou se prova no anúncio: uma cena e no máximo um fato, nunca lista de itens"),
   falaQueAbre: z.string().optional().describe("Fala literal do público, copiada da evidência sem mudar palavras; vazio se nenhuma"),
   falaQueAbreEvidencia: z.string().optional().describe("Código da evidência da fala (E1...)"),
   portaVoz: z.string().optional().describe("Quem fala em primeira pessoa: dono, especialista, funcionário, cliente encenado ou pessoa comum"),

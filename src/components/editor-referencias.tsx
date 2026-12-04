@@ -2,7 +2,7 @@
 
 import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
-import { definirReferenciaAtiva, excluirReferencia, salvarReferencia } from "@/app/acoes-criativos";
+import { definirReferenciaAtiva, definirReferenciaExemplar, excluirReferencia, salvarReferencia } from "@/app/acoes-criativos";
 import { Selo } from "@/components/bloco";
 
 export type ReferenciaTela = {
@@ -12,6 +12,8 @@ export type ReferenciaTela = {
   texto: string;
   porque: string;
   ativa: boolean;
+  // Exemplar (D78): roteiro modelo, o único que entra no pedido "corrido".
+  exemplar?: boolean;
   // Preenchido quando o roteiro vem do Obsidian: caminho da nota. Nesse caso o cartão é só leitura.
   arquivo?: string | null;
   dados?: Record<string, string> | null;
@@ -86,6 +88,11 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
           <span className="font-medium">{inicial.titulo}</span>
           <Selo tom="cinza">{nomeFormato ?? "geral"}</Selo>
           {inicial.arquivo && <Selo tom="cinza">Obsidian</Selo>}
+          {inicial.exemplar && (
+            <Selo tom="verde" icone="forte" title="Roteiro modelo: entra no pedido corrido do redator">
+              exemplar
+            </Selo>
+          )}
           {!inicial.ativa && <Selo tom="cinza">{inicial.arquivo ? "fora de uso" : "arquivada"}</Selo>}
           {!aberto && inicial.porque && <span className="ml-auto max-w-[50%] truncate text-xs text-zinc-500">{inicial.porque}</span>}
         </button>
@@ -93,7 +100,8 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
       {aberto && inicial.arquivo && (
         <div className="space-y-2 border-t border-zinc-100 px-4 pt-3 pb-4">
           <p className="text-xs text-zinc-500">
-            Nota do Obsidian: <span className="font-mono">{inicial.arquivo}</span>. Para mudar, edite a nota e sincronize.
+            Nota do Obsidian: <span className="font-mono">{inicial.arquivo}</span>. Para mudar, edite a nota e sincronize. Para marcar como
+            exemplar, ponha <span className="font-mono">exemplar: true</span> no topo da nota.
           </p>
           {inicial.porque && <p className="text-zinc-700">O que tem de bom: {inicial.porque}</p>}
           {inicial.dados && Object.keys(inicial.dados).length > 0 && (
@@ -172,6 +180,18 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
                   className="text-zinc-600 hover:underline"
                 >
                   {inicial.ativa ? "Arquivar" : "Reativar"}
+                </button>
+                <button
+                  disabled={pendente}
+                  onClick={() =>
+                    rodar(
+                      () => definirReferenciaExemplar(inicial.id, !inicial.exemplar),
+                      inicial.exemplar ? "Desmarcada: não entra mais no pedido corrido." : "Marcada como exemplar.",
+                    )
+                  }
+                  className="text-zinc-600 hover:underline"
+                >
+                  {inicial.exemplar ? "Desmarcar exemplar" : "Marcar como exemplar"}
                 </button>
                 <button
                   disabled={pendente}

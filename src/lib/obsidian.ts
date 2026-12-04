@@ -268,6 +268,7 @@ Cada nota desta pasta é um roteiro de referência. O sistema da AdBoltz lê a p
 - porque: o que este roteiro tem de bom. É o que o Claude tenta imitar. Uma frase já ajuda muito.
 - evitar: o que neste roteiro NÃO deve ser imitado.
 - usar: "não" tira o roteiro da escrita sem apagar a nota.
+- exemplar: "true" marca o roteiro como modelo. Só os exemplares entram no pedido "corrido" do redator (até 4 do mesmo formato).
 - nicho, cliente, gasto, ctr, fonte e qualquer outra propriedade que você criar: ficam guardadas junto do roteiro no sistema.
 
 ## Anotações e fichas feitas pelo Claude
@@ -372,7 +373,7 @@ export async function sincronizarObsidian(
         throw new Error(`o formato "${local.nome}"${local.midia ? ` de ${NOME_MIDIA[local.midia]}` : ""} não existe (veja a nota _Formatos)`);
       }
       const formatoAnuncioId = formato?.id ?? null;
-      const reservadas = new Set(["formato", "porque", "por que e bom", "motivo", "usar", "titulo", PROP_ID]);
+      const reservadas = new Set(["formato", "porque", "por que e bom", "motivo", "usar", "titulo", "exemplar", PROP_ID]);
       const semValor = new Set(["null", "nd", "n/d", "-"]);
       const prop = (k: string) => (propriedades[k] && !semValor.has(chave(propriedades[k])) ? propriedades[k] : "");
       // Nome do roteiro: a propriedade "titulo"; sem ela, anunciante e tema; sem eles, o nome do arquivo.
@@ -387,6 +388,8 @@ export async function sincronizarObsidian(
           porque: propriedades.porque ?? propriedades["por que e bom"] ?? propriedades.motivo ?? "",
         }),
         ativa: !["nao", "no", "false"].includes(chave(propriedades.usar ?? "sim")),
+        // Exemplar (D78): "exemplar: true" (ou sim) na nota; sem a propriedade, não é.
+        exemplar: ["true", "sim", "yes", "s"].includes(chave(propriedades.exemplar ?? "")),
         dados,
       };
       // Chaves gravadas pelo sistema (o mecanismo de gancho classificado, D61) não vêm da nota: ficam enquanto o
@@ -413,6 +416,7 @@ export async function sincronizarObsidian(
         atual.porque !== novo.porque ||
         atual.formatoAnuncioId !== novo.formatoAnuncioId ||
         atual.ativa !== novo.ativa ||
+        atual.exemplar !== novo.exemplar ||
         atual.arquivo !== relativo ||
         emOrdem(atual.dados) !== emOrdem(novo.dados)
       ) {
