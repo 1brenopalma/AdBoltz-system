@@ -151,13 +151,14 @@ export async function personasParaPedido(
   clienteId: string,
   codigosDaAnalise: Record<string, string>,
   produtoId?: string | null,
+  personasIds?: string[] | null,
 ): Promise<PersonaDoPedido[] | null> {
   const db = await getDb();
   const [alguma] = await db.select({ id: personas.id }).from(personas).where(eq(personas.clienteId, clienteId)).limit(1);
   if (!alguma) return null;
   const codigoDoId = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [id, codigo]));
   const codigosDe = (ids: string[]) => ids.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c));
-  const ativas = (await personasAtivas(clienteId)).filter((p) => combinaComProduto(p, produtoId));
+  const ativas = (await personasAtivas(clienteId)).filter((p) => combinaComProduto(p, produtoId) && (!personasIds || personasIds.includes(p.id)));
   const fontes = await fontesDasEvidencias(ativas);
   // Campos da P4 por extenso no pedido; personas anteriores à P4 não os têm.
   return ativas.map((p) => ({
@@ -196,6 +197,9 @@ export type PersonaComApoio = {
   nome: string;
   // Nome fictício (D76), só para mostrar: "Nome · resumo".
   nomeFicticio: string | null;
+  // Avatar do banco (D76) e quantas evidências estão ligadas, para a lista de personas do Criar conceitos.
+  avatarId: string | null;
+  evidencias: number;
   forca: string;
   consciencia: string;
   ativa: boolean;
@@ -218,7 +222,20 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
   const fontes = await fontesDasEvidencias(lista);
   return lista.map((p) => {
     const apoio = apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id));
-    return { id: p.id, produtoId: p.produtoId, nome: p.nome, nomeFicticio: p.nomeFicticio, forca: p.forca, consciencia: p.consciencia, ativa: p.ativa, editada: p.editada, apoio, hipotese: ehHipotese(p.sinalCompra, apoio) };
+    return {
+      id: p.id,
+      produtoId: p.produtoId,
+      nome: p.nome,
+      nomeFicticio: p.nomeFicticio,
+      avatarId: p.avatarId,
+      evidencias: p.evidenciaIds.length,
+      forca: p.forca,
+      consciencia: p.consciencia,
+      ativa: p.ativa,
+      editada: p.editada,
+      apoio,
+      hipotese: ehHipotese(p.sinalCompra, apoio),
+    };
   });
 }
 
@@ -226,12 +243,13 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
 // com as evidências nos códigos desta análise (D68); dores, desejos, objeções e reclamações são os atuais da tabela
 // itens_analise (D76), também na versão editada. Sem linhas numa tabela, ficam os da própria análise.
 // `produtoId`: o produto em foco do lote (D76, fatia 5); as personas ligadas a outro produto ficam de fora.
+// `personasIds`: as marcadas no formulário Criar conceitos (D76); nulo = todas as ativas.
 export async function analiseComPersonasDoCliente(
   clienteId: string,
   conteudo: AnaliseGuardada,
-  opcoes: { produtoId?: string | null } = {},
+  opcoes: { produtoId?: string | null; personasIds?: string[] | null } = {},
 ): Promise<AnaliseGuardada> {
-  const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {}, opcoes.produtoId);
+  const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {}, opcoes.produtoId, opcoes.personasIds);
   const itens = await itensParaPedido(clienteId, conteudo.codigos ?? {});
   return { ...conteudo, ...(daTabela ? { personas: daTabela } : {}), ...(itens ?? {}) };
 }

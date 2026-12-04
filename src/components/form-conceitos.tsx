@@ -3,12 +3,11 @@
 import { formatoServeMidia } from "@/lib/formatos-iniciais";
 import { Lista } from "@/components/lista";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { Pago } from "@/components/bloco";
+import { Pago, SeloForca, SeloHipotese } from "@/components/bloco";
 import type { PedidoLote as Pedido } from "@/lib/conceitos";
 import type { ApoioPersona } from "@/lib/apoio-persona";
-import { LinhaApoioPersona } from "@/components/apoio-persona";
-
-const NOME_FORCA: Record<string, string> = { alta: "forte", media: "média", baixa: "fraca" };
+import { AvatarPersona } from "@/components/avatar-persona";
+import { IconeChat } from "@/components/icones";
 
 const ROTULO = "text-sm font-medium text-zinc-900";
 
@@ -38,7 +37,18 @@ export function FormConceitos({
   estimar: (p: Pedido) => Promise<number | null>;
   acao: (p: Pedido) => Promise<void>;
   // Personas ativas do cliente, com a contagem de evidências por fonte (D68), e o endereço para editá-las no Painel.
-  personas?: { id: string; produtoId: string | null; nome: string; nomeFicticio?: string | null; forca: string; consciencia: string; apoio: ApoioPersona; hipotese: boolean }[];
+  personas?: {
+    id: string;
+    produtoId: string | null;
+    nome: string;
+    nomeFicticio?: string | null;
+    avatarUrl?: string | null;
+    evidencias?: number;
+    forca: string;
+    consciencia: string;
+    apoio: ApoioPersona;
+    hipotese: boolean;
+  }[];
   editarPersonas?: string;
   // Produtos ativos da ficha e o produto em foco do Painel, que vem escolhido (D76, fatia 5).
   produtos?: { id: string; nome: string }[];
@@ -62,6 +72,12 @@ export function FormConceitos({
   const [produtoFocoId, setProdutoFocoId] = useState(produtos.some((p) => p.id === produtoFoco) ? (produtoFoco ?? "") : "");
   const doFoco = (personas ?? []).filter((p) => !produtoFocoId || !p.produtoId || p.produtoId === produtoFocoId);
   const deOutroProduto = (personas ?? []).length - doFoco.length;
+  // Personas marcadas para o lote (D76, 2026-12-03): começa com todas; as que não combinam com o produto em foco
+  // ficam guardadas, mas não vão. Todas marcadas = nulo no pedido (todas as ativas, como antes).
+  const [marcadas, setMarcadas] = useState<string[]>(() => (personas ?? []).map((p) => p.id));
+  const marcadasDoFoco = doFoco.filter((p) => marcadas.includes(p.id));
+  const todasMarcadas = marcadasDoFoco.length === doFoco.length;
+  const semPersona = doFoco.length > 0 && marcadasDoFoco.length === 0 && !personaFixaId;
   const [maximo, setMaximo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, iniciar] = useTransition();
@@ -72,6 +88,7 @@ export function FormConceitos({
     personaFixaId: personaFixaId || null,
     ganchoFixo: ganchoFixo.trim() || null,
     produtoFocoId: produtoFocoId || null,
+    personasIds: personaFixaId || todasMarcadas ? null : marcadasDoFoco.map((p) => p.id),
     midias: fmts,
     formatosAnuncio: fas,
     duracoes: durs,
@@ -94,7 +111,7 @@ export function FormConceitos({
     return () => {
       vivo = false;
     };
-  }, [campanhaId, personaFixaId, produtoFocoId, desabilitado]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta, a persona fixa e o produto em foco mudam o texto do pedido de forma relevante
+  }, [campanhaId, personaFixaId, produtoFocoId, desabilitado, marcadasDoFoco.map((p) => p.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps -- só a oferta, a persona fixa, o produto em foco e as personas marcadas mudam o texto do pedido de forma relevante
 
   if (desabilitado) {
     return (
@@ -253,57 +270,22 @@ export function FormConceitos({
       </details>
 
       {doFoco.length > 0 && (
-        <details className="group/personas rounded-xl border border-zinc-200">
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 hover:bg-zinc-100/60 [&::-webkit-details-marker]:hidden">
-            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform group-open/personas:rotate-90 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-              <path d="m6 3.5 4.5 4.5L6 12.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span className="font-medium text-zinc-900">Personas ativas</span>
-            <span className="text-zinc-500">
-              {doFoco.length} {doFoco.length === 1 ? "persona" : "personas"}
-              {doFoco.some((p) => p.apoio.nadaDoCliente) ? `, ${doFoco.filter((p) => p.apoio.nadaDoCliente).length} sem nada do cliente` : ""}
-            </span>
-          </summary>
-          <ul className="space-y-2.5 border-t border-zinc-200 px-3 py-3">
-            {editarPersonas && (
-              <li>
-                <a href={editarPersonas} className="text-sky-700 hover:underline">
-                  Editar, renomear ou desativar no Painel
-                </a>
-              </li>
-            )}
-            {doFoco.map((p) => (
-              <li key={p.nome} className="space-y-0.5">
-                <p className="text-zinc-800">
-                  <span className="text-zinc-500">{NOME_FORCA[p.forca] ?? p.forca} · </span>
-                  {p.nomeFicticio ? `${p.nomeFicticio} · ${p.nome}` : p.nome}
-                  <span className="text-zinc-500"> · {p.consciencia}</span>
-                </p>
-                <LinhaApoioPersona apoio={p.apoio} hipotese={p.hipotese} />
-              </li>
-            ))}
-          </ul>
-        </details>
+        <EscolhaPersonas
+          personas={doFoco}
+          marcadas={marcadas}
+          fixaId={personaFixaId}
+          editar={editarPersonas}
+          alternar={(id) => setMarcadas((m) => alternar(m, id))}
+          todas={(sim) => setMarcadas((m) => (sim ? [...new Set([...m, ...doFoco.map((p) => p.id)])] : m.filter((id) => !doFoco.some((p) => p.id === id))))}
+          fixar={(id) => {
+            setMaximo(null);
+            setPersonaFixaId(id);
+            if (id) setMarcadas((m) => (m.includes(id) ? m : [...m, id]));
+          }}
+        />
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="block space-y-2">
-          <span className={ROTULO}>
-            Persona fixa <span className="font-normal text-zinc-400">(opcional)</span>
-          </span>
-          <Lista
-            value={personaFixaId}
-            onChange={(v) => {
-              setMaximo(null);
-              setPersonaFixaId(v);
-            }}
-            opcoes={[
-              { valor: "", nome: "Nenhuma: o lote escolhe" },
-              ...doFoco.map((p) => ({ valor: p.id, nome: `${p.nomeFicticio ? `${p.nomeFicticio} · ` : ""}${p.nome}${p.hipotese ? " (hipótese)" : ""}` })),
-            ]}
-          />
-          <span className="block text-xs leading-5 text-zinc-500">Todos os conceitos falam com ela, qualquer que seja a força.</span>
-        </label>
         <label className="block space-y-2">
           <span className={ROTULO}>
             Gancho fixo <span className="font-normal text-zinc-400">(opcional)</span>
@@ -336,7 +318,7 @@ export function FormConceitos({
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-zinc-200 pt-4">
         <button
-          disabled={pendente || maximo === null || fmts.length === 0}
+          disabled={pendente || maximo === null || fmts.length === 0 || semPersona}
           onClick={() =>
             iniciar(async () => {
               try {
@@ -355,9 +337,123 @@ export function FormConceitos({
         <p className="min-w-0 flex-1 basis-64 text-xs leading-5 text-zinc-500">
           {fmts.length === 0
             ? "Marque pelo menos uma mídia."
+            : semPersona
+            ? "Marque pelo menos uma persona."
             : "Uma chamada ao Claude, com o método, a análise e os anúncios dos concorrentes. Nenhum roteiro é escrito antes de você aprovar os conceitos."}
         </p>
       </div>
+    </div>
+  );
+}
+
+type PersonaDoForm = NonNullable<Parameters<typeof FormConceitos>[0]["personas"]>[number];
+
+// Personas do lote (D76, 2026-12-03): cartões horizontais no visual do Público, com rolagem própria (umas 5 à vista).
+// A caixa marca quem entra no lote; "fixar" faz todos os conceitos falarem só com ela (D71), qualquer que seja a força.
+// O nome abre a gaveta da persona no Painel numa aba nova, para o formulário não perder o que já foi marcado.
+function EscolhaPersonas({
+  personas,
+  marcadas,
+  fixaId,
+  editar,
+  alternar,
+  todas,
+  fixar,
+}: {
+  personas: PersonaDoForm[];
+  marcadas: string[];
+  fixaId: string;
+  editar?: string;
+  alternar: (id: string) => void;
+  todas: (sim: boolean) => void;
+  fixar: (id: string) => void;
+}) {
+  const quantas = personas.filter((p) => marcadas.includes(p.id)).length;
+  const fixa = personas.find((p) => p.id === fixaId);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className={ROTULO}>Personas do lote</span>
+        <span className="text-zinc-500 tabular-nums">
+          {fixa ? `fixa: ${fixa.nomeFicticio ?? fixa.nome}` : `${quantas} de ${personas.length} marcadas`}
+        </span>
+        <span className="ml-auto flex gap-3 text-xs">
+          <button type="button" disabled={Boolean(fixa)} onClick={() => todas(true)} className="text-sky-700 hover:underline disabled:opacity-40">
+            marcar todas
+          </button>
+          <button type="button" disabled={Boolean(fixa)} onClick={() => todas(false)} className="text-sky-700 hover:underline disabled:opacity-40">
+            desmarcar todas
+          </button>
+        </span>
+      </div>
+      <ul className="max-h-[18.5rem] space-y-1.5 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-1.5">
+        {personas.map((p) => {
+          const marcada = marcadas.includes(p.id);
+          const ehFixa = p.id === fixaId;
+          const apagada = fixa ? !ehFixa : !marcada;
+          return (
+            <li
+              key={p.id}
+              className={`flex items-center gap-3 rounded-xl border bg-white px-3 py-2 transition-colors ${ehFixa ? "border-sky-500" : "border-zinc-200"}`}
+            >
+              <input
+                type="checkbox"
+                checked={ehFixa || marcada}
+                disabled={Boolean(fixa)}
+                onChange={() => alternar(p.id)}
+                aria-label={`Usar ${p.nomeFicticio ?? p.nome} no lote`}
+                className="h-4 w-4 shrink-0 cursor-pointer accent-acao disabled:cursor-default"
+              />
+              <span className={`flex min-w-0 flex-1 items-center gap-3 ${apagada ? "opacity-50" : ""}`}>
+                <AvatarPersona id={p.id} src={p.avatarUrl ?? null} tamanho={36} />
+                <span className="min-w-0 flex-1">
+                  {editar ? (
+                    <a
+                      href={`${editar}#persona:${p.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Abrir a persona no Painel (aba nova)"
+                      className="block truncate font-medium text-zinc-900 hover:underline"
+                    >
+                      {p.nomeFicticio ?? p.nome}
+                    </a>
+                  ) : (
+                    <span className="block truncate font-medium text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
+                  )}
+                  <span className="block truncate text-xs text-zinc-500">{p.nomeFicticio ? p.nome : p.consciencia}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
+                  <SeloForca forca={p.forca} />
+                  {p.hipotese && <SeloHipotese />}
+                </span>
+                <span
+                  className="inline-flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-zinc-500 tabular-nums"
+                  title={`${p.evidencias ?? 0} evidências ligadas, ${p.apoio.publico} do público`}
+                >
+                  <IconeChat className="h-3.5 w-3.5" />
+                  {p.evidencias ?? 0}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => fixar(ehFixa ? "" : p.id)}
+                aria-pressed={ehFixa}
+                title={ehFixa ? "Soltar: o lote volta a escolher entre as marcadas" : "Fixar: todos os conceitos falam só com ela, qualquer que seja a força"}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+                  ehFixa ? "bg-acao text-sobre-acao" : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                }`}
+              >
+                {ehFixa ? "fixa" : "fixar"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs leading-5 text-zinc-500">
+        {fixa
+          ? "Persona fixa: todos os conceitos falam com ela, qualquer que seja a força, e o lote não tem exploração."
+          : "Só as marcadas entram no lote, com os motivos delas. \"fixar\" faz todos os conceitos falarem com uma só."}
+      </p>
     </div>
   );
 }

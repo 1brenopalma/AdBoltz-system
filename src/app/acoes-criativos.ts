@@ -81,6 +81,11 @@ function validarPedido(p: PedidoLote): PedidoLote {
   const ganchoFixo = typeof p.ganchoFixo === "string" ? p.ganchoFixo.replace(/\s+/g, " ").trim().slice(0, 300) || null : null;
   // Produto em foco (D76, fatia 5): nulo = todos os produtos. Quem confere se é do cliente e ativo é produtoDoFoco.
   const produtoFocoId = typeof p.produtoFocoId === "string" && /^[0-9a-f-]{36}$/i.test(p.produtoFocoId) ? p.produtoFocoId : null;
+  // Personas marcadas no formulário (D76): nulo = todas as ativas; lista vazia não serve.
+  const personasIds = Array.isArray(p.personasIds)
+    ? [...new Set(p.personasIds.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)))].slice(0, 200)
+    : null;
+  if (personasIds && personasIds.length === 0 && !personaFixaId) throw new Error("Marque pelo menos uma persona.");
   // Exploração (D66): padrão de 2 em 10; no máximo metade do lote, para a maior parte continuar nas dores fortes.
   const exploracao =
     personaFixaId || ganchoFixo ? 0 : Math.min(Math.floor(quantidade / 2), Math.max(0, Math.round(Number(p.exploracao ?? quantidade / 5)) || 0));
@@ -90,6 +95,7 @@ function validarPedido(p: PedidoLote): PedidoLote {
     personaFixaId,
     ganchoFixo,
     produtoFocoId,
+    personasIds: personaFixaId ? null : personasIds,
     midias,
     formatosAnuncio: formatosPedidos,
     duracoes,
@@ -107,10 +113,17 @@ export async function estimarConceitos(clienteId: string, pedidoBruto: PedidoLot
   const doCliente = await metodoAtual(clienteId);
   // Produto em foco (D76, fatia 5): as mesmas personas, motivos e ficha da execução.
   const produtoFoco = await produtoDoFoco(clienteId, pedido.produtoFocoId);
-  const analiseDoPedido = await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id });
+  const analiseDoPedido = await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada, {
+    produtoId: produtoFoco?.id,
+    personasIds: pedido.personasIds,
+  });
   // Persona fixa (D71, item 4): só ela no pedido.
   const personaFixa = await aplicarPersonaFixa(clienteId, analiseDoPedido, pedido.personaFixaId, produtoFoco?.id);
-  const { motivos, ficha } = await motivosEFicha(clienteId, analiseDoPedido, undefined, { soPersonaId: pedido.personaFixaId, produtoId: produtoFoco?.id });
+  const { motivos, ficha } = await motivosEFicha(clienteId, analiseDoPedido, undefined, {
+    soPersonaId: pedido.personaFixaId,
+    produtoId: produtoFoco?.id,
+    personasIds: pedido.personasIds,
+  });
   const texto = textoDoPedido({
     metodoGlobal: metodoParaConceitos(global),
     metodoCliente: doCliente?.texto ?? null,

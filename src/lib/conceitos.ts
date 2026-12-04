@@ -80,6 +80,9 @@ export type PedidoLote = {
   // Produto em foco do lote (D76, fatia 5): só as personas e os motivos que combinam com ele, e só ele na ficha do
   // pedido. Nulo = todos os produtos. Lotes anteriores não têm (todos).
   produtoFocoId?: string | null;
+  // Personas marcadas no formulário Criar conceitos (D76, 2026-12-03): só elas entram no pedido e na lista de motivos.
+  // Nulo = todas as ativas (lotes anteriores e o chat). Com persona fixa, vale só ela.
+  personasIds?: string[] | null;
   observacao: string;
 };
 
@@ -271,12 +274,18 @@ export async function motivosEFicha(
   clienteId: string,
   analise: AnaliseGuardada,
   excetoLoteId?: string,
-  opcoes: { semHipotese?: boolean; soPersonaId?: string | null; produtoId?: string | null } = {},
+  opcoes: { semHipotese?: boolean; soPersonaId?: string | null; produtoId?: string | null; personasIds?: string[] | null } = {},
 ): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
   const codigoDoId = new Map(Object.entries(analise.codigos ?? {}).map(([codigo, id]) => [id, codigo]));
   const fora = opcoes.semHipotese ? await idsDePersonasHipotese(clienteId) : new Set<string>();
   const personas = (await personasAtivas(clienteId))
-    .filter((p) => !fora.has(p.id) && (!opcoes.soPersonaId || p.id === opcoes.soPersonaId) && combinaComProduto(p, opcoes.produtoId))
+    .filter(
+      (p) =>
+        !fora.has(p.id) &&
+        (!opcoes.soPersonaId || p.id === opcoes.soPersonaId) &&
+        combinaComProduto(p, opcoes.produtoId) &&
+        (!opcoes.personasIds || opcoes.personasIds.includes(p.id)),
+    )
     .map((p) => ({
     id: p.id,
     nome: p.nome,
@@ -601,7 +610,12 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     // Personas: as ativas da tabela, na versão editada pelo Breno (D68); sem tabela, as da análise.
     // Produto em foco (D76, fatia 5): personas ligadas a outro produto ficam de fora, com os motivos delas; a ficha leva só ele.
     const produtoFoco = await produtoDoFoco(lote.clienteId, pedido.produtoFocoId);
-    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id });
+    const marcadas = pedido.personaFixaId ? null : (pedido.personasIds ?? null);
+    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id, personasIds: marcadas });
+    if (marcadas) {
+      const desmarcadas = (await personasAtivas(lote.clienteId)).filter((p) => combinaComProduto(p, produtoFoco?.id) && !marcadas.includes(p.id));
+      if (desmarcadas.length) registrar("nota", `Persona(s) desmarcada(s) no formulário, fora do lote com os motivos delas: ${desmarcadas.map((p) => p.nome).join(", ")}.`);
+    }
     if (produtoFoco) {
       const deOutro = (await personasAtivas(lote.clienteId)).filter((p) => !combinaComProduto(p, produtoFoco.id));
       registrar(
@@ -635,6 +649,7 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       semHipotese: semExploracao,
       soPersonaId: personaFixa ? pedido.personaFixaId : null,
       produtoId: produtoFoco?.id,
+      personasIds: marcadas,
     });
     const tiposNaLista = new Set(motivos.map((m) => m.tipo)).size;
     registrar(

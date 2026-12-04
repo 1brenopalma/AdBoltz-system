@@ -35,6 +35,7 @@ import { listarReferencias } from "@/lib/referencia";
 import { lotesDoCliente, midiasDoPedido, type LoteCompleto } from "@/lib/lotes";
 import { metodoAtual } from "@/lib/metodo";
 import { personasComApoio } from "@/lib/personas";
+import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
 import { ESCRITA, type ConteudoRoteiro } from "@/lib/roteiro";
 import { codigoDoRoteiro, nomesDosAnuncios } from "@/lib/codigo-anuncio";
 import { fichaDoCliente } from "@/lib/ficha";
@@ -65,6 +66,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   const refsAtivas = await listarReferencias(true);
   const escolhas = await escolhasDeFormato(id);
   const personasDoPedido = await personasComApoio(id);
+  // Avatar de cada persona (D76), para a lista de personas do Criar conceitos.
+  const urlDoAvatar = new Map((await listarAvatares()).map((a) => [a.id, enderecoDoAvatar(a)]));
   const [analise] = await db
     .select({ id: analises.id })
     .from(analises)
@@ -319,7 +322,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                     motivoDesabilitado={!temChave ? SEM_CHAVE : !analise ? "Rode a análise no Painel antes." : rodando ? AGUARDE : undefined}
                     estimar={estimarConceitos.bind(null, id)}
                     acao={iniciarConceitos.bind(null, id)}
-                    personas={personasDoPedido.filter((p) => p.ativa)}
+                    personas={personasDoPedido.filter((p) => p.ativa).map((p) => ({ ...p, avatarUrl: p.avatarId ? (urlDoAvatar.get(p.avatarId) ?? null) : null }))}
                     editarPersonas={`/clientes/${id}/painel`}
                     produtos={ficha.produtos.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))}
                     produtoFoco={cliente.produtoFocoId}
