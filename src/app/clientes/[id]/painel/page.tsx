@@ -14,6 +14,7 @@ import {
   descartarPersona,
   iniciarSugerirPersonas,
   procurarEvidencias,
+  recuperarPersona,
   salvarPersonaDoPainel,
   criarItemAnalise,
   criarPersona,
@@ -31,6 +32,8 @@ import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { BuscaEvidencias } from "@/components/busca-evidencias";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
 import { PainelCliente, TituloSecao, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
+import { IconeAlerta } from "@/components/icones";
+import { CartaoLista } from "@/components/cartao-lista";
 import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
 import { definirAvatarPersona, definirNomeFicticioPersona } from "@/app/acoes-avatares";
 import { PainelEtapas } from "@/components/pastas-etapas";
@@ -46,7 +49,7 @@ import { PRECO_EXTRACAO } from "@/lib/material";
 import { CATEGORIAS, COLETA_WEB } from "@/lib/coleta-web";
 import { COLETA_META, DESCOBERTA_META, paginaDoAnunciante, type ResultadoDescoberta } from "@/lib/coleta-meta";
 import { dataHora } from "@/lib/formato";
-import { pendenciaDePersonas, personasArquivadas, personasAtuais } from "@/lib/personas";
+import { pendenciaDePersonas, personasArquivadas, personasAtuais, personasDescartadas } from "@/lib/personas";
 import { itensArquivados, itensAtuais, pendenciaDeItens } from "@/lib/itens-analise";
 import { chaveDoMotivo } from "@/lib/motivos";
 import { pedidosQuemCompra } from "@/lib/onboarding";
@@ -171,6 +174,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
   // Personas editáveis (D68, P2): a tabela personas. As evidências ficam pelo id; o código mostrado é o da análise atual.
   const atuais = await personasAtuais(id);
   const arquivadas = await personasArquivadas(id);
+  const descartadas = await personasDescartadas(id);
   const pendencia = await pendenciaDePersonas(id);
   // Sem material próprio (call, briefing), as personas saem só de fonte pública: a seção mostra o que pedir (D68, P4).
   const temMaterialProprio = listaMateriais.some((m) => m.natureza === "interno");
@@ -353,6 +357,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
       <PainelCliente
         personas={personasPainel}
         personasArquivadas={arquivadas.map((a) => ({ id: a.id, nome: a.nomeFicticio ? `${a.nomeFicticio} · ${a.nome}` : a.nome, forca: a.forca, quando: dia(a.arquivadaEm!) }))}
+        personasDescartadas={descartadas.map((a) => ({ id: a.id, nome: a.nomeFicticio ? `${a.nomeFicticio} · ${a.nome}` : a.nome, forca: a.forca, quando: dia(a.descartadaEm!) }))}
         pendenciaPersonas={pendencia ? { novas: pendencia.novas, editadas: pendencia.editadas, criadoEm: dataHora(pendencia.criadoEm) } : null}
         itens={itensPainel}
         itensArquivados={arquivadosItens.map((a) => ({ id: a.id, nome: a.titulo, forca: a.forca, quando: dia(a.arquivadoEm!), tipo: a.tipo as ItemPainel["tipo"] }))}
@@ -370,30 +375,36 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         }
         alertas={
           semExtrair > 0 ? (
-            <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm text-amber-700">
-              {semExtrair} {semExtrair === 1 ? "arquivo ficou" : "arquivos ficaram"} sem as evidências extraídas.{" "}
-              <a href={`/clientes/${id}#aba:arquivos`} className="underline">
-                Abrir os arquivos
-              </a>
+            <p className="flex items-start gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
+              <IconeAlerta className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <span>
+                {semExtrair} {semExtrair === 1 ? "arquivo ficou" : "arquivos ficaram"} sem as evidências extraídas.{" "}
+                <a href={`/clientes/${id}#aba:arquivos`} className="underline">
+                  Abrir os arquivos
+                </a>
+              </span>
             </p>
           ) : null
         }
         resumo={
-          <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
+          <div className="flex h-full flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
             <h3 className="font-display text-lg font-semibold text-zinc-900">Resumo</h3>
             {!analise || !daAnalise ? (
               <p className="text-sm text-zinc-500">Ainda não há análise. Ela roda no fim da coleta.</p>
             ) : (
               <>
-                <p className="line-clamp-[12] text-sm whitespace-pre-line text-zinc-700">{daAnalise.resumo}</p>
+                <p className="line-clamp-[14] max-w-[75ch] text-[0.9375rem] leading-relaxed whitespace-pre-line text-zinc-700">{daAnalise.resumo}</p>
                 <p className="text-xs text-zinc-500">
                   Análise de {dataHora(analise.criadoEm)}, com {daAnalise.totalEvidencias} evidências; {conferidas} de {lista.length} conferidas na origem.
                 </p>
               </>
             )}
             {(analiseVelha || (!analise && lista.length > 0)) && (
-              <div className="space-y-2 rounded-xl bg-amber-100 px-3 py-2.5 text-sm text-amber-900">
-                <p>{analise ? "Entraram evidências depois desta análise." : "Há evidências coletadas e nenhuma análise."}</p>
+              <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-sm text-zinc-700">
+                <p className="flex items-center gap-2">
+                  <IconeAlerta className="h-4 w-4 shrink-0 text-amber-500" />
+                  {analise ? "Entraram evidências depois desta análise." : "Há evidências coletadas e nenhuma análise."}
+                </p>
                 <BotaoComEstimativa
                   rotulo={rodando ? "Aguarde a execução em andamento..." : analise ? "Refazer a análise" : "Rodar a análise"}
                   estimativa={`no máximo ${formatarUsd(maximoAnalise)}`}
@@ -413,7 +424,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                 <TituloSecao id="titulo-mercado" titulo="Mercado e linguagem">
                   concorrentes, o que todo mundo já diz, as frases do público e o que a pesquisa não respondeu
                 </TituloSecao>
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <CartaoLista
                   titulo="Concorrentes"
                   itens={daAnalise.concorrentes.map((c) => ({ chave: c.nome, titulo: c.nome, texto: [c.promessa, c.preco && `Preço: ${c.preco}`].filter(Boolean).join(" · ") }))}
@@ -427,7 +438,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                   titulo="Frases do público"
                   itens={daAnalise.frases.map((f, n) => ({ chave: String(n), titulo: `“${f.frase}”`, texto: [f.tema, f.literal ? null : "não conferida no trecho", f.contraCliente ? "contra o cliente" : null].filter(Boolean).join(" · ") }))}
                 />
-                <CartaoLista titulo="Lacunas" apoio="O que a pesquisa não respondeu" itens={daAnalise.lacunas.map((l, n) => ({ chave: String(n), titulo: l, texto: "" }))} />
+                <CartaoLista titulo="Lacunas" apoio="O que a pesquisa não respondeu" visiveis={3} cortar itens={daAnalise.lacunas.map((l, n) => ({ chave: String(n), titulo: l, texto: "" }))} />
                 </div>
               </section>
             )}
@@ -467,6 +478,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           criarPersona: criarPersona.bind(null, id),
           aprovarPersona,
           descartarPersona,
+          recuperarPersona,
           procurarEvidencias: procurarEvidencias.bind(null, id),
           definirEvidenciasPersona,
           definirEvidenciasItem,
@@ -736,37 +748,6 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         ]}
       />
     </>
-  );
-}
-
-// Cartão do rodapé com uma lista curta: os 4 primeiros à vista, o resto ao abrir.
-function CartaoLista({ titulo, apoio, itens }: { titulo: string; apoio?: string; itens: { chave: string; titulo: string; texto: string }[] }) {
-  const linha = (i: { chave: string; titulo: string; texto: string }) => (
-    <li key={i.chave} className="space-y-0.5">
-      <p className="text-sm leading-snug text-zinc-900">{i.titulo}</p>
-      {i.texto && <p className="text-xs text-zinc-500">{i.texto}</p>}
-    </li>
-  );
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
-      <div>
-        <h3 className="font-display text-lg font-semibold text-zinc-900">
-          {titulo} <span className="text-sm font-normal text-zinc-500">{itens.length}</span>
-        </h3>
-        {apoio && <p className="text-xs text-zinc-500">{apoio}</p>}
-      </div>
-      {itens.length === 0 ? (
-        <p className="text-sm text-zinc-500">Nada na análise.</p>
-      ) : (
-        <ul className="space-y-2.5">{itens.slice(0, 4).map(linha)}</ul>
-      )}
-      {itens.length > 4 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-sky-700 hover:underline">Ver mais {itens.length - 4}</summary>
-          <ul className="mt-2.5 space-y-2.5">{itens.slice(4).map(linha)}</ul>
-        </details>
-      )}
-    </div>
   );
 }
 

@@ -220,3 +220,14 @@ export function IconeAvatares({ className = "h-5 w-5" }: P) {
     </svg>
   );
 }
+
+// Alerta (D77, 2026-12-03): triângulo com exclamação, em amarelo nos avisos de caixa neutra.
+export function IconeAlerta({ className = "h-4 w-4" }: P) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M10.3 4.3 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9.5v4M12 17h.01" />
+    </svg>
+  );
+}
+

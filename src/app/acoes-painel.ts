@@ -2,7 +2,7 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { clientes, execucoes, itensAnalise, personas, produtos } from "@/db/schema";
 import { salvarPersona } from "@/app/acoes-personas";
@@ -227,16 +227,35 @@ async function daProposta(id: string) {
 
 // Aprovar: a proposta vira persona ativa e entra nos conceitos.
 export async function aprovarPersona(id: string) {
-  await daProposta(id);
+  const p = await daProposta(id);
+  if (p.descartadaEm) throw new Error("Esta proposta foi descartada: recupere antes de aprovar.");
   const db = await getDb();
   await db.update(personas).set({ proposta: false, ativa: true, atualizadoEm: new Date() }).where(eq(personas.id, id));
   revalidar();
 }
 
-// Descartar: a proposta nunca foi usada, então é apagada.
+// Descartar: a proposta sai do Painel, dos conceitos e das contagens, mas fica guardada como descartada (com a data),
+// para o "Sugerir personas" não propor a mesma ideia de novo. Até 2026-12-03, descartar apagava.
 export async function descartarPersona(id: string) {
-  await daProposta(id);
+  const p = await daProposta(id);
+  if (p.descartadaEm) throw new Error("Esta proposta já foi descartada.");
   const db = await getDb();
-  await db.delete(personas).where(eq(personas.id, id));
+  const agora = new Date();
+  await db.update(personas).set({ descartadaEm: agora, arquivadaEm: agora, ativa: false, atualizadoEm: agora }).where(eq(personas.id, id));
+  revalidar();
+}
+
+// Recuperar uma descartada: volta a ser proposta, esperando o "Aprovar" ou o "Descartar".
+export async function recuperarPersona(id: string) {
+  const p = await daProposta(id);
+  if (!p.descartadaEm) throw new Error("Esta proposta não está descartada.");
+  const db = await getDb();
+  // Duas personas atuais com o mesmo nome confundiriam a ligação com os conceitos (a regra de reativarPersona).
+  const atuais = await db
+    .select({ nome: personas.nome })
+    .from(personas)
+    .where(and(eq(personas.clienteId, p.clienteId), isNull(personas.arquivadaEm), ne(personas.id, id)));
+  if (atuais.some((a) => a.nome.trim().toLowerCase() === p.nome.trim().toLowerCase())) throw new Error("Já existe outra persona com esse nome.");
+  await db.update(personas).set({ descartadaEm: null, arquivadaEm: null, ativa: false, atualizadoEm: new Date() }).where(eq(personas.id, id));
   revalidar();
 }

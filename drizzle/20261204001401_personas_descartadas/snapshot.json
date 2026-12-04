@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "7ce94221-3bad-4960-b20d-8d3cbaf3267a",
+  "prevIds": [
+    "f100fdef-aade-4988-b738-bd1b436bddbf"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "personas",
+        "descartada_em"
+      ],
+      "writes": [
+        "s|col|public.personas.descartada_em",
+        "n|col|public.personas.descartada_em",
+        "e|col|public.personas.descartada_em"
+      ],
+      "reads": [
+        "n|tbl|public.personas",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "personas",
+        "name": "descartada_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@
   Identidade "Painel elétrico" (D20).
   Tinta #141B2D (texto, menu ativo) · Papel #F2F4F7 (fundo) · Folha #FFFFFF (áreas de trabalho)
   Faísca #004FFD (azul da logo: etapa atual, ação principal, o que está rodando)
-  Moeda (âmbar: só ações pagas) · Feito (verde: etapa concluída).
+  Moeda (amarelo, a escala amber: custo e alerta) · Feito (verde: etapa concluída).
   Formas (D55): botão, selo e seletor são arredondados por inteiro (rounded-full); campo de texto e caixa
   de lista usam rounded-lg; cartão e painel, rounded-2xl. Lista de escolha é o componente Lista, não <select>.
   Os cinzas (zinc) e o azul (sky) do Tailwind foram trocados pela escala da marca: as classes de sempre
@@ -41,6 +41,21 @@
   --color-sky-800: #0236a6;
   --color-sky-900: #062e80;
   --color-sky-950: #071d4d;
+
+  /* Moeda (D77, 2026-12-03): a escala amber virou um amarelo suave nos dois temas (a padrão do Tailwind puxava para
+     laranja e marrom). Custo, aviso e alerta usam estas classes; o texto 700 a 950 sobre o fundo 50 ou 100 passa de
+     6:1 de contraste. */
+  --color-amber-50: oklch(98.6% 0.03 100);
+  --color-amber-100: oklch(96.2% 0.06 100);
+  --color-amber-200: oklch(92.5% 0.1 99);
+  --color-amber-300: oklch(88% 0.13 97);
+  --color-amber-400: oklch(84% 0.15 94);
+  --color-amber-500: oklch(79% 0.155 90);
+  --color-amber-600: oklch(66% 0.13 88);
+  --color-amber-700: oklch(47% 0.095 86);
+  --color-amber-800: oklch(40% 0.08 86);
+  --color-amber-900: oklch(33% 0.07 86);
+  --color-amber-950: oklch(25% 0.05 86);
 
   /* Ação: o azul dos botões principais e do marcador do menu, com texto sempre branco por cima (D39).
      Diferente do sky, não é invertido no modo escuro: só fica um pouco mais claro. */
@@ -125,17 +140,19 @@ html.dark {
   --color-sky-950: #eef3ff;
 
   /* Escalas padrão do Tailwind usadas no sistema, invertidas. */
-  --color-amber-50: oklch(27.9% 0.077 45.635);
-  --color-amber-100: oklch(41.4% 0.112 45.904);
-  --color-amber-200: oklch(47.3% 0.137 46.201);
-  --color-amber-300: oklch(55.5% 0.163 48.998);
-  --color-amber-400: oklch(66.6% 0.179 58.318);
-  --color-amber-500: oklch(76.9% 0.188 70.08);
-  --color-amber-600: oklch(82.8% 0.189 84.429);
-  --color-amber-700: oklch(87.9% 0.169 91.605);
-  --color-amber-800: oklch(92.4% 0.12 95.746);
-  --color-amber-900: oklch(96.2% 0.059 95.617);
-  --color-amber-950: oklch(98.7% 0.022 95.277);
+  /* Moeda invertida (D77, 2026-12-03): amarelo suave, fundo escuro levemente dourado e texto amarelo claro (era um
+     laranja-tijolo). */
+  --color-amber-50: oklch(24% 0.035 92);
+  --color-amber-100: oklch(29% 0.05 92);
+  --color-amber-200: oklch(35% 0.065 92);
+  --color-amber-300: oklch(44% 0.085 92);
+  --color-amber-400: oklch(60% 0.115 94);
+  --color-amber-500: oklch(75% 0.14 95);
+  --color-amber-600: oklch(83% 0.14 97);
+  --color-amber-700: oklch(89% 0.12 99);
+  --color-amber-800: oklch(93% 0.09 100);
+  --color-amber-900: oklch(96% 0.055 100);
+  --color-amber-950: oklch(98.5% 0.025 100);
 
   --color-emerald-50: oklch(26.2% 0.051 172.552);
   --color-emerald-100: oklch(37.8% 0.077 168.94);

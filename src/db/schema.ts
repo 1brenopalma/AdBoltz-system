@@ -308,7 +308,7 @@ export const personas = pgTable("personas", {
   ativa: boolean("ativa").notNull().default(true),
   editada: boolean("editada").notNull().default(false),
   // Sugerida pelo "Sugerir personas" (D76) e ainda não aprovada: nasce desativada e só entra nos conceitos depois do
-  // "Aprovar". Descartar apaga.
+  // "Aprovar". Descartar apagava até 2026-12-03; agora marca `descartada_em`.
   proposta: boolean("proposta").notNull().default(false),
   // Produto da ficha a que a persona está ligada (sugerida com produto em foco, D76); nula = vale para todos.
   produtoId: uuid("produto_id").references((): AnyPgColumn => produtos.id, { onDelete: "set null" }),
@@ -325,6 +325,10 @@ export const personas = pgTable("personas", {
   nomeFicticioEditado: boolean("nome_ficticio_editado").notNull().default(false),
   // Preenchida quando uma análise nova trouxe outras personas; arquivada não entra na criação nem na lista principal.
   arquivadaEm: timestamp("arquivada_em", { withTimezone: true }),
+  // Proposta descartada pelo Breno (D76): fica guardada, com `arquivada_em` também preenchida (fora do Painel, dos
+  // conceitos e das contagens, mas não na lista de arquivadas), para o "Sugerir personas" não propor de novo.
+  // "Recuperar" limpa as duas e ela volta a ser proposta.
+  descartadaEm: timestamp("descartada_em", { withTimezone: true }),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });

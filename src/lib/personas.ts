@@ -26,13 +26,24 @@ export async function personasAtuais(clienteId: string): Promise<Persona[]> {
     .orderBy(asc(personas.ordem), asc(personas.criadoEm));
 }
 
+// Arquivadas, sem as propostas descartadas (que também têm `arquivada_em`, mas ficam na lista delas).
 export async function personasArquivadas(clienteId: string): Promise<Persona[]> {
   const db = await getDb();
   return db
     .select()
     .from(personas)
-    .where(and(eq(personas.clienteId, clienteId), isNotNull(personas.arquivadaEm)))
+    .where(and(eq(personas.clienteId, clienteId), isNotNull(personas.arquivadaEm), isNull(personas.descartadaEm)))
     .orderBy(desc(personas.arquivadaEm), asc(personas.ordem));
+}
+
+// Propostas do "Sugerir personas" descartadas pelo Breno (D76): guardadas para não serem sugeridas de novo.
+export async function personasDescartadas(clienteId: string): Promise<Persona[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(personas)
+    .where(and(eq(personas.clienteId, clienteId), isNotNull(personas.descartadaEm)))
+    .orderBy(desc(personas.descartadaEm), asc(personas.ordem));
 }
 
 export async function personasAtivas(clienteId: string): Promise<Persona[]> {

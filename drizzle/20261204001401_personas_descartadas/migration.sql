@@ -1,0 +1,1 @@
+ALTER TABLE "personas" ADD COLUMN "descartada_em" timestamp with time zone;

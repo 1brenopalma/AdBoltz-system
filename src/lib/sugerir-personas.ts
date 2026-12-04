@@ -2,7 +2,7 @@ import "server-only";
 import { registrarCarga } from "@/lib/versao-codigo";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { and, eq, isNull, max } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { clientes, execucoes, personas } from "@/db/schema";
@@ -48,6 +48,7 @@ Você propõe grupos de quem pode comprar de um cliente. Não há pesquisa aqui:
 
 Regras:
 - Proponha pelo menos ${SUGERIR.minimo} grupos, mais amplos que as personas atuais: outras situações de vida, outros momentos, outros motivos para comprar, outros perfis que também compram. Não repita a motivação de uma persona atual nem a de outra sugestão.
+- As personas já recusadas pelo dono da agência (descartadas ou arquivadas) não voltam: não sugira nenhuma delas de novo, nem variações (a mesma situação ou a mesma motivação com outras palavras).
 - Cada grupo se define pela situação e pela motivação, não por idade, gênero ou renda inventados. Nome curto pela situação, sem nome próprio.
 - Varie o tipo de motivação (dor, desejo, momento de vida, status) quando fizer sentido.
 - Gatilho é o acontecimento que faz comprar agora. "O que trava" é o que faz a pessoa desistir ou adiar.
@@ -67,6 +68,11 @@ export async function montarEntradaSugerir(clienteId: string): Promise<EntradaSu
     .select({ nome: personas.nome, motivacao: personas.motivacao })
     .from(personas)
     .where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)));
+  // Descartadas e arquivadas: as que o Breno já recusou (a descartada também tem arquivada_em).
+  const recusadas = await db
+    .select({ nome: personas.nome, motivacao: personas.motivacao })
+    .from(personas)
+    .where(and(eq(personas.clienteId, clienteId), isNotNull(personas.arquivadaEm)));
   const fatos = produto
     ? ficha.itens.filter((i) => (i.produtoId === produto.id || !i.produtoId) && podePrometer(i)).map((i) => `- ${i.texto}`)
     : [];
@@ -79,6 +85,7 @@ export async function montarEntradaSugerir(clienteId: string): Promise<EntradaSu
     c.publico?.trim() ? `\n# PÚBLICO, NAS PALAVRAS DO CLIENTE (hipótese entre outras, nunca regra)\n${c.publico.trim()}` : "",
     produto ? `\n# PRODUTO EM FOCO\n${produto.nome}${produto.descricao ? `: ${produto.descricao}` : ""}${fatos.length ? `\nFatos confirmados:\n${fatos.join("\n")}` : ""}` : "\n# PRODUTO EM FOCO\nNenhum: os grupos podem ser de qualquer produto do cliente.",
     `\n# PERSONAS ATUAIS (não repita a motivação delas)\n${atuais.length ? atuais.map((p) => `- ${p.nome}${p.motivacao ? `: ${p.motivacao}` : ""}`).join("\n") : "Nenhuma."}`,
+    `\n# JÁ RECUSADAS PELO DONO DA AGÊNCIA (descartadas ou arquivadas: não sugira de novo nem variações delas)\n${recusadas.length ? recusadas.map((p) => `- ${p.nome}${p.motivacao ? `: ${p.motivacao}` : ""}`).join("\n") : "Nenhuma."}`,
   ];
   return { texto: linhas.filter(Boolean).join("\n"), produtoId: produto?.id ?? null, produtoNome: produto?.nome ?? null, temPublico: Boolean(c.publico?.trim()) };
 }
@@ -149,12 +156,19 @@ export async function executarSugerirPersonas(execucaoId: string): Promise<void>
     const lida = Saida.safeParse(JSON.parse(resposta.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? ""));
     if (!lida.success) throw new Error("As personas vieram num formato inesperado. Nada foi gravado.");
 
-    // Conferências do código: motivação repetida sai; nomes que já existem ganham "(sugerida)".
+    // Conferências do código: motivação repetida (de uma atual, de uma descartada ou de outra sugestão) sai; nomes
+    // que já existem ganham "(sugerida)".
     const atuais = await db.select({ nome: personas.nome, motivacao: personas.motivacao }).from(personas).where(and(eq(personas.clienteId, clienteId), isNull(personas.arquivadaEm)));
+    const descartadas = await db.select({ motivacao: personas.motivacao }).from(personas).where(and(eq(personas.clienteId, clienteId), isNotNull(personas.descartadaEm)));
     const motivacoes = new Set(atuais.map((p) => normal(p.motivacao ?? "")).filter(Boolean));
+    const motivacoesDescartadas = new Set(descartadas.map((p) => normal(p.motivacao ?? "")).filter(Boolean));
     const nomes = new Set(atuais.map((p) => normal(p.nome)));
     const sugeridas = lida.data.personas.filter((p) => {
       const m = normal(p.motivacao);
+      if (motivacoesDescartadas.has(m)) {
+        registrar("aviso", `"${p.nome}" repetia a motivação de uma proposta descartada e ficou de fora.`);
+        return false;
+      }
       if (motivacoes.has(m)) {
         registrar("aviso", `"${p.nome}" repetia a motivação de outra persona e ficou de fora.`);
         return false;

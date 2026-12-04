@@ -1581,16 +1581,17 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
   }),
   definir({
     nome: "descartar_persona_proposta",
-    descricao: "Descarta uma persona proposta pelo \"Sugerir personas\": ela é apagada (nunca foi usada). Pede o ok do Breno na tela.",
+    descricao: "Descarta uma persona proposta pelo \"Sugerir personas\": ela sai do Painel e fica guardada como descartada, para o \"Sugerir personas\" não propor de novo (o Breno recupera pela tela). Pede o ok do Breno na tela.",
     entrada: z.object({ personaId: id("da persona proposta") }),
     rotulo: () => "Descartando a persona proposta",
     confirmar: async ({ personaId }) => {
       const p = await propostaDoChat(personaId);
-      return `Descartar e apagar a proposta “${rotuloPersona(p)}”, com ${p.evidenciaIds.length} evidência(s) ligada(s). Não dá para desfazer.`;
+      if (p.descartadaEm) throw new Error("Esta proposta já foi descartada.");
+      return `Descartar a proposta “${rotuloPersona(p)}”, com ${p.evidenciaIds.length} evidência(s) ligada(s). Ela sai do Painel e fica em "ver descartadas", de onde pode ser recuperada; o "Sugerir personas" não a propõe de novo.`;
     },
     executar: async ({ personaId }) => {
       await descartarPersona(personaId);
-      return { ok: true, apagada: true };
+      return { ok: true, descartada: true };
     },
   }),
   definir({

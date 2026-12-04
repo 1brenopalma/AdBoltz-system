@@ -72,6 +72,7 @@ type Acoes = {
   criarPersona: (form: FormData) => Promise<string | void>;
   aprovarPersona: (id: string) => Promise<void>;
   descartarPersona: (id: string) => Promise<void>;
+  recuperarPersona: (id: string) => Promise<void>;
   ativarPersona: (id: string, ativa: boolean) => Promise<void>;
   arquivarPersona: (id: string) => Promise<void>;
   reativarPersona: (id: string) => Promise<void>;
@@ -188,6 +189,7 @@ function usos(n: number, feminino: boolean) {
 export function PainelCliente({
   personas,
   personasArquivadas,
+  personasDescartadas,
   pendenciaPersonas,
   itens,
   itensArquivados,
@@ -204,6 +206,8 @@ export function PainelCliente({
 }: {
   personas: PersonaPainel[];
   personasArquivadas: Arquivado[];
+  // Propostas do "Sugerir personas" descartadas (D76): guardadas para não voltarem, com "Recuperar".
+  personasDescartadas: Arquivado[];
   pendenciaPersonas: { novas: number; editadas: number; criadoEm: string } | null;
   itens: ItemPainel[];
   itensArquivados: (Arquivado & { tipo: ItemPainel["tipo"] })[];
@@ -447,6 +451,9 @@ export function PainelCliente({
           {personasArquivadas.length > 0 && (
             <Arquivados titulo="Personas arquivadas" lista={personasArquivadas} pendente={pendente} reativar={(id) => rodar(() => acoes.reativarPersona(id))} />
           )}
+          {personasDescartadas.length > 0 && (
+            <Descartadas lista={personasDescartadas} pendente={pendente} recuperar={(id) => rodar(() => acoes.recuperarPersona(id))} />
+          )}
         </div>
       </section>
 
@@ -508,8 +515,9 @@ export function PainelCliente({
         <TituloSecao id="titulo-resumo" titulo="Resumo da pesquisa">
           o que a análise concluiu e as reclamações contra o cliente
         </TituloSecao>
-        <div className="grid items-start gap-4 lg:grid-cols-3">
-        {resumo}
+        {/* Resumo largo (leitura confortável) e Alertas numa coluna estreita ao lado, as duas da mesma altura (D76). */}
+        <div className="grid gap-4 lg:grid-cols-5">
+        <div className="flex flex-col lg:col-span-3">{resumo}</div>
         <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4 lg:col-span-2">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -535,11 +543,24 @@ export function PainelCliente({
           {reclamacoes.length === 0 ? (
             <p className="text-sm text-zinc-500">Nenhuma reclamação contra o cliente nas evidências.</p>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <ul className="divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200">
               {reclamacoes.map((i) => (
-                <CartaoItem key={i.id} i={i} ativo={aberto?.tipo === "item" && aberto.id === i.id} abrir={() => setAberto({ tipo: "item", id: i.id })} />
+                <li key={i.id}>
+                  <button
+                    type="button"
+                    onClick={() => setAberto({ tipo: "item", id: i.id })}
+                    className={`flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors hover:bg-zinc-50 ${aberto?.tipo === "item" && aberto.id === i.id ? "bg-sky-50" : ""}`}
+                  >
+                    <span className="line-clamp-2 text-sm leading-snug font-medium text-zinc-900">{i.titulo}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+                      <Selo tom={FORCA[i.forca]?.tom ?? "cinza"}>{(FORCA[i.forca]?.nome ?? i.forca).replace("força ", "")}</Selo>
+                      {i.evidencias.length} {i.evidencias.length === 1 ? "evidência" : "evidências"}
+                      {i.editado && <span>· editado</span>}
+                    </span>
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
           {itensArquivados.some((a) => a.tipo === "reclamacao") && (
             <Arquivados
@@ -1306,6 +1327,29 @@ function Arquivados({ titulo, lista, pendente, reativar }: { titulo: string; lis
           </li>
         ))}
       </ul>
+    </details>
+  );
+}
+
+// Propostas descartadas (D76): link discreto que abre a lista, cada uma com "Recuperar" (volta a ser proposta).
+function Descartadas({ lista, pendente, recuperar }: { lista: Arquivado[]; pendente: boolean; recuperar: (id: string) => void }) {
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer list-none px-1 py-2 text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline [&::-webkit-details-marker]:hidden">
+        ver descartadas ({lista.length})
+      </summary>
+      <ul className="mt-1 space-y-1.5 rounded-xl border border-zinc-200 px-3 py-2">
+        {lista.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-2">
+            <span>{a.nome}</span>
+            <span className="text-xs text-zinc-500">descartada em {a.quando}</span>
+            <button type="button" disabled={pendente} onClick={() => recuperar(a.id)} className="text-sky-700 hover:underline disabled:opacity-50">
+              Recuperar
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 px-1 text-xs text-zinc-500">O &quot;Sugerir personas&quot; recebe esta lista e não propõe de novo nem variações delas.</p>
     </details>
   );
 }

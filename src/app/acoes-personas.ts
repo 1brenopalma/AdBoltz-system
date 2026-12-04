@@ -66,6 +66,7 @@ export async function definirPersonaAtiva(id: string, ativa: boolean) {
 // Traz de volta uma persona arquivada, ativa, junto das atuais.
 export async function reativarPersona(id: string) {
   const p = await daPersona(id);
+  if (p.descartadaEm) throw new Error("Esta é uma proposta descartada: recupere pelo \"ver descartadas\" do Público.");
   await nomeLivre(p.clienteId, p.nome, id);
   const db = await getDb();
   await db.update(personas).set({ arquivadaEm: null, ativa: true, atualizadoEm: new Date() }).where(eq(personas.id, id));
