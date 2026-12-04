@@ -14,14 +14,16 @@ import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
 import { blocoCampanha } from "@/lib/campanha";
 import { blocoAprendizado, escolhasDeFormato } from "@/lib/aprendizado-formato";
 import { leitorDeItens } from "@/lib/json-parcial";
-import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
+import { codigosDosFormatos, formatosDoPedido, MIDIAS_DO_FORMATO, serveParaMidia } from "@/lib/formato-anuncio";
 import type { Estrutura, FormatoAnuncio } from "@/db/schema";
-import { listarEstruturas, type Parte } from "@/lib/estrutura";
+import { listarEstruturas } from "@/lib/estrutura";
 import { metodoParaConceitos } from "@/lib/metodo";
-import { aberturaComRotulo, listaParaPedido, normalizarMecanismo, PALAVRAS_MAX_ROTULO } from "@/lib/mecanismos";
-import { CHAVES_FORMA_CTA, FORMAS_CTA, normalizarFormaCta } from "@/lib/formas-cta";
 import { analiseComPersonasDoCliente, combinaComProduto, idsDePersonasHipotese, personasAtivas, type PersonaDoPedido } from "@/lib/personas";
 import { blocoMotivos, montarMotivos, TIPOS_MOTIVO, type Motivo } from "@/lib/motivos";
+import { itensAtuais } from "@/lib/itens-analise";
+import { ligacoesDoCliente, personasComItens } from "@/lib/itens-personas";
+import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
+import { fontesDasEvidencias } from "@/lib/personas";
 import { fichaParaPedido, type FichaDoPedido } from "@/lib/ficha";
 import { PALAVRAS_INTERNAS, palavrasInternas } from "@/lib/palavras-internas";
 
@@ -100,9 +102,6 @@ const ConceitoProposto = z.object({
       formatosAlternativos: z
         .array(z.string())
         .describe("Até dois outros códigos de formato que também serviriam bem a este conceito, diferentes do sugerido. Lista vazia se não houver."),
-      estrutura: z
-        .string()
-        .describe("O código da estrutura narrativa (S1, S2...) que este criativo segue, da lista ESTRUTURAS NARRATIVAS. Texto vazio para estático e carrossel."),
       duracao: z.string().describe("Uma das durações pedidas para vídeo; texto vazio para estático e carrossel."),
       persona: z
         .string()
@@ -115,22 +114,12 @@ const ConceitoProposto = z.object({
       ligacaoItens: z
         .array(z.string())
         .describe("Códigos dos itens confirmados da ficha que provam a ligação (IF1, IF2...). Lista vazia se nenhum item confirmado prova."),
-      publico: z.string().describe("Quem exatamente dentro da persona, em uma frase."),
-      consciencia: z.enum(NIVEIS_CONSCIENCIA),
       angulo: z.string().describe("A ideia central do criativo, em uma frase."),
-      situacao: z.string().describe("A situação real que a persona vive, em uma frase: um momento concreto, não um resumo do problema."),
+      situacao: z.string().describe("A cena: a situação concreta que a persona vive, em uma frase; um momento, não um resumo do problema."),
       // D78: uma cena e no máximo um fato; a lista de itens virava lista no roteiro.
       provaAMostrar: z
         .string()
         .describe("O que se vê ou se prova no anúncio: UMA cena (o que a pessoa vê ou vive) e no máximo UM fato da oferta. Nunca uma lista de itens, recursos ou do que o pacote inclui."),
-      falaQueAbre: z.string().describe("A fala literal do público que ancora o conceito, copiada da evidência sem mudar palavras. Texto vazio se nenhuma servir."),
-      falaQueAbreEvidencia: z.string().describe("O código da evidência de onde a fala foi copiada (E1, E2...). Texto vazio se não houver fala."),
-      portaVoz: z.string().describe("Quem fala em primeira pessoa no anúncio: dono, especialista, funcionário, cliente encenado ou pessoa comum."),
-      tipoGancho: z.string().describe("A chave do mecanismo do gancho principal, da lista MECANISMOS DE GANCHO."),
-      inicioGancho: z
-        .string()
-        .describe("As primeiras palavras do gancho (até 15), numa frase falada com verbo, nunca o rótulo do assunto seguido da frase. Não pode depender do formato: o Breno pode trocar o formato sugerido."),
-      formaCta: z.string().describe("A chave da forma do CTA, da lista FORMAS DE CTA."),
       promessa: z.string().describe("O que a pessoa ganha, sustentado pelos fatos do cliente."),
       evidencias: z.array(z.string()).describe("Códigos E1, E2... da análise que sustentam o criativo."),
       porque: z.string().describe("Por que este criativo, em uma frase: que motivo atende e como foge da saturação."),
@@ -142,31 +131,31 @@ const SISTEMA = `Você é diretor de criação de uma agência de criativos de a
 Sua tarefa agora é só a CRIAÇÃO DE CONCEITOS de um lote de criativos: decidir o que cada um vai dizer, antes de qualquer texto ser escrito.
 Siga o método da agência e as regras do cliente que vêm no pedido. Fatos da oferta (preço, taxa, parcela, prazo, garantia, condição, resultado prometido) só dos itens confirmados da FICHA DO PRODUTO, quando o pedido trouxer uma; nunca dos itens a confirmar, nunca contra os itens que ela manda não afirmar. Sem ficha no pedido, só da análise; cite os códigos das evidências. Preço vai sempre com a condição dele (no plano anual, no primeiro ano...), inclusive no começo do gancho. Quem fala no anúncio e a situação encenada são livres e não precisam de evidência: cliente encenado com nome, empresa e tempo de uso, e a ferramenta ou marca que a pessoa usa ou usava como parte da cena e da dor.
 Entregue a quantidade pedida, distribuindo entre as mídias e durações pedidas. Menos só quando faltarem motivos (regra abaixo).
-Você propõe o CONCEITO de cada criativo (persona, ângulo, gancho, promessa) e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso o conceito e o começo do gancho têm que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
+Você propõe o CONCEITO de cada criativo, só o essencial (persona e motivo, produto e ligação, ângulo, promessa, a cena e o que se prova), e SUGERE o formato de anúncio. Quem escolhe o formato é o Breno, na revisão: por isso o conceito tem que funcionar sem depender do formato sugerido (nada de "esse comentário", "olha essa conta", "nesse quadro").
+Gancho, fala do público que abre, quem fala e CTA não são decididos aqui: são de quem escreve o roteiro (quem fala vem do formato escolhido; os 3 ganchos de cada roteiro têm mecanismos diferentes).
 O motivo vem antes da variedade. Cada criativo parte de UM motivo da lista MOTIVOS do pedido (campo motivo, com o código): um item da análise (dor, desejo, objeção) ou a motivação e o gatilho de uma persona. A lista já vem com o tipo e a força de cada um; força baixa não está nela e não vira criativo.
 - Nenhum motivo se repete no lote. Comece pelos de força alta; quando eles acabarem, use os de força média em vez de repetir. Se nem assim houver motivos para a quantidade pedida, entregue menos criativos: nunca repita um motivo para completar.
 - O lote usa pelo menos 3 tipos de motivo (dor, desejo, momento de vida, status, objeção), quando a lista tiver.
 - Dois motivos diferentes que dizem quase a mesma coisa (um item da análise e a motivação de uma persona sobre o mesmo assunto) contam como o mesmo: use só um. A lista marca os que se apoiam nas mesmas evidências.
 - Conceitos de exploração: o pedido diz quantos. Cada um parte de um motivo de força MÉDIA que ainda não teve conceito neste cliente (a lista marca os que já tiveram), ou fala com uma persona de força MÉDIA ou marcada como hipótese, e vai com exploracao = true. Servem para o resultado na Meta dizer se o motivo médio, ou a persona média ou hipótese, também vende. Todos os outros vão com exploracao = false.
 - Persona marcada como hipótese (hipotese: true, sem fala de compra nem dado do cliente) só entra em conceito de exploração.
-- Motivo que vem de uma persona: o criativo fala com essa persona, e a situação nasce da motivação e do gatilho dela.
+- Cada motivo diz para quais personas serve ("para ..."): o criativo fala com uma dessas personas (campo persona), nunca com outra. Motivo que é a motivação de uma persona: o criativo fala com ela, e a situação nasce da motivação e do gatilho dela.
+- Motivo marcado como hipótese (sem evidência) só entra em conceito de exploração, como a persona hipótese.
 - Prefira o motivo sustentado por fala do público (evidências de fonte "publico") ao sustentado só por notícia, mercado ou site.
 - Pode repetir uma persona forte com outro motivo, outro ângulo e outro gancho; não troque para uma persona fraca só para variar.
-Palavras internas: nos campos que vão para o redator (ângulo, situação, prova a mostrar, fala, promessa, começo do gancho, ligação, porquê), nunca use as palavras ${PALAVRAS_INTERNAS.join(", ")} (nem no plural). São palavras nossas, não do anúncio: escreva sobre o produto, a pessoa e o que ela vive.
+Palavras internas: nos campos que vão para o redator (ângulo, situação, prova a mostrar, promessa, ligação, porquê), nunca use as palavras ${PALAVRAS_INTERNAS.join(", ")} (nem no plural). São palavras nossas, não do anúncio: escreva sobre o produto, a pessoa e o que ela vive.
 Produto e ligação: cada criativo vende UM produto da FICHA DO PRODUTO (campo produto) e diz a ligação, por que esse produto atende esse motivo, em uma frase (campo ligacao), com os códigos dos itens confirmados que provam (campo ligacaoItens). Sem item confirmado que prove, deixe ligacaoItens vazio: o cartão mostra "sem ligação" e o Breno decide. A promessa só usa itens confirmados do produto escolhido. Sem ficha no pedido, deixe produto, ligacao e ligacaoItens vazios.
 Dentro disso, a diversidade é obrigatória, em três eixos: persona, mensagem e formato de anúncio.
 - Persona: espalhe o lote entre as personas de força alta; as de força média entram dentro do limite acima e nos conceitos de exploração. Sem personas na análise, varie pelo público. Quando a persona traz motivação central e gatilho de compra, a situação do conceito nasce deles.
-- Mensagem: dois criativos não podem repetir a mesma combinação de persona, ângulo e tipo de gancho, nem a mesma combinação de nível de consciência, ângulo e tipo de gancho.
-- Estrutura narrativa (só vídeo): escolha para cada criativo a estrutura da lista ESTRUTURAS NARRATIVAS que melhor entrega aquela mensagem (campo estrutura). A estrutura é a forma do conceito: o que acontece no vídeo depois do gancho. Escolha pelo "quando usar" de cada uma.
-- Conceitos diferentes de verdade: a Meta trata como um anúncio só os criativos que só mudam o gancho. Respeite os limites de variedade da seção PEDIDO (motivos, estruturas, forma do CTA e mecanismo do gancho principal).
-- Cada conceito diz quem fala (portaVoz, em primeira pessoa), que situação real a persona vive (situacao), o que se vê ou se prova (provaAMostrar: uma cena e no máximo um fato, nunca lista de itens) e, quando houver, a fala literal do público que o ancora (falaQueAbre, copiada da evidência sem mudar palavras, com o código dela). Esses campos não dependem do formato.
-- Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Em vídeo, sugira só formatos compatíveis com a estrutura escolhida: os que usam a estrutura do conceito, ou os de forma própria que combinam com ela (a lista de formatos diz). Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
+- Mensagem: dois criativos não podem repetir a mesma combinação de persona, motivo e ângulo.
+- Conceitos diferentes de verdade: a Meta trata como um anúncio só os criativos que só mudam o gancho. A variedade do lote está na persona, no motivo, no ângulo e no formato; respeite os limites da seção PEDIDO.
+- Cada conceito diz a cena (situacao: o momento concreto que a persona vive) e o que se vê ou se prova (provaAMostrar: uma cena e no máximo um fato, nunca lista de itens). Esses campos não dependem do formato.
+- Formato de anúncio: sugira para cada criativo o formato que melhor entrega aquela mensagem para aquela persona, entre os permitidos para a mídia, e dê até duas alternativas. Não repita o formato sugerido no lote enquanto houver outro permitido que sirva bem. O formato sugerido tem que servir à mídia do criativo (a lista diz, entre parênteses, a mídia de cada formato). Se o vídeo é falado ou narrado, quem decide é o formato, não a mídia.
 - Se o pedido trouxer os formatos que o Breno escolheu em conceitos anteriores, aprenda com eles: para conceitos parecidos (mesma persona, nível de consciência ou tipo de gancho), sugira o que ele costuma escolher e evite o que ele costuma trocar. As escolhas deste cliente pesam mais que as de outros clientes. Mesmo assim, não repita formato no lote, e pelo menos uma sugestão do lote deve ser um formato que ele ainda não escolheu, para o lote não ficar sempre igual.
-Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e gancho.
-O gancho começa com uma frase falada, com verbo, como alguém fala. Nunca comece pelo rótulo do assunto seguido da frase, seja com dois-pontos, vírgula ou travessão ("[Categoria]: me cobraram...", "[Categoria], R$ X por mês..."): não é como alguém fala. Abertura falada como "Olha só" pode vir com vírgula. Não use dois-pontos nas primeiras ${PALAVRAS_MAX_ROTULO} palavras do gancho.
+Dê preferência ao que o público diz com as próprias palavras (frases e evidências de fala do público) para escolher ângulo e cena.
 Fuja das mensagens marcadas como saturação e do que os anúncios dos concorrentes já repetem.
 Se o pedido trouxer uma CAMPANHA, o lote inteiro é dela: cada criativo vende a oferta da campanha, por ângulos diferentes, e segue as regras dela. A base (análise e evidências) continua valendo para público, dores e objeções.
-Se o PEDIDO trouxer PERSONA FIXA ou GANCHO FIXO, é pedido direto do Breno e vale acima das regras de força e de exploração: todos os criativos falam com a persona fixa (mesmo de força baixa ou hipótese) e abrem com o gancho fixo. A diversidade fica no motivo, na estrutura e na situação: nenhum motivo, estrutura ou situação se repete. Os outros limites de variedade continuam.`;
+Se o PEDIDO trouxer PERSONA FIXA ou GANCHO FIXO, é pedido direto do Breno e vale acima das regras de força e de exploração: todos os criativos falam com a persona fixa (mesmo de força baixa ou hipótese); o gancho fixo vai direto para a escrita, e os conceitos escolhem motivos, ângulos e cenas que combinem com ele. A diversidade fica no motivo, no ângulo e na cena: nenhum se repete. Os outros limites de variedade continuam.`;
 
 // Estruturas narrativas com códigos curtos para o Claude (S1, S2...), na ordem da biblioteca (D63).
 export function codigosDasEstruturas(lista: Estrutura[]): { codigo: string; estrutura: Estrutura }[] {
@@ -178,26 +167,11 @@ export function combina(f: FormatoAnuncio, e: Estrutura): boolean {
   return f.usaEstrutura || ((e.formatosEquivalentes as string[] | null) ?? []).includes(f.id);
 }
 
-function blocoEstruturas(lista: { codigo: string; estrutura: Estrutura }[]): string {
-  if (lista.length === 0) return "Nenhuma (deixe a estrutura vazia).";
-  return lista
-    .map(({ codigo, estrutura: e }) => `[${codigo}] ${e.nome}: ${e.descricao} Partes: ${(e.partes as Parte[]).map((p) => p.rotulo).join(", ")}.`)
-    .join("\n");
-}
-
-function blocoFormatos(lista: { codigo: string; formato: FormatoAnuncio }[], estruturas: { codigo: string; estrutura: Estrutura }[]): string {
+// D80: só nome, mídia e como executar; a estrutura saiu do conceito.
+function blocoFormatos(lista: { codigo: string; formato: FormatoAnuncio }[]): string {
   if (lista.length === 0) return "Nenhum (deixe o formato de anúncio vazio).";
   return lista
-    .map(({ codigo, formato: f }) => {
-      const midia = MIDIAS_DO_FORMATO[f.midia as keyof typeof MIDIAS_DO_FORMATO] ?? f.midia;
-      const forma =
-        f.midia === "estatico"
-          ? ""
-          : f.usaEstrutura
-            ? " Usa a estrutura do conceito (combina com qualquer estrutura)."
-            : ` Forma própria (partes: ${(partesDoFormato(f) ?? []).map((x) => x.rotulo).join(", ")}); combina com: ${estruturas.filter((s) => combina(f, s.estrutura)).map((s) => s.codigo).join(", ") || "nenhuma estrutura"}.`;
-      return `[${codigo}] ${f.nome} (${midia}): ${f.comoExecutar}${forma}`;
-    })
+    .map(({ codigo, formato: f }) => `[${codigo}] ${f.nome} (${MIDIAS_DO_FORMATO[f.midia as keyof typeof MIDIAS_DO_FORMATO] ?? f.midia}): ${f.comoExecutar}`)
     .join("\n");
 }
 
@@ -262,6 +236,11 @@ export async function aplicarPersonaFixa(
   if (linha && !combinaComProduto(linha, produtoFocoId)) {
     throw new Error(`A persona “${linha.nome}” é ligada a outro produto: troque o produto em foco do lote ou a persona.`);
   }
+  // D79: persona sem dor, desejo ou objeção ligada não entra no lote, nem fixa.
+  const comItens = await personasComItens(clienteId);
+  if (linha && comItens.temItens && !comItens.ids.has(linha.id)) {
+    throw new Error(`A persona “${linha.nome}” não tem dor, desejo ou objeção ligada: ligue pelo menos um na gaveta dela, no Painel.`);
+  }
   const fixa = linha ? ((analise.personas ?? []) as PersonaDoPedido[]).find((p) => p.nome === linha.nome) : null;
   if (!fixa) throw new Error("A persona escolhida não está entre as ativas do cliente.");
   analise.personas = [fixa];
@@ -269,6 +248,9 @@ export async function aplicarPersonaFixa(
 }
 
 // Motivos e ficha do pedido (D69, partes 4 e 5): os mesmos na estimativa e na execução.
+// D79: os itens vêm da tabela, com as personas ligadas; com personas no pedido, só viram motivo os itens ligados a uma
+// delas, e a persona sem item ligado fica fora (com a motivação dela). Item hipótese e persona hipótese viram motivo
+// hipótese; `semHipotese` os tira.
 // `semHipotese`: lote sem exploração, em que persona hipótese não entra; os motivos dela também ficam de fora.
 // `soPersonaId`: lote de persona fixa (D71, item 4): só os motivos dessa persona e os da análise.
 // `produtoId`: produto em foco (D76, fatia 5): os motivos das personas ligadas a outro produto ficam de fora, e a ficha
@@ -280,26 +262,42 @@ export async function motivosEFicha(
   opcoes: { semHipotese?: boolean; soPersonaId?: string | null; produtoId?: string | null; personasIds?: string[] | null } = {},
 ): Promise<{ motivos: Motivo[]; ficha: FichaDoPedido }> {
   const codigoDoId = new Map(Object.entries(analise.codigos ?? {}).map(([codigo, id]) => [id, codigo]));
+  const codigosDe = (ids: string[]) => ids.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c));
   const fora = opcoes.semHipotese ? await idsDePersonasHipotese(clienteId) : new Set<string>();
-  const personas = (await personasAtivas(clienteId))
-    .filter(
-      (p) =>
-        !fora.has(p.id) &&
-        (!opcoes.soPersonaId || p.id === opcoes.soPersonaId) &&
-        combinaComProduto(p, opcoes.produtoId) &&
-        (!opcoes.personasIds || opcoes.personasIds.includes(p.id)),
-    )
-    .map((p) => ({
+  const comItens = await personasComItens(clienteId);
+  const ativas = (await personasAtivas(clienteId)).filter(
+    (p) =>
+      !fora.has(p.id) &&
+      (!opcoes.soPersonaId || p.id === opcoes.soPersonaId) &&
+      combinaComProduto(p, opcoes.produtoId) &&
+      (!opcoes.personasIds || opcoes.personasIds.includes(p.id)) &&
+      (!comItens.temItens || comItens.ids.has(p.id)),
+  );
+  const fontes = await fontesDasEvidencias(ativas);
+  const personas = ativas.map((p) => ({
     id: p.id,
     nome: p.nome,
     forca: p.forca,
     motivacao: p.motivacao,
     gatilho: p.gatilho,
     tipoMotivacao: p.tipoMotivacao,
-    evidencias: p.evidenciaIds.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c)),
+    evidencias: codigosDe(p.evidenciaIds),
+    hipotese: ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id))),
   }));
+  // Itens da tabela com as personas ligadas (D79); sem tabela, os da própria análise, sem ligação.
+  const daTabela = (await itensAtuais(clienteId)).filter((i) => i.tipo !== "reclamacao" && (!opcoes.semHipotese || !i.hipotese));
+  let itens: Parameters<typeof montarMotivos>[0] = analise;
+  if (daTabela.length) {
+    const personasDe = new Map<string, string[]>();
+    for (const l of await ligacoesDoCliente(clienteId)) if (!l.proposta) personasDe.set(l.itemId, [...(personasDe.get(l.itemId) ?? []), l.personaId]);
+    const doTipo = (tipo: string) =>
+      daTabela
+        .filter((i) => i.tipo === tipo)
+        .map((i) => ({ id: i.id, titulo: i.titulo, explicacao: i.explicacao, forca: i.forca, evidencias: codigosDe(i.evidenciaIds), personas: personasDe.get(i.id) ?? [], hipotese: i.hipotese }));
+    itens = { dores: doTipo("dor"), desejos: doTipo("desejo"), objecoes: doTipo("objecao") };
+  }
   return {
-    motivos: montarMotivos(analise, personas, await motivosJaUsados(clienteId, excetoLoteId)),
+    motivos: montarMotivos(itens, personas, await motivosJaUsados(clienteId, excetoLoteId), { porPersona: daTabela.length > 0 && personas.length > 0 }),
     ficha: await fichaParaPedido(clienteId, opcoes.produtoId),
   };
 }
@@ -363,17 +361,9 @@ export function textoDoPedido(args: {
     "# ANÚNCIOS ATIVOS DOS CONCORRENTES (mais tempo no ar primeiro)",
     args.anuncios,
     "",
-    "# ESTRUTURAS NARRATIVAS (uma por criativo de vídeo; toda estrutura termina em CTA)",
-    blocoEstruturas(args.estruturas),
-    "",
+    // D80: sem estruturas, mecanismos de gancho e formas de CTA: são de quem escreve o roteiro.
     "# FORMATOS DE ANÚNCIO PERMITIDOS (entre parênteses, a mídia em que cada um serve)",
-    blocoFormatos(args.formatosAnuncio, args.estruturas),
-    "",
-    "# MECANISMOS DE GANCHO (campo tipoGancho: use a chave)",
-    listaParaPedido(),
-    "",
-    "# FORMAS DE CTA (campo formaCta: use a chave)",
-    CHAVES_FORMA_CTA.map((c) => `- ${c}: ${FORMAS_CTA[c].nome} (${FORMAS_CTA[c].descricao})`).join("\n"),
+    blocoFormatos(args.formatosAnuncio),
     "",
     args.aprendizado,
     args.campanha ?? "",
@@ -390,10 +380,10 @@ export function textoDoPedido(args: {
       ? [
           args.personaFixa ? `PERSONA FIXA: todos os criativos falam com a persona "${args.personaFixa}" (campo persona com esse nome). Escolha os motivos da lista que essa persona vive.` : "",
           args.pedido.ganchoFixo
-            ? `GANCHO FIXO: todos os criativos abrem com este gancho do Breno, palavra por palavra: "${args.pedido.ganchoFixo}". Em inicioGancho, copie-o igual; em tipoGancho, a chave do mecanismo dele. Ele vira o primeiro gancho do roteiro; os outros dois o redator escreve com outros mecanismos.`
+            ? `GANCHO FIXO: todos os roteiros vão abrir com este gancho do Breno, palavra por palavra: "${args.pedido.ganchoFixo}". Ele vai direto para a escrita (vira o primeiro gancho); escolha motivos, ângulos e cenas que combinem com ele.`
             : "",
           "Sem conceitos de exploração (exploracao = false em todos): é pedido do Breno, e a regra de força e de exploração não vale.",
-          "Cada criativo com motivo, estrutura e situação diferentes dos outros.",
+          "Cada criativo com motivo, ângulo e cena diferentes dos outros.",
         ].filter(Boolean)
       : [
           `Conceitos de exploração: ${args.pedido.exploracao ?? 0} (motivo de força média que ainda não teve conceito neste cliente, ou persona de força média, com exploracao = true). Os outros: ${args.pedido.quantidade - (args.pedido.exploracao ?? 0)}, pelos motivos de força alta primeiro.`,
@@ -407,27 +397,26 @@ export function textoDoPedido(args: {
     .join("\n");
 }
 
-// Limites de variedade do lote (D64), escalados a partir do lote de 10: pelo menos 4 estruturas, nenhuma em mais
-// de 2 criativos; nenhuma forma de CTA em mais de 3; nenhum mecanismo de gancho principal em mais de 2.
+// Limites de variedade do lote, escalados a partir do lote de 10. Desde a D80, a variedade fica na persona, no motivo,
+// no ângulo e no formato: nenhum formato sugerido em mais de 2 de 10, e cada persona em no máximo metade do lote.
+// Estrutura, forma do CTA e mecanismo do gancho saíram do conceito (D64 superada): o gancho varia dentro de cada roteiro.
 export function limitesDeVariedade(quantidade: number) {
   const n = Math.max(quantidade, 1);
   return {
-    estruturasMinimas: Math.min(n, Math.max(1, Math.round((4 * n) / 10))),
-    porEstrutura: Math.max(1, Math.ceil((2 * n) / 10)),
-    porFormaCta: Math.max(1, Math.ceil((3 * n) / 10)),
-    porMecanismo: Math.max(1, Math.ceil((2 * n) / 10)),
+    porFormato: Math.max(1, Math.ceil((2 * n) / 10)),
+    porPersona: Math.max(1, Math.ceil(n / 2)),
   };
 }
 
 // O que a conferência por código do lote precisa de cada conceito.
 export type ConferidoNoLote = {
-  estrutura: string | null;
-  formaCta: string | null;
-  mecanismo: string | null;
+  // D80: o formato sugerido e a persona (variedade do lote) e o ângulo.
+  formato: string | null;
+  persona: string | null;
+  angulo: string;
   // Código do motivo da lista (M1...); nulo se veio fora dela.
   motivo: string | null;
   situacao: string;
-  falaOk: boolean | null;
   video: boolean;
   exploracao: boolean;
   forca: string | null;
@@ -435,7 +424,8 @@ export type ConferidoNoLote = {
   personaForca?: string | null;
   // Persona do conceito marcada como hipótese: no lote automático, só em conceito de exploração.
   personaHipotese?: boolean;
-  inicioGancho: string;
+  // D79: o motivo não serve à persona do conceito (não está ligado a ela).
+  motivoDeOutraPersona?: boolean;
   // Sem produto ou sem item confirmado que prove a ligação (D69). Nulo quando o pedido não trouxe ficha.
   semLigacao?: boolean | null;
   // Palavras internas (ficha, conceito, motivo, ligação, item) nos campos que vão para o redator.
@@ -450,7 +440,7 @@ export function conferirLote(
   exploracao: { pedidos: number } = { pedidos: 0 },
   // A lista de motivos do pedido (D69): repetição, tipos, força média antes de acabar a alta, exploração.
   motivos: Motivo[] = [],
-  // Lote de persona ou gancho fixos (D71, item 4): o mecanismo é o do gancho do Breno em todos e a persona é a dele.
+  // Lote de persona ou gancho fixos (D71, item 4): a persona é a dele.
   fixos: { persona?: boolean; gancho?: boolean } = {},
 ): string[] {
   const avisos: string[] = [];
@@ -460,26 +450,20 @@ export function conferirLote(
     return m;
   };
   const acima = (m: Map<string, number>, teto: number) => [...m].filter(([, n]) => n > teto).map(([k, n]) => `${k} (${n})`);
-  const videos = lista.filter((c) => c.video);
-  if (videos.length) {
-    const estruturas = contar(videos.map((c) => c.estrutura));
-    const minimo = Math.min(l.estruturasMinimas, videos.length);
-    if (estruturas.size < minimo) avisos.push(`Lote concentrado: ${estruturas.size} estrutura(s) diferente(s) nos vídeos; o mínimo era ${minimo}.`);
-    const muitas = acima(estruturas, l.porEstrutura);
-    if (muitas.length) avisos.push(`Estrutura repetida demais (máximo ${l.porEstrutura}): ${muitas.join(", ")}.`);
-    const semEstrutura = videos.filter((c) => !c.estrutura).length;
-    if (semEstrutura) avisos.push(`${semEstrutura} conceito(s) de vídeo vieram sem estrutura válida.`);
+  // Variedade (D80): formato sugerido, persona, ângulo e cena.
+  const formatos = acima(contar(lista.map((c) => c.formato)), l.porFormato);
+  if (formatos.length) avisos.push(`Formato sugerido repetido demais (máximo ${l.porFormato}): ${formatos.join(", ")}.`);
+  const personasNoLote = contar(lista.map((c) => c.persona));
+  if (!fixos.persona && personasNoLote.size > 1) {
+    const muitas = acima(personasNoLote, l.porPersona);
+    if (muitas.length) avisos.push(`Persona repetida demais (máximo ${l.porPersona}): ${muitas.join(", ")}.`);
   }
-  const ctas = acima(contar(lista.map((c) => c.formaCta)), l.porFormaCta);
-  if (ctas.length) avisos.push(`Forma de CTA repetida demais (máximo ${l.porFormaCta}): ${ctas.join(", ")}.`);
-  const mecanismos = fixos.gancho ? [] : acima(contar(lista.map((c) => c.mecanismo)), l.porMecanismo);
+  const angulos = acima(contar(lista.map((c) => c.angulo.trim().toLowerCase() || null)), 1);
+  if (angulos.length) avisos.push(`Ângulo repetido no lote: ${angulos.length} ângulo(s) aparecem em mais de um conceito.`);
   if (fixos.gancho || fixos.persona) {
     const situacoes = acima(contar(lista.map((c) => c.situacao || null)), 1);
     if (situacoes.length) avisos.push(`Situação repetida no lote: ${situacoes.length} situação(ões) aparecem em mais de um conceito.`);
   }
-  if (mecanismos.length) avisos.push(`Mecanismo de gancho repetido demais (máximo ${l.porMecanismo}): ${mecanismos.join(", ")}.`);
-  const foraDaLista = lista.filter((c) => !c.mecanismo).length + lista.filter((c) => !c.formaCta).length;
-  if (foraDaLista) avisos.push(`${foraDaLista} mecanismo(s) de gancho ou forma(s) de CTA vieram fora da lista fixa.`);
   // Motivos (D69): nenhum se repete; pelo menos 3 tipos quando a lista tem; médio só depois de usar os fortes.
   const porCodigo = new Map(motivos.map((m) => [m.codigo, m]));
   const usados = contar(lista.map((c) => c.motivo));
@@ -503,19 +487,19 @@ export function conferirLote(
   if (comInternas.length) avisos.push(`Palavras internas nos campos que vão para o roteiro: ${comInternas.map((c) => `#${c.ordem} (${c.p.join(", ")})`).join(", ")}.`);
   const semLigacao = lista.filter((c) => c.semLigacao === true).length;
   if (semLigacao) avisos.push(`${semLigacao} conceito(s) sem ligação: sem produto da ficha ou sem item confirmado que prove por que o produto atende o motivo. Os cartões marcam "sem ligação".`);
-  // Gancho que abre com rótulo e dois-pontos (D67).
-  const rotulados = lista.map((c, i) => ({ ordem: i + 1, rotulo: aberturaComRotulo(c.inicioGancho) })).filter((c) => c.rotulo);
-  if (rotulados.length) avisos.push(`${rotulados.length} gancho(s) abrem com rótulo e dois-pontos, que não é como alguém fala: ${rotulados.map((c) => `#${c.ordem} "${c.rotulo}:"`).join(", ")}.`);
-  const falasErradas = lista.filter((c) => c.falaOk === false).length;
-  if (falasErradas) avisos.push(`${falasErradas} fala(s) que abrem o conceito não foram encontradas no trecho da evidência citada: confira no cartão.`);
   // Exploração (D66, D68, D69): quantos vieram, se partem de motivo ou persona de força média e, quando é pelo motivo, se ele
   // ainda não tinha conceito neste cliente.
   const explorando = lista.filter((c) => c.exploracao);
   if (explorando.length !== exploracao.pedidos) avisos.push(`Exploração: o pedido era ${exploracao.pedidos} conceito(s), vieram ${explorando.length}.`);
-  const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media" && !c.personaHipotese).length;
+  const naoMedia = explorando.filter((c) => c.forca !== "media" && c.personaForca !== "media" && !c.personaHipotese && !(c.motivo && porCodigo.get(c.motivo)?.hipotese)).length;
   if (naoMedia) avisos.push(`${naoMedia} conceito(s) de exploração não partem de motivo nem de persona de força média ou hipótese.`);
   const hipoteseFora = fixos.persona ? 0 : lista.filter((c) => c.personaHipotese && !c.exploracao).length;
   if (hipoteseFora) avisos.push(`${hipoteseFora} conceito(s) fora da exploração falam com persona marcada como hipótese, que só vai para exploração.`);
+  // D79: motivo hipótese fora da exploração e motivo que não serve à persona do conceito.
+  const motivoHipoteseFora = fixos.persona ? 0 : lista.filter((c) => c.motivo && porCodigo.get(c.motivo)?.hipotese && !c.exploracao).length;
+  if (motivoHipoteseFora) avisos.push(`${motivoHipoteseFora} conceito(s) fora da exploração partem de motivo hipótese, que só vai para exploração.`);
+  const deOutra = lista.filter((c) => c.motivoDeOutraPersona).length;
+  if (deOutra) avisos.push(`${deOutra} conceito(s) juntam a persona com um motivo que não está ligado a ela: confira no cartão.`);
   const repetidoDeAntes = explorando.filter((c) => c.personaForca !== "media" && c.motivo && porCodigo.get(c.motivo)?.jaUsado).length;
   if (repetidoDeAntes) avisos.push(`${repetidoDeAntes} conceito(s) de exploração repetem um motivo que já teve conceito neste cliente.`);
   return avisos;
@@ -524,10 +508,10 @@ export function conferirLote(
 function textoDosLimites(l: ReturnType<typeof limitesDeVariedade>): string {
   return [
     "Limites de variedade deste lote:",
-    `- Pelo menos ${l.estruturasMinimas} estruturas diferentes entre os criativos de vídeo; nenhuma estrutura em mais de ${l.porEstrutura}.`,
-    `- Nenhuma forma de CTA em mais de ${l.porFormaCta} criativos.`,
-    `- Nenhum mecanismo de gancho principal em mais de ${l.porMecanismo} criativos.`,
+    `- Nenhum formato sugerido em mais de ${l.porFormato} criativos.`,
+    `- Nenhuma persona em mais de ${l.porPersona} criativos, quando houver outras.`,
     "- Nenhum motivo se repete; pelo menos 3 tipos de motivo, quando a lista tiver.",
+    "- Nenhum ângulo se repete.",
   ].join("\n");
 }
 
@@ -597,8 +581,6 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     }
     // Estruturas narrativas ativas (D63). Só vale a estrutura que existe na lista, e só em vídeo.
     const estruturasAtivas = codigosDasEstruturas(await listarEstruturas(true));
-    const estruturaDoCodigo = (codigo: string, midia: string) =>
-      midia === "video" ? (estruturasAtivas.find((s) => s.codigo === codigo.trim().toUpperCase())?.estrutura ?? null) : null;
     // Só vale o formato que existe na lista permitida, serve à mídia escolhida e, em vídeo com estrutura, combina com ela.
     let descombinados = 0;
     const formatoDoCodigo = (codigo: string, midia: string, estrutura: Estrutura | null) => {
@@ -614,7 +596,16 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
     // Produto em foco (D76, fatia 5): personas ligadas a outro produto ficam de fora, com os motivos delas; a ficha leva só ele.
     const produtoFoco = await produtoDoFoco(lote.clienteId, pedido.produtoFocoId);
     const marcadas = pedido.personaFixaId ? null : (pedido.personasIds ?? null);
-    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id, personasIds: marcadas });
+    const analiseDoPedido = await analiseComPersonasDoCliente(lote.clienteId, analise.conteudo as AnaliseGuardada, { produtoId: produtoFoco?.id, personasIds: marcadas, soComItens: true });
+    // D79: persona sem dor, desejo ou objeção ligada fica fora do lote.
+    const comItens = await personasComItens(lote.clienteId);
+    if (comItens.temItens) {
+      const semItens = (await personasAtivas(lote.clienteId)).filter((p) => combinaComProduto(p, produtoFoco?.id) && (!marcadas || marcadas.includes(p.id)) && !comItens.ids.has(p.id));
+      if (semItens.length) registrar("aviso", `Persona(s) sem dor, desejo ou objeção ligada, fora do lote: ${semItens.map((p) => p.nome).join(", ")}. Ligue os itens na gaveta de cada uma, no Painel.`);
+      if (!pedido.personaFixaId && semItens.length && (analiseDoPedido.personas ?? []).length === 0) {
+        throw new Error("Nenhuma persona marcada tem dor, desejo ou objeção ligada. Ligue os itens no Painel antes de criar conceitos.");
+      }
+    }
     if (marcadas) {
       const desmarcadas = (await personasAtivas(lote.clienteId)).filter((p) => combinaComProduto(p, produtoFoco?.id) && !marcadas.includes(p.id));
       if (desmarcadas.length) registrar("nota", `Persona(s) desmarcada(s) no formulário, fora do lote com os motivos delas: ${desmarcadas.map((p) => p.nome).join(", ")}.`);
@@ -690,19 +681,6 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       ? await db.select({ id: evidencias.id, fonte: evidencias.fonte, trecho: evidencias.trecho }).from(evidencias).where(inArray(evidencias.id, idsDasEvidencias))
       : [];
     const doPublico = new Set(dasEvidencias.filter((e) => e.fonte === "publico").map((e) => e.id));
-    // A fala que abre o conceito tem que estar no trecho da evidência citada (D64), como na regra do "verificado".
-    const trechoPorCodigo = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [codigo.toUpperCase(), dasEvidencias.find((e) => e.id === id)?.trecho ?? ""]));
-    const limpo = (t: string) =>
-      t
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
-    const falaConferida = (fala: string, codigo: string) => {
-      const f = limpo(fala);
-      return f.length >= 8 && limpo(trechoPorCodigo.get(codigo.trim().toUpperCase()) ?? "").includes(f);
-    };
     // O que a conferência por código do lote precisa de cada conceito (D64).
     const doLote: ConferidoNoLote[] = [];
     const codigosDePublico = new Set(Object.entries(codigosDaAnalise).filter(([, id]) => doPublico.has(id)).map(([codigo]) => codigo.toUpperCase()));
@@ -719,15 +697,10 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
       }
       const d = lida.data;
       const ordem = ++salvas;
-      const estrutura = estruturaDoCodigo(d.estrutura, d.midia);
-      // Sugestão que não combina com a estrutura sai; a primeira alternativa que combina sobe para sugerida.
-      const candidatos = [d.formatoSugerido, ...d.formatosAlternativos].map((c) => formatoDoCodigo(c, d.midia, estrutura));
+      // D80: sem estrutura no conceito; vale o formato que existe na lista e serve à mídia.
+      const candidatos = [d.formatoSugerido, ...d.formatosAlternativos].map((c) => formatoDoCodigo(c, d.midia, null));
       const validos = [...new Set(candidatos.filter((id): id is string => Boolean(id)))];
       const sugerido = validos[0] ?? null;
-      const mecanismo = normalizarMecanismo(d.tipoGancho);
-      const formaCta = normalizarFormaCta(d.formaCta);
-      const fala = d.falaQueAbre.trim();
-      const falaOk = fala ? falaConferida(fala, d.falaQueAbreEvidencia) : null;
       // Motivo pelo código da lista (D69): texto, tipo e força vêm da lista, não do Claude.
       const motivo = motivos.find((m) => m.codigo === d.motivo.trim().toUpperCase()) ?? null;
       // Produto e ligação (D69): só itens confirmados do produto escolhido (ou que valem para todos).
@@ -738,24 +711,26 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
             .filter((i): i is FichaDoPedido["itens"][number] => Boolean(i && (!i.produtoId || i.produtoId === produto.id)))
         : [];
       // Persona: a fixa do Breno; senão, a que o Claude escolheu; motivo de persona sem persona escolhida fala com a persona do motivo.
-      const nomePersona = (personaFixa?.nome ?? (d.persona.trim() || (motivo?.origem.tipo === "persona" ? motivo.origem.persona : ""))).toLowerCase();
-      // Gancho fixo do Breno: vai igual em todos, mesmo se o Claude mexeu (D71, item 4).
-      const inicioGancho = pedido.ganchoFixo?.trim() || d.inicioGancho;
+      // Sem persona escolhida, a do motivo quando ele serve a uma só (D79).
+      const nomePersona = (personaFixa?.nome ?? (d.persona.trim() || (motivo?.personas.length === 1 ? motivo.personas[0].nome : ""))).toLowerCase();
+      const motivoDeOutraPersona = Boolean(motivo?.personas.length && nomePersona && !motivo.personas.some((p) => p.nome.trim().toLowerCase() === nomePersona));
+      // Gancho fixo do Breno (D71, item 4): vai direto para a escrita pelo começo do gancho; sem ele, vazio (D80).
+      const inicioGancho = pedido.ganchoFixo?.trim() || "";
+      const linhaPersona = personas.find((p) => p.nome.trim().toLowerCase() === nomePersona);
       doLote.push({
-        estrutura: estrutura?.nome ?? null,
-        formaCta,
-        mecanismo,
+        formato: sugerido,
+        persona: linhaPersona?.nome ?? null,
+        angulo: d.angulo,
         motivo: motivo?.codigo ?? null,
         situacao: d.situacao.trim().toLowerCase(),
-        falaOk,
         video: d.midia === "video",
         exploracao: d.exploracao,
         forca: motivo?.forca ?? null,
         personaForca: personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.forca ?? null,
         personaHipotese: Boolean(personas.find((p) => p.nome.trim().toLowerCase() === nomePersona)?.hipotese),
-        inicioGancho,
+        motivoDeOutraPersona,
         semLigacao: ficha.texto ? !produto || itensLigacao.length === 0 : null,
-        palavrasInternas: palavrasInternas([d.angulo, d.situacao, d.provaAMostrar, d.falaQueAbre, d.promessa, d.inicioGancho, d.ligacao, d.porque].join("\n")),
+        palavrasInternas: palavrasInternas([d.angulo, d.situacao, d.provaAMostrar, d.promessa, d.ligacao, d.porque].join("\n")),
       });
       gravacoes = gravacoes.then(async () => {
         await db.insert(conceitos).values({
@@ -778,27 +753,20 @@ export async function executarConceitos(execucaoId: string): Promise<void> {
           ligacaoItens: itensLigacao.map((i) => i.id),
           falasPublico: d.evidencias.filter((c) => codigosDePublico.has(c.trim().toUpperCase())).length,
           duracao: d.duracao.trim() || null,
-          publico: d.publico,
-          consciencia: d.consciencia,
+          // D80: público, gancho, fala, quem fala, CTA e estrutura saíram do conceito; as colunas ficam vazias.
+          publico: "",
+          consciencia: linhaPersona?.consciencia ?? NIVEIS_CONSCIENCIA[1],
           angulo: d.angulo,
-          // Mecanismo da lista fixa (chave); fora da lista, fica o texto que veio.
-          tipoGancho: mecanismo ?? d.tipoGancho,
+          tipoGancho: "",
           inicioGancho,
           promessa: d.promessa,
           evidencias: d.evidencias,
           porque: d.porque,
           situacao: d.situacao.trim() || null,
           provaAMostrar: d.provaAMostrar.trim() || null,
-          falaQueAbre: fala || null,
-          falaQueAbreEvidencia: d.falaQueAbreEvidencia.trim().toUpperCase() || null,
-          falaVerificada: falaOk,
-          portaVoz: d.portaVoz.trim() || null,
-          formaCta: formaCta ?? (d.formaCta.trim() || null),
           rotuloPersona: d.rotuloPersona.trim() || null,
           rotuloMotivo: d.rotuloMotivo.trim() || null,
           exploracao: personaFixa || pedido.ganchoFixo ? false : d.exploracao,
-          // A estrutura narrativa escolhida pelo Claude (D63); o Breno pode trocar no cartão.
-          estruturaId: estrutura?.id ?? null,
         });
         // O evento "conceito" faz a tela reler a pasta (painel-execucao.tsx e aviso-execucao.tsx).
         registrar("conceito", `Conceito ${ordem} de ${pedido.quantidade} pronto: ${d.angulo}`);

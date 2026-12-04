@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { analises, evidencias, personas } from "@/db/schema";
 import type { AnaliseGuardada, PersonaGuardada } from "@/lib/analise";
 import { itensParaPedido } from "@/lib/itens-analise";
+import { itensPorPersona, ligarPorEvidencias, personasComItens } from "@/lib/itens-personas";
 import { darAvatares } from "@/lib/avatares";
 import { apoioDaPersona, ehHipotese, SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 
@@ -91,6 +92,8 @@ export async function gravarPersonas(clienteId: string, analiseId: string | null
       .returning({ id: personas.id });
     // Avatar do banco, escolhido ao nascer (D76).
     await darAvatares(clienteId, gravadas.map((g) => g.id));
+    // D79: ligadas, sem custo, aos itens atuais com quem partilham evidência.
+    await ligarPorEvidencias(clienteId);
   }
 }
 
@@ -152,13 +155,18 @@ export async function personasParaPedido(
   codigosDaAnalise: Record<string, string>,
   produtoId?: string | null,
   personasIds?: string[] | null,
+  // D79: só as personas com pelo menos uma dor, desejo ou objeção ligada (criação de conceitos).
+  soComItens = false,
 ): Promise<PersonaDoPedido[] | null> {
   const db = await getDb();
   const [alguma] = await db.select({ id: personas.id }).from(personas).where(eq(personas.clienteId, clienteId)).limit(1);
   if (!alguma) return null;
   const codigoDoId = new Map(Object.entries(codigosDaAnalise).map(([codigo, id]) => [id, codigo]));
   const codigosDe = (ids: string[]) => ids.map((id) => codigoDoId.get(id)).filter((c): c is string => Boolean(c));
-  const ativas = (await personasAtivas(clienteId)).filter((p) => combinaComProduto(p, produtoId) && (!personasIds || personasIds.includes(p.id)));
+  const comItens = soComItens ? await personasComItens(clienteId) : null;
+  const ativas = (await personasAtivas(clienteId)).filter(
+    (p) => combinaComProduto(p, produtoId) && (!personasIds || personasIds.includes(p.id)) && (!comItens?.temItens || comItens.ids.has(p.id)),
+  );
   const fontes = await fontesDasEvidencias(ativas);
   // Campos da P4 por extenso no pedido; personas anteriores à P4 não os têm.
   return ativas.map((p) => ({
@@ -206,6 +214,9 @@ export type PersonaComApoio = {
   editada: boolean;
   apoio: ApoioPersona;
   hipotese: boolean;
+  // D79: quantas dores, desejos e objeções ligados valem; nulo quando o cliente não tem itens na tabela (a regra da
+  // persona sem item não se aplica).
+  itens: number | null;
 };
 
 // Fonte de cada evidência das personas, para a contagem de onde vem cada uma (D68, P1).
@@ -220,6 +231,8 @@ export async function fontesDasEvidencias(lista: Persona[]): Promise<Map<string,
 export async function personasComApoio(clienteId: string): Promise<PersonaComApoio[]> {
   const lista = await personasAtuais(clienteId);
   const fontes = await fontesDasEvidencias(lista);
+  const comItens = await personasComItens(clienteId);
+  const porPersona = await itensPorPersona(clienteId);
   return lista.map((p) => {
     const apoio = apoioDaPersona(p.evidenciaIds, (id) => fontes.get(id));
     return {
@@ -235,6 +248,7 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
       editada: p.editada,
       apoio,
       hipotese: ehHipotese(p.sinalCompra, apoio),
+      itens: comItens.temItens ? (comItens.ids.has(p.id) ? (porPersona.get(p.id)?.length ?? 0) : 0) : null,
     };
   });
 }
@@ -247,9 +261,9 @@ export async function personasComApoio(clienteId: string): Promise<PersonaComApo
 export async function analiseComPersonasDoCliente(
   clienteId: string,
   conteudo: AnaliseGuardada,
-  opcoes: { produtoId?: string | null; personasIds?: string[] | null } = {},
+  opcoes: { produtoId?: string | null; personasIds?: string[] | null; soComItens?: boolean } = {},
 ): Promise<AnaliseGuardada> {
-  const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {}, opcoes.produtoId, opcoes.personasIds);
+  const daTabela = await personasParaPedido(clienteId, conteudo.codigos ?? {}, opcoes.produtoId, opcoes.personasIds, opcoes.soComItens);
   const itens = await itensParaPedido(clienteId, conteudo.codigos ?? {});
   return { ...conteudo, ...(daTabela ? { personas: daTabela } : {}), ...(itens ?? {}) };
 }

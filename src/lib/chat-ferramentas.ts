@@ -72,8 +72,6 @@ async function produtoDoPedidoDoChat(clienteId: string, produtoId: string | unde
   if (!/^[0-9a-f-]{36}$/i.test(v)) throw new Error("produtoId: use o id de um produto ativo (ver_ficha) ou \"todos\".");
   return produtoDoFoco(clienteId, v);
 }
-import { CHAVES_MECANISMO } from "@/lib/mecanismos";
-import { CHAVES_FORMA_CTA } from "@/lib/formas-cta";
 import { TIPOS_MOTIVO } from "@/lib/motivos";
 import { usd } from "@/lib/execucao-util";
 import { listarFormatosAnuncio, partesDoFormato, serveParaMidia } from "@/lib/formato-anuncio";
@@ -98,7 +96,19 @@ import { confirmarItensDoSiteDeHoje, definirProdutoAtivo, iniciarRascunhoFicha, 
 import { maximoDoRascunhoSemLer } from "@/lib/rascunho-ficha";
 import { estimarRefazerFicha, iniciarRefazerFicha } from "@/app/acoes-curadoria";
 import { estimarRascunho, RASCUNHO_FICHA } from "@/lib/rascunho-custo";
-import { aprovarPersona, arquivarItemAnalise, definirProdutoFoco, descartarPersona, excluirItemAnalise, iniciarSugerirPersonas, procurarEvidencias, reativarItemAnalise } from "@/app/acoes-painel";
+import {
+  aprovarPersona,
+  arquivarItemAnalise,
+  definirProdutoFoco,
+  descartarPersona,
+  desligarItemDaPersona,
+  excluirItemAnalise,
+  iniciarSugerirPersonas,
+  ligarItemAPersona,
+  procurarEvidencias,
+  reativarItemAnalise,
+} from "@/app/acoes-painel";
+import { ligacoesDoCliente } from "@/lib/itens-personas";
 import { conceitosDoItem, inserirItem, itensArquivados, itensAtuais } from "@/lib/itens-analise";
 import { alvosDoPedido, custoMaximoLigacao, entradaDaLigacao, gravarLigacaoItem, LIGACAO } from "@/lib/ligar-evidencias";
 import { estimarSugerir, SUGERIR } from "@/lib/sugerir-personas";
@@ -209,19 +219,15 @@ async function confirmaveisHoje(clienteId: string, ids?: string[]) {
   return (await fichaDoCliente(clienteId)).itens.filter((i) => (!ids?.length || ids.includes(i.id)) && confirmavelEmBloco(i, hoje));
 }
 
-// Campos do conceito completo (D64, D69, D71 item 5), com as mesmas conferências do lote (src/lib/conceito-chat.ts).
+// Campos do conceito enxuto (D80; antes D64, D69, D71 item 5), com as mesmas conferências do lote
+// (src/lib/conceito-chat.ts). Gancho, mecanismo, fala que abre, quem fala, CTA e estrutura saíram: são de quem escreve.
 const CamposDoConceito = {
   formatoSugeridoId: id("do formato sugerido").optional(),
-  estruturaId: id("da estrutura narrativa (listar_estruturas); só vídeo").optional(),
   personaId: id("da persona (ver_personas)").optional(),
   duracao: z.enum(DURACOES).optional().describe("Só para vídeo"),
-  situacao: z.string().optional().describe("A situação real que a persona vive, em uma frase: um momento concreto"),
+  situacao: z.string().optional().describe("A cena: a situação concreta que a persona vive, em uma frase"),
   provaAMostrar: z.string().optional().describe("O que se vê ou se prova no anúncio: uma cena e no máximo um fato, nunca lista de itens"),
-  falaQueAbre: z.string().optional().describe("Fala literal do público, copiada da evidência sem mudar palavras; vazio se nenhuma"),
-  falaQueAbreEvidencia: z.string().optional().describe("Código da evidência da fala (E1...)"),
-  portaVoz: z.string().optional().describe("Quem fala em primeira pessoa: dono, especialista, funcionário, cliente encenado ou pessoa comum"),
-  formaCta: z.enum(CHAVES_FORMA_CTA).optional(),
-  motivo: z.string().optional().describe("Código do motivo da lista de ver_motivos (M1...)"),
+  motivo: z.string().optional().describe("Código do motivo da lista de ver_motivos (M1...), ligado à persona do conceito"),
   produtoId: z.string().optional().describe("Id do produto ativo da ficha (ver_ficha); vazio tira"),
   ligacao: z.string().optional().describe("Por que esse produto atende esse motivo, em uma frase, só com o que a ficha confirma"),
   ligacaoItens: z.array(z.string()).optional().describe("Ids dos itens confirmados da ficha que provam a ligação (do produto do conceito ou de todos)"),
@@ -389,7 +395,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_lote",
     descricao:
-      "Os conceitos de um lote de criativos, completos: mídia, formato escolhido e sugerido (com as alternativas), estrutura, persona, motivo (tipo e força), produto, ligação e os itens da ficha que a provam, situação, prova a mostrar, fala que abre (e se foi encontrada na evidência), quem fala, forma do CTA, ângulo, gancho, promessa, exploração, status e se já têm roteiro. Traz também a persona e o gancho fixos do lote, quando houver.",
+      "Os conceitos de um lote de criativos: mídia, formato escolhido e sugerido (com as alternativas), persona, motivo (tipo e força), produto, ligação e os itens da ficha que a provam, a cena (situação), o que se prova, ângulo, promessa, exploração, status e se já têm roteiro. Nos conceitos anteriores à D80, os campos que saíram do conceito (estrutura, gancho e mecanismo, fala que abre, quem fala, forma do CTA, público) vêm em doModeloAnterior: hoje quem escreve o roteiro decide isso. Traz também a persona e o gancho fixos do lote, quando houver.",
     entrada: z.object({ loteId: id("do lote") }),
     rotulo: () => "Abrindo o lote de criativos",
     executar: async ({ loteId }) => {
@@ -421,7 +427,6 @@ export const FERRAMENTAS: Ferramenta[] = [
             midia: d.midia,
             formatoEscolhido: d.formatoAnuncioId ? { id: d.formatoAnuncioId, nome: formatos.get(d.formatoAnuncioId) } : null,
             formatoSugerido: d.formatoSugeridoId ? { id: d.formatoSugeridoId, nome: formatos.get(d.formatoSugeridoId) } : null,
-            estrutura: d.estruturaId ? estruturasPorId.get(d.estruturaId) ?? null : null,
             persona: d.persona,
             motivo: d.motivo,
             tipoMotivo: d.tipoMotivo,
@@ -435,22 +440,32 @@ export const FERRAMENTAS: Ferramenta[] = [
             exploracao: d.exploracao,
             situacao: d.situacao,
             provaAMostrar: d.provaAMostrar,
-            falaQueAbre: d.falaQueAbre ? { texto: d.falaQueAbre, evidencia: d.falaQueAbreEvidencia, encontradaNaEvidencia: d.falaVerificada } : null,
-            portaVoz: d.portaVoz,
-            formaCta: d.formaCta,
             rotuloPersona: d.rotuloPersona,
             rotuloMotivo: d.rotuloMotivo,
             formatosAlternativos: ((d.formatosAlternativos as string[]) ?? []).map((f) => ({ id: f, nome: formatos.get(f) })),
             falasDoPublico: d.falasPublico,
             duracao: d.duracao,
-            publico: d.publico,
             consciencia: d.consciencia,
             angulo: d.angulo,
-            tipoGancho: d.tipoGancho,
-            inicioGancho: d.inicioGancho,
+            // Gancho fixo do Breno (D71): segue no começo do gancho.
+            ...(d.inicioGancho && !d.tipoGancho ? { ganchoFixo: d.inicioGancho } : {}),
             promessa: d.promessa,
             evidencias: d.evidencias,
             porque: d.porque,
+            // D80: os campos que saíram do conceito, só nos antigos.
+            ...(d.tipoGancho || d.portaVoz || d.formaCta || d.falaQueAbre || d.estruturaId || d.publico
+              ? {
+                  doModeloAnterior: {
+                    estrutura: d.estruturaId ? (estruturasPorId.get(d.estruturaId) ?? null) : null,
+                    publico: d.publico || null,
+                    mecanismoDoGancho: d.tipoGancho || null,
+                    inicioGancho: d.inicioGancho || null,
+                    falaQueAbre: d.falaQueAbre ? { texto: d.falaQueAbre, evidencia: d.falaQueAbreEvidencia, encontradaNaEvidencia: d.falaVerificada } : null,
+                    portaVoz: d.portaVoz,
+                    formaCta: d.formaCta,
+                  },
+                }
+              : {}),
             roteiro: r ? { id: r.id, versao: r.versao, status: r.status } : null,
           };
         }),
@@ -460,7 +475,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_motivos",
     descricao:
-      "A lista de motivos (M1, M2...) que a criação de conceitos usa neste cliente: itens da análise e motivação e gatilho das personas ativas, com tipo, força (alta e média; força baixa não vira conceito), origem, se já teve conceito e quais falam do mesmo assunto. Os códigos servem para o campo motivo de criar_conceito e editar_conceito agora (podem mudar se a análise ou as personas mudarem). Com loteId, marca como já usados os motivos de outros lotes; com personaId, só os motivos dessa persona e os da análise. Só entram os motivos que combinam com o produto em foco (o do lote; sem lote, o do cliente no Painel): personas ligadas a outro produto ficam de fora.",
+      "A lista de motivos (M1, M2...) que a criação de conceitos usa neste cliente: dores, desejos e objeções ligados às personas ativas e a motivação e o gatilho de cada persona (quando não repetem um item dela), com tipo, força (alta e média; força baixa só no motivo hipótese, que vai só para exploração), as personas que cada um serve (o conceito fala com uma delas), origem, se já teve conceito e quais falam do mesmo assunto. Persona sem dor, desejo ou objeção ligada fica fora. Os códigos servem para o campo motivo de criar_conceito e editar_conceito agora (podem mudar se a análise ou as personas mudarem). Com loteId, marca como já usados os motivos de outros lotes; com personaId, só os motivos dessa persona e os da análise. Só entram os motivos que combinam com o produto em foco (o do lote; sem lote, o do cliente no Painel): personas ligadas a outro produto ficam de fora.",
     entrada: z.object({ clienteId: id("do cliente"), loteId: id("do lote").optional(), personaId: id("da persona").optional() }),
     rotulo: () => "Lendo a lista de motivos",
     executar: async ({ clienteId, loteId, personaId }) => {
@@ -473,6 +488,8 @@ export const FERRAMENTAS: Ferramenta[] = [
         detalhe: m.detalhe,
         tipo: TIPOS_MOTIVO[m.tipo] ?? m.tipo,
         forca: m.forca,
+        hipotese: m.hipotese,
+        paraPersonas: m.personas,
         origem: m.origem,
         evidencias: m.evidencias,
         jaTeveConceito: m.jaUsado,
@@ -778,17 +795,13 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "criar_conceito",
     descricao:
-      "Cria um conceito escrito aqui na conversa, completo como os do lote: motivo da lista (ver_motivos), produto e ligação da ficha (ver_ficha), estrutura (listar_estruturas), formato escolhido e sugerido (listar_formatos), situação, prova, fala que abre, quem fala, mecanismo do gancho e forma do CTA. O código faz as mesmas conferências do lote: recusa motivo fora da lista, item da ficha que não pode ser prometido, formato que não serve à mídia ou não combina com a estrutura; avisa fala não encontrada na evidência, gancho com rótulo, palavras internas, sem ligação e motivo repetido. Sem loteId, abre um lote novo. Com formato escolhido (ou mídia sem formato que sirva), nasce aprovado; senão, proposto. Mostre os avisos ao Breno.",
+      "Cria um conceito escrito aqui na conversa, enxuto como os do lote (D80): persona e motivo (ver_motivos; o motivo tem que estar ligado à persona), produto e ligação da ficha (ver_ficha), ângulo, promessa, a cena (situacao), o que se prova (uma cena e no máximo um fato), formato escolhido e sugerido (listar_formatos), porquê e evidências. Gancho, fala que abre, quem fala e CTA não são do conceito: quem escreve o roteiro decide (quem fala vem do formato). O código faz as mesmas conferências do lote: recusa motivo fora da lista, item da ficha que não pode ser prometido e formato que não serve à mídia; avisa motivo de outra persona, palavras internas, sem ligação e motivo repetido. Sem loteId, abre um lote novo. Com formato escolhido (ou mídia sem formato que sirva), nasce aprovado; senão, proposto. Mostre os avisos ao Breno.",
     entrada: z.object({
       clienteId: id("do cliente"),
       loteId: id("do lote").optional(),
       midia: z.enum(["video", "estatico", "carrossel"]),
       formatoAnuncioId: id("do formato de anúncio escolhido").optional(),
-      publico: z.string().describe("Quem exatamente dentro da persona, em uma frase"),
-      consciencia: z.enum(NIVEIS_CONSCIENCIA),
       angulo: z.string().describe("A ideia central do criativo, em uma frase"),
-      tipoGancho: z.enum(CHAVES_MECANISMO).describe("Mecanismo do gancho principal"),
-      inicioGancho: z.string().describe("Começo do gancho, numa frase falada com verbo, sem rótulo e dois-pontos"),
       promessa: z.string().describe("O que a pessoa ganha, só com fatos confirmados da ficha"),
       evidencias: z.array(z.string()).describe("Códigos da análise que sustentam o conceito (E1, E2...)"),
       porque: z.string().describe("Por que este criativo, em uma frase"),
@@ -830,11 +843,14 @@ export const FERRAMENTAS: Ferramenta[] = [
       const [d] = await db
         .insert(conceitos)
         .values({
-          publico: e.publico,
-          consciencia: e.consciencia,
+          // D80: sem público, gancho e mecanismo; o nível de consciência vem da persona.
+          publico: "",
+          consciencia: e.personaId
+            ? ((await db.select({ c: personas.consciencia }).from(personas).where(eq(personas.id, e.personaId)))[0]?.c ?? NIVEIS_CONSCIENCIA[1])
+            : NIVEIS_CONSCIENCIA[1],
           angulo: e.angulo,
-          tipoGancho: e.tipoGancho,
-          inicioGancho: e.inicioGancho,
+          tipoGancho: "",
+          inicioGancho: "",
           promessa: e.promessa,
           porque: e.porque,
           evidencias: [],
@@ -863,19 +879,14 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "editar_conceito",
     descricao:
-      "Altera um conceito, com as mesmas conferências da criação (motivo da lista, produto e itens da ficha, estrutura e formato que combinam, mecanismo e CTA das listas fixas, fala conferida na evidência). Só os campos enviados mudam. Também troca o formato escolhido (formatoAnuncioId; vazio tira), a estrutura (estruturaId; vazio tira) e o status: aprovar (exige formato em vídeo), descartar ou voltar a proposto. Mostre os avisos ao Breno.",
+      "Altera um conceito, com as mesmas conferências da criação (motivo da lista e ligado à persona, produto e itens da ficha, formato que serve à mídia). Só os campos enviados mudam; os do modelo anterior (gancho, fala que abre, quem fala, CTA, estrutura) não se editam mais (D80). Também troca o formato escolhido (formatoAnuncioId; vazio tira) e o status: aprovar (exige formato em vídeo), descartar ou voltar a proposto. Mostre os avisos ao Breno.",
     entrada: z.object({
       conceitoId: id("do conceito"),
-      publico: z.string().optional(),
-      consciencia: z.enum(NIVEIS_CONSCIENCIA).optional(),
       angulo: z.string().optional(),
-      tipoGancho: z.enum(CHAVES_MECANISMO).optional(),
-      inicioGancho: z.string().optional().describe("Começo do gancho, numa frase falada com verbo"),
       promessa: z.string().optional(),
       evidencias: z.array(z.string()).optional(),
       porque: z.string().optional(),
       ...CamposDoConceito,
-      estruturaId: z.string().optional().describe("Id da estrutura (listar_estruturas); vazio tira; só vídeo"),
       personaId: z.string().optional().describe("Id da persona (ver_personas); vazio tira"),
       formatoAnuncioId: z.string().optional().describe("Id do formato escolhido; vazio tira a escolha"),
       status: z.enum(["proposto", "aprovado", "descartado"]).optional(),
@@ -1150,7 +1161,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   definir({
     nome: "ver_personas",
     descricao:
-      "As personas do cliente: as atuais (ativas e desativadas), com força, se é hipótese, de onde veio, motivação, gatilho, sinal de compra e as evidências ligadas (id, fonte, trecho, se é fala de compra); e as arquivadas (nome e data). nomeFicticio (\"Seu Antônio\") é só para mostrar: ao listar, escreva \"nomeFicticio · nome\"; o nome (o resumo) é a chave nos conceitos e motivos.",
+      "As personas do cliente: as atuais (ativas e desativadas), com força, se é hipótese, de onde veio, motivação, gatilho, sinal de compra, as evidências ligadas (id, fonte, trecho, se é fala de compra) e as dores, desejos e objeções ligados a ela (itensLigados; ligacoesPropostas são as sugeridas pelo \"Ligar com o Claude\", que esperam aprovação). Persona sem item ligado não entra na criação de conceitos; o conceito só usa os itens ligados à persona dele. E as arquivadas (nome e data). nomeFicticio (\"Seu Antônio\") é só para mostrar: ao listar, escreva \"nomeFicticio · nome\"; o nome (o resumo) é a chave nos conceitos e motivos.",
     entrada: z.object({ clienteId: id("do cliente") }),
     rotulo: () => "Abrindo as personas",
     executar: async ({ clienteId }) => personasParaOChat(clienteId),
@@ -1406,7 +1417,7 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
   definir({
     nome: "ver_itens_analise",
     descricao:
-      "As dores, desejos, objeções e reclamações do cliente (tabela do Painel, a que vale para os motivos dos conceitos), com itemId, tipo, título, explicação, força, se foi editado por você, as evidências ligadas (id, fonte, trecho curto) e quantos conceitos partiram de cada um; com incluirArquivados, também os arquivados. Reclamação é contra o próprio cliente, não vira motivo e tem \"como responder\".",
+      "As dores, desejos, objeções e reclamações do cliente (tabela do Painel, a que vale para os motivos dos conceitos), com itemId, tipo, título, explicação, força, se é hipótese, se foi editado por você, as evidências ligadas (id, fonte, trecho curto), as personas ligadas (personas; as propostas, que esperam aprovação, em personasPropostas) e quantos conceitos partiram de cada um; item sem persona ligada não vira motivo; com incluirArquivados, também os arquivados. Reclamação é contra o próprio cliente, não vira motivo e tem \"como responder\".",
     entrada: z.object({ clienteId: id("do cliente"), incluirArquivados: z.boolean().optional() }),
     rotulo: () => "Lendo dores, desejos, objeções e reclamações",
     executar: async ({ clienteId, incluirArquivados }) => {
@@ -1416,6 +1427,8 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
       const db = await getDb();
       const evs = ids.length ? await db.select({ id: evidencias.id, fonte: evidencias.fonte, trecho: evidencias.trecho }).from(evidencias).where(inArray(evidencias.id, ids)) : [];
       const porId = new Map(evs.map((e) => [e.id, e]));
+      const ligacoes = await ligacoesDoCliente(clienteId);
+      const personasDo = (itemId: string, proposta: boolean) => ligacoes.filter((l) => l.itemId === itemId && l.proposta === proposta).map((l) => l.personaId);
       return Promise.all(
         lista.map(async (i) => ({
           itemId: i.id,
@@ -1423,6 +1436,9 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
           titulo: i.titulo,
           explicacao: i.explicacao,
           forca: i.forca,
+          ...(i.hipotese ? { hipotese: true } : {}),
+          personas: personasDo(i.id, false),
+          ...(personasDo(i.id, true).length ? { personasPropostas: personasDo(i.id, true) } : {}),
           ...(i.tipo === "reclamacao" ? { comoResponder: i.comoResponder } : {}),
           editado: i.editado,
           arquivado: Boolean(i.arquivadoEm),
@@ -1500,6 +1516,28 @@ Calculada pelas evidências: ${n(v.forcaCalculada)} (${v.porque}).`;
     },
     executar: async ({ itemId }) => {
       await arquivarItemAnalise(itemId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "ligar_item_persona",
+    descricao:
+      "Liga uma dor, desejo, objeção ou reclamação (itemId, de ver_itens_analise) a uma persona (personaId, de ver_personas). Um item pode servir a várias personas. Também aprova uma ligação proposta. O conceito só usa os itens ligados à persona dele, e persona sem item ligado não entra no lote. Sem custo.",
+    entrada: z.object({ itemId: id("do item"), personaId: id("da persona") }),
+    rotulo: () => "Ligando um item a uma persona",
+    executar: async ({ itemId, personaId }) => {
+      await ligarItemAPersona(itemId, personaId);
+      return { ok: true };
+    },
+  }),
+  definir({
+    nome: "desligar_item_persona",
+    descricao:
+      "Desliga um item de uma persona (ou recusa a ligação proposta). A ligação automática por evidência não religa esse par. Sem custo.",
+    entrada: z.object({ itemId: id("do item"), personaId: id("da persona") }),
+    rotulo: () => "Desligando um item de uma persona",
+    executar: async ({ itemId, personaId }) => {
+      await desligarItemDaPersona(itemId, personaId);
       return { ok: true };
     },
   }),

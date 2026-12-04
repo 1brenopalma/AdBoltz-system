@@ -165,7 +165,8 @@ export async function gravarLigacaoItem(itemId: string, ids: string[]) {
   const { forca, porque } = forcaDoItemPelasEvidencias(validos.map((x) => fonte.get(x)));
   await db
     .update(itensAnalise)
-    .set({ evidenciaIds: validos, forca, forcaAnterior: i.forca, editado: true, atualizadoEm: new Date() })
+    // Com evidência ligada, o item deixa de ser hipótese (D79).
+    .set({ evidenciaIds: validos, forca, forcaAnterior: i.forca, editado: true, ...(validos.length ? { hipotese: false } : {}), atualizadoEm: new Date() })
     .where(eq(itensAnalise.id, itemId));
   return { antes: i.forca, depois: forca, porque };
 }

@@ -15,6 +15,11 @@ import {
   descartarPersona,
   descartarTodasPropostas,
   iniciarSugerirPersonas,
+  iniciarLigarPersonas,
+  ligarItemAPersona,
+  desligarItemDaPersona,
+  aprovarLigacaoItem,
+  aprovarTodasLigacoes,
   procurarEvidencias,
   recuperarPersona,
   salvarPersonaDoPainel,
@@ -52,7 +57,9 @@ import { CATEGORIAS, COLETA_WEB } from "@/lib/coleta-web";
 import { COLETA_META, DESCOBERTA_META, paginaDoAnunciante, type ResultadoDescoberta } from "@/lib/coleta-meta";
 import { dataHora } from "@/lib/formato";
 import { pendenciaDePersonas, personasArquivadas, personasAtuais, personasDescartadas } from "@/lib/personas";
-import { itensArquivados, itensAtuais, pendenciaDeItens } from "@/lib/itens-analise";
+import { itensArquivados, itensAtuais, itensPropostos, pendenciaDeItens, type ItemAnalise } from "@/lib/itens-analise";
+import { ligacoesDoCliente } from "@/lib/itens-personas";
+import { estimarLigarPersonas } from "@/lib/ligar-itens-personas";
 import { chaveDoMotivo } from "@/lib/motivos";
 import { pedidosQuemCompra } from "@/lib/onboarding";
 import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
@@ -252,7 +259,9 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     };
   });
   const itens = await itensAtuais(id);
-  const itensPainel: ItemPainel[] = itens.map((i) => ({
+  // D79: as personas ligadas a cada item.
+  const ligacoes = await ligacoesDoCliente(id);
+  const paraPainel = (i: ItemAnalise): ItemPainel => ({
     id: i.id,
     tipo: i.tipo as ItemPainel["tipo"],
     titulo: i.titulo,
@@ -264,7 +273,13 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
     conceitos: i.tipo === "reclamacao" ? 0 : conceitosDoItem(i.titulo),
     evidencias: ligadas(i.evidenciaIds),
     forcaAnterior: i.forcaAnterior,
-  }));
+    hipotese: i.hipotese,
+    personas: ligacoes.filter((l) => l.itemId === i.id).map((l) => ({ id: l.personaId, proposta: l.proposta, porque: l.porque })),
+    proposta: i.proposta,
+  });
+  const itensPainel = itens.map(paraPainel);
+  const propostosPainel = (await itensPropostos(id)).map(paraPainel);
+  const ligarPersonas = await estimarLigarPersonas(id);
   const arquivadosItens = await itensArquivados(id);
   const pendenciaItens = await pendenciaDeItens(id);
   const produtosAtivos = ficha.produtos.filter((p) => p.ativo);
@@ -362,6 +377,19 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
         personasDescartadas={descartadas.map((a) => ({ id: a.id, nome: a.nomeFicticio ? `${a.nomeFicticio} · ${a.nome}` : a.nome, forca: a.forca, quando: dia(a.descartadaEm!) }))}
         pendenciaPersonas={pendencia ? { novas: pendencia.novas, editadas: pendencia.editadas, criadoEm: dataHora(pendencia.criadoEm) } : null}
         itens={itensPainel}
+        itensPropostos={propostosPainel}
+        ligarComClaude={
+          ligarPersonas.itens > 0 && ligarPersonas.personas > 0 ? (
+            <BotaoComEstimativa
+              rotulo={rodando ? "Aguarde a execução em andamento..." : `Ligar com o Claude (${ligarPersonas.itens} sem persona)`}
+              estimativa={`no máximo ${formatarUsd(ligarPersonas.maximo)}`}
+              detalhe={`O Claude lê as ${ligarPersonas.personas} personas e os ${ligarPersonas.itens} itens sem persona e propõe a quais personas cada um serve. As ligações chegam como sugestão (avatar tracejado): só valem quando você aprovar.`}
+              desabilitado={rodando || !temChave}
+              motivoDesabilitado={!temChave ? SEM_CHAVE : undefined}
+              acao={iniciarLigarPersonas.bind(null, id)}
+            />
+          ) : null
+        }
         itensArquivados={arquivadosItens.map((a) => ({ id: a.id, nome: a.titulo, forca: a.forca, quando: dia(a.arquivadoEm!), tipo: a.tipo as ItemPainel["tipo"] }))}
         pendenciaItens={pendenciaItens && itens.length ? { editados: pendenciaItens.editados, criadoEm: dataHora(pendenciaItens.criadoEm) } : null}
         niveis={NIVEIS_CONSCIENCIA}
@@ -500,6 +528,10 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           reativarItem: reativarItemAnalise,
           excluirItem: excluirItemAnalise,
           substituirItens: substituirItensAnalise.bind(null, id),
+          ligarItem: ligarItemAPersona,
+          desligarItem: desligarItemDaPersona,
+          aprovarLigacao: aprovarLigacaoItem,
+          aprovarTodasLigacoes: aprovarTodasLigacoes.bind(null, id),
         }}
       />
 

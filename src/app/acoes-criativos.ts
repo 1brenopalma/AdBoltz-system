@@ -116,6 +116,7 @@ export async function estimarConceitos(clienteId: string, pedidoBruto: PedidoLot
   const analiseDoPedido = await analiseComPersonasDoCliente(clienteId, analise.conteudo as AnaliseGuardada, {
     produtoId: produtoFoco?.id,
     personasIds: pedido.personasIds,
+    soComItens: true,
   });
   // Persona fixa (D71, item 4): só ela no pedido.
   const personaFixa = await aplicarPersonaFixa(clienteId, analiseDoPedido, pedido.personaFixaId, produtoFoco?.id);
@@ -292,8 +293,10 @@ export async function limparAprendizadoDeFormato(clienteId: string) {
 
 export async function editarConceito(conceitoId: string, form: FormData) {
   const campo = (n: string) => String(form.get(n) ?? "").trim();
-  const obrigatorios = ["publico", "angulo", "tipoGancho", "inicioGancho", "promessa"];
-  for (const n of obrigatorios) if (!campo(n)) throw new Error("Preencha todos os campos do conceito.");
+  // D80: só ângulo e promessa são obrigatórios; público, gancho e mecanismo saíram do conceito (o formulário não os
+  // manda mais) e só mudam se vierem.
+  const obrigatorios = ["angulo", "promessa"];
+  for (const n of obrigatorios) if (!campo(n)) throw new Error("Preencha o ângulo e a promessa.");
   const db = await getDb();
   const [antes] = await db.select({ falaQueAbre: conceitos.falaQueAbre }).from(conceitos).where(eq(conceitos.id, conceitoId));
   // Campos da D64: só mudam quando o formulário os envia. Fala trocada à mão perde a conferência no trecho da evidência.
@@ -302,12 +305,12 @@ export async function editarConceito(conceitoId: string, form: FormData) {
   await db
     .update(conceitos)
     .set({
-      publico: campo("publico"),
       angulo: campo("angulo"),
-      tipoGancho: campo("tipoGancho"),
-      inicioGancho: campo("inicioGancho"),
       promessa: campo("promessa"),
-      consciencia: campo("consciencia") || undefined,
+      ...(form.has("publico") ? { publico: campo("publico") } : {}),
+      ...(form.has("tipoGancho") ? { tipoGancho: campo("tipoGancho") } : {}),
+      ...(form.has("inicioGancho") ? { inicioGancho: campo("inicioGancho") } : {}),
+      ...(form.has("consciencia") && campo("consciencia") ? { consciencia: campo("consciencia") } : {}),
       // Campos novos: só mudam quando o formulário os envia (conceitos antigos não têm).
       ...(form.has("persona") ? { persona: campo("persona") || null, personaId: await idDaPersonaDoConceito(conceitoId, campo("persona")) } : {}),
       ...(form.has("formatoAnuncioId") ? { formatoAnuncioId: campo("formatoAnuncioId") || null } : {}),

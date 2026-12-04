@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -364,9 +365,39 @@ export const itensAnalise = pgTable("itens_analise", {
   forcaAnterior: text("forca_anterior"),
   // Arquivado pelo Breno ou por uma análise nova: não entra nos motivos nem na lista principal.
   arquivadoEm: timestamp("arquivado_em", { withTimezone: true }),
+  // Hipótese (D79): item sem evidência, proposto para uma persona hipótese ou sem nada que o sustente. Vira motivo só em
+  // conceito de exploração, como a persona hipótese (D71).
+  hipotese: boolean("hipotese").notNull().default(false),
+  // Item novo proposto pelo "Sugerir personas" junto de uma persona proposta (D79): só vale quando o Breno aprova a
+  // persona; ao descartar a persona, o item vai junto para os descartados (descartado_em e arquivado_em).
+  proposta: boolean("proposta").notNull().default(false),
+  personaPropostaId: uuid("persona_proposta_id").references((): AnyPgColumn => personas.id, { onDelete: "set null" }),
+  descartadoEm: timestamp("descartado_em", { withTimezone: true }),
+  // Personas que o Breno desligou deste item (D79): a ligação automática por evidência não religa.
+  desligadas: jsonb("desligadas").$type<string[]>().notNull().default([]),
   criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
   atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Dores, desejos, objeções e reclamações ligados a personas (D79), muitos para muitos: o conceito só usa os itens
+// ligados à persona dele. `proposta`: ligação sugerida pelo "Ligar com o Claude", que espera o Breno aprovar.
+// `origem`: evidencias (as duas partilham evidência, ligação automática sem custo), claude, sugerir ou breno.
+export const itensPersonas = pgTable(
+  "itens_personas",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => itensAnalise.id, { onDelete: "cascade" }),
+    personaId: uuid("persona_id")
+      .notNull()
+      .references((): AnyPgColumn => personas.id, { onDelete: "cascade" }),
+    proposta: boolean("proposta").notNull().default(false),
+    origem: text("origem").notNull().default("breno"),
+    porque: text("porque"),
+    criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.personaId] })],
+);
 
 // Ficha do produto (D69): os produtos e planos de cada cliente. O conceito aponta para um (produtoId).
 export const produtos = pgTable("produtos", {

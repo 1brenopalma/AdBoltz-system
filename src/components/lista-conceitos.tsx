@@ -15,8 +15,7 @@ import {
 import { Selo, SeloForca, type Tom } from "@/components/bloco";
 import { BotaoExcluir } from "@/components/botao-excluir";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
-import { CHAVES_MECANISMO, MECANISMOS } from "@/lib/mecanismos";
-import { CHAVES_FORMA_CTA, FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
+import { FORMAS_CTA, type FormaCta } from "@/lib/formas-cta";
 import { TIPOS_MOTIVO, type TipoMotivo } from "@/lib/motivos";
 
 export type ConceitoTela = {
@@ -67,6 +66,10 @@ export type ConceitoTela = {
   rotuloMotivo: string | null;
 };
 
+// Conceito anterior à D80: traz o que hoje é de quem escreve o roteiro (gancho e mecanismo, fala que abre, quem fala,
+// CTA, público). O gancho fixo do Breno (começo do gancho sem mecanismo) não conta.
+const doModeloAnterior = (d: ConceitoTela) => Boolean(d.tipoGancho || d.publico || d.falaQueAbre || d.portaVoz || d.formaCta);
+
 // Valor da opção "Sem estrutura" na lista (texto vazio faria a lista mostrar o título no lugar).
 const SEM_ESTRUTURA = "sem-estrutura";
 
@@ -93,7 +96,6 @@ export function ListaConceitos({
   loteId,
   itens,
   midias,
-  niveis,
   formatosAnuncio,
   estruturas,
   personas,
@@ -217,7 +219,12 @@ export function ListaConceitos({
               <>
                 <p className="text-zinc-500">{[formato, midia].filter(Boolean).join(" · ")}</p>
                 <p className="text-base leading-7 font-medium text-zinc-900">{d.angulo}</p>
-                <blockquote className="border-l-2 border-acao pl-3 leading-7 text-zinc-900">“{d.inicioGancho}...”</blockquote>
+                {/* D80: o conceito não traz gancho; só o gancho fixo do Breno, que vai direto para a escrita. */}
+                {d.inicioGancho && !doModeloAnterior(d) && (
+                  <blockquote className="border-l-2 border-acao pl-3 leading-7 text-zinc-900">
+                    <span className="block text-xs text-zinc-500">Gancho fixo do lote</span>“{d.inicioGancho}”
+                  </blockquote>
+                )}
 
                 {!d.motivo && (
                   <Parte rotulo="Motivo do conceito">
@@ -264,18 +271,18 @@ export function ListaConceitos({
                   </Parte>
                 )}
 
-                {d.midia.startsWith("video") && d.status !== "descartado" && seletorDeEstrutura(d)}
+                {d.midia.startsWith("video") && d.status !== "descartado" && doModeloAnterior(d) && d.estruturaId && seletorDeEstrutura(d)}
                 {d.status !== "descartado" && seletorDeFormato(d)}
 
                 <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                  {d.persona && <Dado rotulo="Persona">{d.personaFicticio ? `${d.personaFicticio} · ${d.persona}` : d.persona}</Dado>}
-                  <Dado rotulo="Público">
-                    {d.publico} <span className="text-zinc-500">({d.consciencia})</span>
-                  </Dado>
-                  <Dado rotulo="Mecanismo do gancho">{nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}</Dado>
+                  {d.persona && (
+                    <Dado rotulo="Persona">
+                      {d.personaFicticio ? `${d.personaFicticio} · ${d.persona}` : d.persona} <span className="text-zinc-500">({d.consciencia})</span>
+                    </Dado>
+                  )}
                   <Dado rotulo="Promessa">{d.promessa}</Dado>
                   {d.situacao && (
-                    <Dado rotulo="Situação que a persona vive" largo>
+                    <Dado rotulo="A cena" largo>
                       {d.situacao}
                     </Dado>
                   )}
@@ -284,18 +291,6 @@ export function ListaConceitos({
                       {d.provaAMostrar}
                     </Dado>
                   )}
-                  {d.falaQueAbre && (
-                    <Dado rotulo="Fala do público que abre" largo>
-                      “{d.falaQueAbre}”{d.falaQueAbreEvidencia && <span className="ml-1 text-xs text-sky-700">{d.falaQueAbreEvidencia}</span>}
-                      {d.falaVerificada === false && (
-                        <span className="mt-1 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
-                          Não encontrada no trecho da evidência citada: o redator usa como inspiração, não como citação.
-                        </span>
-                      )}
-                    </Dado>
-                  )}
-                  {d.portaVoz && <Dado rotulo="Quem fala">{d.portaVoz}</Dado>}
-                  {d.formaCta && <Dado rotulo="Forma do CTA">{FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}</Dado>}
                   {d.midia.startsWith("video") && partesDoVideo(d).length > 0 && (
                     <Dado rotulo="Partes do vídeo" largo>
                       3 ganchos · {partesDoVideo(d).join(" · ")}
@@ -305,6 +300,29 @@ export function ListaConceitos({
                     {d.porque} <span className="text-xs text-sky-700">{d.evidencias.join(" ")}</span>
                   </Dado>
                 </dl>
+                {/* D80: o que o conceito decidia antes e hoje é de quem escreve o roteiro, recolhido. */}
+                {doModeloAnterior(d) && (
+                  <details className="rounded-xl border border-zinc-200 px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-medium text-zinc-500">Do modelo anterior (hoje quem escreve o roteiro decide)</summary>
+                    <dl className="mt-2 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                      {d.inicioGancho && (
+                        <Dado rotulo="Começo do gancho" largo>
+                          “{d.inicioGancho}...”
+                        </Dado>
+                      )}
+                      {d.tipoGancho && <Dado rotulo="Mecanismo do gancho">{nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}</Dado>}
+                      {d.publico && <Dado rotulo="Público">{d.publico}</Dado>}
+                      {d.falaQueAbre && (
+                        <Dado rotulo="Fala do público que abre" largo>
+                          “{d.falaQueAbre}”{d.falaQueAbreEvidencia && <span className="ml-1 text-xs text-sky-700">{d.falaQueAbreEvidencia}</span>}
+                          {d.falaVerificada === false && <span className="mt-1 block text-xs text-zinc-500">Não encontrada no trecho da evidência citada.</span>}
+                        </Dado>
+                      )}
+                      {d.portaVoz && <Dado rotulo="Quem fala">{d.portaVoz}</Dado>}
+                      {d.formaCta && <Dado rotulo="Forma do CTA">{FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}</Dado>}
+                    </dl>
+                  </details>
+                )}
                 {d.editado && <p className="text-xs text-zinc-500">Editado por você.</p>}
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
@@ -453,7 +471,6 @@ export function ListaConceitos({
           });
         }}
       >
-        <Campo nome="inicioGancho" rotulo="Primeiras palavras do gancho" valor={d.inicioGancho} largo />
         <Campo nome="angulo" rotulo="Ângulo" valor={d.angulo} largo />
         {(personas.length > 0 || d.persona) && (
           <label className="block space-y-1">
@@ -465,7 +482,6 @@ export function ListaConceitos({
             />
           </label>
         )}
-        <Campo nome="publico" rotulo="Público" valor={d.publico} />
         <label className="block space-y-1">
           <span className="text-zinc-500">Formato do anúncio</span>
           <Lista
@@ -477,33 +493,8 @@ export function ListaConceitos({
             ]}
           />
         </label>
-        <label className="block space-y-1">
-          <span className="text-zinc-500">Nível de consciência</span>
-          <Lista name="consciencia" defaultValue={d.consciencia} opcoes={niveis.map((n) => ({ valor: n, nome: n }))} />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-zinc-500">Mecanismo do gancho</span>
-          <Lista
-            name="tipoGancho"
-            defaultValue={d.tipoGancho}
-            opcoes={[
-              ...(nomeDoMecanismo(d.tipoGancho) ? [] : [{ valor: d.tipoGancho, nome: d.tipoGancho }]),
-              ...CHAVES_MECANISMO.map((k) => ({ valor: k, nome: MECANISMOS[k].nome })),
-            ]}
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-zinc-500">Forma do CTA</span>
-          <Lista
-            name="formaCta"
-            defaultValue={d.formaCta ?? ""}
-            opcoes={[{ valor: "", nome: "Sem forma definida" }, ...CHAVES_FORMA_CTA.map((k) => ({ valor: k, nome: FORMAS_CTA[k].nome }))]}
-          />
-        </label>
-        <Campo nome="situacao" rotulo="Situação que a persona vive" valor={d.situacao ?? ""} largo />
-        <Campo nome="provaAMostrar" rotulo="O que se vê ou se prova" valor={d.provaAMostrar ?? ""} largo />
-        <Campo nome="falaQueAbre" rotulo="Fala do público que abre" valor={d.falaQueAbre ?? ""} largo />
-        <Campo nome="portaVoz" rotulo="Quem fala" valor={d.portaVoz ?? ""} />
+        <Campo nome="situacao" rotulo="A cena (a situação concreta da persona)" valor={d.situacao ?? ""} largo />
+        <Campo nome="provaAMostrar" rotulo="O que se vê ou se prova (uma cena e no máximo um fato)" valor={d.provaAMostrar ?? ""} largo />
         {d.duracao !== null && <Campo nome="duracao" rotulo="Duração" valor={d.duracao} />}
         <Campo nome="promessa" rotulo="Promessa" valor={d.promessa} largo />
         <div className="flex flex-wrap gap-2 sm:col-span-2">

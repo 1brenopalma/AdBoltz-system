@@ -4,6 +4,7 @@ import { and, asc, desc, eq, isNotNull, isNull, max } from "drizzle-orm";
 import { getDb } from "@/db";
 import { analises, conceitos, itensAnalise, lotes } from "@/db/schema";
 import { chaveDoMotivo } from "@/lib/motivos";
+import { ligarPorEvidencias } from "@/lib/itens-personas";
 import type { AnaliseGuardada } from "@/lib/analise";
 
 // Dores, desejos, objeções e reclamações do cliente (D76), como as personas (D68): copiados da análise para a tabela
@@ -24,22 +25,34 @@ const TIPOS = Object.keys(TIPOS_ITEM_ANALISE) as TipoItemAnalise[];
 
 type ItemDaAnalise = { titulo: string; explicacao: string; forca: string; evidencias: string[]; comoResponder?: string };
 
-// Os que valem agora (não arquivados), na ordem da análise: dores, desejos, objeções, reclamações.
+// Os que valem agora (não arquivados), na ordem da análise: dores, desejos, objeções, reclamações. Sem os propostos
+// junto de uma persona proposta (D79), que só valem quando o Breno aprova a persona.
 export async function itensAtuais(clienteId: string): Promise<ItemAnalise[]> {
   const db = await getDb();
   return db
     .select()
     .from(itensAnalise)
-    .where(and(eq(itensAnalise.clienteId, clienteId), isNull(itensAnalise.arquivadoEm)))
+    .where(and(eq(itensAnalise.clienteId, clienteId), isNull(itensAnalise.arquivadoEm), eq(itensAnalise.proposta, false)))
     .orderBy(asc(itensAnalise.ordem), asc(itensAnalise.criadoEm));
 }
 
+// Itens novos propostos pelo "Sugerir personas" junto de uma persona proposta (D79), ainda não aprovados.
+export async function itensPropostos(clienteId: string): Promise<ItemAnalise[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(itensAnalise)
+    .where(and(eq(itensAnalise.clienteId, clienteId), isNull(itensAnalise.arquivadoEm), eq(itensAnalise.proposta, true)))
+    .orderBy(asc(itensAnalise.ordem), asc(itensAnalise.criadoEm));
+}
+
+// Arquivados, sem os descartados junto de uma persona proposta descartada (D79), que voltam com ela.
 export async function itensArquivados(clienteId: string): Promise<ItemAnalise[]> {
   const db = await getDb();
   return db
     .select()
     .from(itensAnalise)
-    .where(and(eq(itensAnalise.clienteId, clienteId), isNotNull(itensAnalise.arquivadoEm)))
+    .where(and(eq(itensAnalise.clienteId, clienteId), isNotNull(itensAnalise.arquivadoEm), isNull(itensAnalise.descartadoEm)))
     .orderBy(desc(itensAnalise.arquivadoEm), asc(itensAnalise.ordem));
 }
 
@@ -72,6 +85,8 @@ export async function gravarItens(clienteId: string, analiseId: string, conteudo
     })),
   );
   if (novos.length) await db.insert(itensAnalise).values(novos);
+  // D79: os itens novos ficam ligados, sem custo, às personas atuais com quem partilham evidência.
+  await ligarPorEvidencias(clienteId);
 }
 
 // Traz os itens de uma análise (a mais recente, se não disser qual): arquiva os atuais e grava os novos.
@@ -152,6 +167,8 @@ export async function inserirItem(
   clienteId: string,
   tipo: TipoItemAnalise,
   campos: { titulo: string; explicacao: string; forca: string; comoResponder?: string | null },
+  // D79: item proposto pelo "Sugerir personas" junto de uma persona proposta, e item hipótese.
+  extra: { hipotese?: boolean; proposta?: boolean; personaPropostaId?: string | null } = {},
 ): Promise<string> {
   if (!(tipo in TIPOS_ITEM_ANALISE)) throw new Error("Tipo desconhecido.");
   const db = await getDb();
@@ -172,6 +189,9 @@ export async function inserirItem(
       forca: campos.forca,
       ...(tipo === "reclamacao" ? { comoResponder: campos.comoResponder ?? null } : {}),
       editado: true,
+      hipotese: extra.hipotese ?? false,
+      proposta: extra.proposta ?? false,
+      personaPropostaId: extra.personaPropostaId ?? null,
     })
     .returning({ id: itensAnalise.id });
   return novo.id;

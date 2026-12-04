@@ -7,7 +7,7 @@ import { Pago, SeloForca, SeloHipotese } from "@/components/bloco";
 import type { PedidoLote as Pedido } from "@/lib/conceitos";
 import type { ApoioPersona } from "@/lib/apoio-persona";
 import { AvatarPersona } from "@/components/avatar-persona";
-import { IconeChat } from "@/components/icones";
+import { IconeAlerta, IconeChat } from "@/components/icones";
 
 const ROTULO = "text-sm font-medium text-zinc-900";
 
@@ -48,6 +48,8 @@ export function FormConceitos({
     consciencia: string;
     apoio: ApoioPersona;
     hipotese: boolean;
+    // D79: dores, desejos e objeções ligados; 0 = não entra no lote; nulo = a regra não se aplica.
+    itens?: number | null;
   }[];
   editarPersonas?: string;
   // Produtos ativos da ficha e o produto em foco do Painel, que vem escolhido (D76, fatia 5).
@@ -74,9 +76,11 @@ export function FormConceitos({
   const deOutroProduto = (personas ?? []).length - doFoco.length;
   // Personas marcadas para o lote (D76, 2026-12-03): começa com todas; as que não combinam com o produto em foco
   // ficam guardadas, mas não vão. Todas marcadas = nulo no pedido (todas as ativas, como antes).
-  const [marcadas, setMarcadas] = useState<string[]>(() => (personas ?? []).map((p) => p.id));
-  const marcadasDoFoco = doFoco.filter((p) => marcadas.includes(p.id));
-  const todasMarcadas = marcadasDoFoco.length === doFoco.length;
+  // D79: persona sem dor, desejo ou objeção ligada aparece avisada e não pode ser marcada.
+  const [marcadas, setMarcadas] = useState<string[]>(() => (personas ?? []).filter((p) => p.itens !== 0).map((p) => p.id));
+  const elegiveis = doFoco.filter((p) => p.itens !== 0);
+  const marcadasDoFoco = elegiveis.filter((p) => marcadas.includes(p.id));
+  const todasMarcadas = marcadasDoFoco.length === elegiveis.length;
   const semPersona = doFoco.length > 0 && marcadasDoFoco.length === 0 && !personaFixaId;
   const [maximo, setMaximo] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -276,7 +280,7 @@ export function FormConceitos({
           fixaId={personaFixaId}
           editar={editarPersonas}
           alternar={(id) => setMarcadas((m) => alternar(m, id))}
-          todas={(sim) => setMarcadas((m) => (sim ? [...new Set([...m, ...doFoco.map((p) => p.id)])] : m.filter((id) => !doFoco.some((p) => p.id === id))))}
+          todas={(sim) => setMarcadas((m) => (sim ? [...new Set([...m, ...elegiveis.map((p) => p.id)])] : m.filter((id) => !doFoco.some((p) => p.id === id))))}
           fixar={(id) => {
             setMaximo(null);
             setPersonaFixaId(id);
@@ -297,7 +301,7 @@ export function FormConceitos({
             placeholder="A frase falada que abre todos os conceitos"
             className="w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2"
           />
-          <span className="block text-xs leading-5 text-zinc-500">Vira o primeiro gancho de cada roteiro, palavra por palavra. Os conceitos variam motivo, estrutura e situação.</span>
+          <span className="block text-xs leading-5 text-zinc-500">Vai direto para a escrita: vira o primeiro gancho de cada roteiro, palavra por palavra. Os conceitos variam motivo, ângulo e cena.</span>
         </label>
       </div>
 
@@ -368,14 +372,15 @@ function EscolhaPersonas({
   todas: (sim: boolean) => void;
   fixar: (id: string) => void;
 }) {
-  const quantas = personas.filter((p) => marcadas.includes(p.id)).length;
+  const quantas = personas.filter((p) => marcadas.includes(p.id) && p.itens !== 0).length;
   const fixa = personas.find((p) => p.id === fixaId);
+  const semItens = personas.filter((p) => p.itens === 0).length;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className={ROTULO}>Personas do lote</span>
         <span className="text-zinc-500 tabular-nums">
-          {fixa ? `fixa: ${fixa.nomeFicticio ?? fixa.nome}` : `${quantas} de ${personas.length} marcadas`}
+          {fixa ? `fixa: ${fixa.nomeFicticio ?? fixa.nome}` : `${quantas} de ${personas.length - semItens} marcadas`}
         </span>
         <span className="ml-auto flex gap-3 text-xs">
           <button type="button" disabled={Boolean(fixa)} onClick={() => todas(true)} className="text-sky-700 hover:underline disabled:opacity-40">
@@ -388,9 +393,10 @@ function EscolhaPersonas({
       </div>
       <ul className="max-h-[18.5rem] space-y-1.5 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-1.5">
         {personas.map((p) => {
-          const marcada = marcadas.includes(p.id);
+          const semItem = p.itens === 0;
+          const marcada = marcadas.includes(p.id) && !semItem;
           const ehFixa = p.id === fixaId;
-          const apagada = fixa ? !ehFixa : !marcada;
+          const apagada = semItem || (fixa ? !ehFixa : !marcada);
           return (
             <li
               key={p.id}
@@ -399,7 +405,7 @@ function EscolhaPersonas({
               <input
                 type="checkbox"
                 checked={ehFixa || marcada}
-                disabled={Boolean(fixa)}
+                disabled={Boolean(fixa) || semItem}
                 onChange={() => alternar(p.id)}
                 aria-label={`Usar ${p.nomeFicticio ?? p.nome} no lote`}
                 className="h-4 w-4 shrink-0 cursor-pointer accent-acao disabled:cursor-default"
@@ -420,7 +426,14 @@ function EscolhaPersonas({
                   ) : (
                     <span className="block truncate font-medium text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
                   )}
-                  <span className="block truncate text-xs text-zinc-500">{p.nomeFicticio ? p.nome : p.consciencia}</span>
+                  {semItem ? (
+                    <span className="flex items-center gap-1 text-xs text-zinc-600">
+                      <IconeAlerta className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      <span className="truncate">Sem dor, desejo ou objeção ligada: ligue no Painel para ela entrar no lote</span>
+                    </span>
+                  ) : (
+                    <span className="block truncate text-xs text-zinc-500">{p.nomeFicticio ? p.nome : p.consciencia}</span>
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
                   <SeloForca forca={p.forca} />
@@ -436,12 +449,13 @@ function EscolhaPersonas({
               </span>
               <button
                 type="button"
+                disabled={semItem}
                 onClick={() => fixar(ehFixa ? "" : p.id)}
                 aria-pressed={ehFixa}
                 title={ehFixa ? "Soltar: o lote volta a escolher entre as marcadas" : "Fixar: todos os conceitos falam só com ela, qualquer que seja a força"}
                 className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
                   ehFixa ? "bg-acao text-sobre-acao" : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                }`}
+                } disabled:opacity-40`}
               >
                 {ehFixa ? "fixa" : "fixar"}
               </button>
@@ -452,7 +466,7 @@ function EscolhaPersonas({
       <p className="text-xs leading-5 text-zinc-500">
         {fixa
           ? "Persona fixa: todos os conceitos falam com ela, qualquer que seja a força, e o lote não tem exploração."
-          : "Só as marcadas entram no lote, com os motivos delas. \"fixar\" faz todos os conceitos falarem com uma só."}
+          : "Só as marcadas entram no lote, com as dores, desejos e objeções ligados a cada uma. \"fixar\" faz todos os conceitos falarem com uma só."}
       </p>
     </div>
   );

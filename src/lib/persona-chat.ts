@@ -6,7 +6,8 @@ import { analises, evidencias, personas } from "@/db/schema";
 import { codigosContraCliente, type AnaliseGuardada } from "@/lib/analise";
 import { apoioDaPersona, ehHipotese, forcaPelasEvidencias, type SinalCompra, type TipoMotivacao } from "@/lib/apoio-persona";
 import { personasArquivadas, personasAtuais, type Persona } from "@/lib/personas";
-import { itensParaPedido } from "@/lib/itens-analise";
+import { itensAtuais, itensParaPedido, itensPropostos } from "@/lib/itens-analise";
+import { ligacoesDoCliente } from "@/lib/itens-personas";
 import { darAvatares } from "@/lib/avatares";
 
 // Persona criada ou editada pelo chat a partir de uma ideia do Breno (fatia "o chat faz tudo"). O chat procura
@@ -191,6 +192,13 @@ function resumo(p: Persona, calc: { forca: string; porque: string; hipotese: boo
 // cada uma; as arquivadas só com nome e data.
 export async function personasParaOChat(clienteId: string) {
   const atuais = await personasAtuais(clienteId);
+  // D79: as dores, desejos e objeções ligados a cada uma (e as ligações propostas, à parte).
+  const ligacoes = await ligacoesDoCliente(clienteId);
+  const itens = new Map([...(await itensAtuais(clienteId)), ...(await itensPropostos(clienteId))].map((i) => [i.id, i]));
+  const itensDa = (personaId: string, proposta: boolean) =>
+    ligacoes
+      .filter((l) => l.personaId === personaId && l.proposta === proposta && itens.has(l.itemId))
+      .map((l) => ({ itemId: l.itemId, tipo: itens.get(l.itemId)!.tipo, titulo: itens.get(l.itemId)!.titulo, ...(itens.get(l.itemId)!.hipotese ? { hipotese: true } : {}) }));
   const ids = [...new Set(atuais.flatMap((p) => p.evidenciaIds))];
   const db = await getDb();
   const evs = ids.length
@@ -225,6 +233,8 @@ export async function personasParaOChat(clienteId: string) {
           const e = porId.get(i);
           return e ? { id: i, fonte: e.fonte, compra: p.compraEvidenciaIds.includes(i), trecho: e.trecho.slice(0, 240), url: e.url } : { id: i, fonte: null };
         }),
+        itensLigados: itensDa(p.id, false),
+        ...(itensDa(p.id, true).length ? { ligacoesPropostas: itensDa(p.id, true) } : {}),
       };
     }),
     arquivadas: (await personasArquivadas(clienteId)).map((p) => ({ personaId: p.id, nome: p.nome, nomeFicticio: p.nomeFicticio, arquivadaEm: p.arquivadaEm })),

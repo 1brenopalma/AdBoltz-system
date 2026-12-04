@@ -155,6 +155,12 @@ export async function conferirCamposDoConceito(
       const m = lista.find((x) => x.codigo === campos.motivo!.trim().toUpperCase());
       if (!m) throw new Error(`O motivo ${campos.motivo} não está na lista. Use ver_motivos (força baixa não vira conceito).`);
       Object.assign(valores, { motivo: m.texto, forcaMotivo: m.forca, tipoMotivo: m.tipo, motivoOrigem: m.origem });
+      // D79: o motivo tem que servir à persona do conceito (estar ligado a ela).
+      const daPersona = (valores.personaId as string | null | undefined) !== undefined ? (valores.personaId as string | null) : (atual?.personaId ?? null);
+      if (m.personas.length && daPersona && !m.personas.some((p) => p.id === daPersona)) {
+        avisos.push(`O motivo ${m.codigo} não está ligado à persona do conceito: serve a ${m.personas.map((p) => `“${p.nome}”`).join(", ")}.`);
+      }
+      if (m.hipotese) avisos.push(`O motivo ${m.codigo} é hipótese (sem evidência): só para conceito de exploração.`);
       if (loteId) {
         const mesmos = await db
           .select({ ordem: conceitos.ordem })

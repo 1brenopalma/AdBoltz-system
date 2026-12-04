@@ -5,7 +5,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, eq, isNotNull, isNull, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { clientes, execucoes, personas } from "@/db/schema";
+import { clientes, execucoes, itensPersonas, personas } from "@/db/schema";
 import { TIPOS_MOTIVACAO } from "@/lib/apoio-persona";
 import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { criarRegistro, mensagemDeErro, usd } from "@/lib/execucao-util";
@@ -15,6 +15,9 @@ import { podePrometer } from "@/lib/ficha-tipos";
 import { chamarLigacao, custoMaximoLigacao, entradaDaLigacao, LIGACAO, textoDaPersona } from "@/lib/ligar-evidencias";
 import { apoioCalculado } from "@/lib/persona-chat";
 import { darAvatares } from "@/lib/avatares";
+import { inserirItem, itensAtuais, TIPOS_ITEM_ANALISE } from "@/lib/itens-analise";
+import { gravarLigacaoItem, textoDoItem } from "@/lib/ligar-evidencias";
+import { mesmoTexto } from "@/lib/motivos";
 import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
 
 // "Sugerir personas" (D76, item 4): pago. Não parte da pesquisa: lê o cadastro do cliente e, se houver, o produto em
@@ -27,7 +30,10 @@ import { custoUsd, PRECOS, tokensDe, type Consumo } from "@/lib/precos";
 export const SUGERIR = {
   modelo: "claude-sonnet-5-5",
   minimo: 10,
-  maxTokensSaida: 6000,
+  // 10 mil desde a D79: cada persona traz também os itens dela (os atuais pelo código e até 3 novos).
+  maxTokensSaida: 10000,
+  // Itens novos por persona (D79).
+  itensNovos: 3,
 };
 
 const PersonaSugerida = z.object({
@@ -40,6 +46,17 @@ const PersonaSugerida = z.object({
   trava: z.string().describe("O que trava a compra"),
   consciencia: z.enum(NIVEIS_CONSCIENCIA),
   doPublicoDoCliente: z.boolean().describe("true só se a persona nasceu do público que o cliente descreveu; false nas outras"),
+  // D79: as dores, desejos e objeções desta persona.
+  itensExistentes: z.array(z.string()).describe("Códigos (I1, I2...) das dores, desejos e objeções atuais que esta pessoa vive. Vazia se nenhum."),
+  itensNovos: z
+    .array(
+      z.object({
+        tipo: z.enum(["dor", "desejo", "objecao"]),
+        titulo: z.string().describe("Em uma frase curta, como a pessoa diria"),
+        explicacao: z.string().describe("Uma ou duas frases: quando aparece e por quê"),
+      }),
+    )
+    .describe(`Até ${SUGERIR.itensNovos} dores, desejos ou objeções desta pessoa que não estão na lista atual. Vazia se a lista já cobre.`),
 });
 const Saida = z.object({ personas: z.array(PersonaSugerida) });
 
@@ -54,9 +71,17 @@ Regras:
 - Gatilho é o acontecimento que faz comprar agora. "O que trava" é o que faz a pessoa desistir ou adiar.
 - Com produto em foco, todos os grupos são de quem compraria esse produto.
 - Público nas palavras do cliente, quando vier: é uma hipótese entre outras, nunca regra. Pelo menos metade das sugestões é de públicos que ele não cita. Marque doPublicoDoCliente = true só nas que nasceram do que ele disse. Sem esse texto, todas vão com false.
-- Não invente fato do produto (preço, prazo, garantia); fale da pessoa.`;
+- Não invente fato do produto (preço, prazo, garantia); fale da pessoa.
+- Para cada grupo, diga as dores, desejos e objeções que ele vive: as da lista atual, pelo código (itensExistentes), e até ${SUGERIR.itensNovos} que faltam na lista (itensNovos), sem repetir as atuais com outras palavras. Cada grupo fica com pelo menos um item, ligado ou novo.`;
 
-export type EntradaSugerir = { texto: string; produtoId: string | null; produtoNome: string | null; temPublico: boolean };
+export type EntradaSugerir = {
+  texto: string;
+  produtoId: string | null;
+  produtoNome: string | null;
+  temPublico: boolean;
+  // Dores, desejos e objeções atuais com os códigos do pedido (D79).
+  itens: { codigo: string; id: string; titulo: string }[];
+};
 
 export async function montarEntradaSugerir(clienteId: string): Promise<EntradaSugerir> {
   const db = await getDb();
@@ -76,6 +101,9 @@ export async function montarEntradaSugerir(clienteId: string): Promise<EntradaSu
   const fatos = produto
     ? ficha.itens.filter((i) => (i.produtoId === produto.id || !i.produtoId) && podePrometer(i)).map((i) => `- ${i.texto}`)
     : [];
+  const itens = (await itensAtuais(clienteId))
+    .filter((i) => i.tipo !== "reclamacao")
+    .map((i, n) => ({ codigo: `I${n + 1}`, id: i.id, titulo: i.titulo, tipo: i.tipo, explicacao: i.explicacao }));
   const linhas = [
     "# CADASTRO DO CLIENTE",
     `Nome: ${c.nome}`,
@@ -86,17 +114,25 @@ export async function montarEntradaSugerir(clienteId: string): Promise<EntradaSu
     produto ? `\n# PRODUTO EM FOCO\n${produto.nome}${produto.descricao ? `: ${produto.descricao}` : ""}${fatos.length ? `\nFatos confirmados:\n${fatos.join("\n")}` : ""}` : "\n# PRODUTO EM FOCO\nNenhum: os grupos podem ser de qualquer produto do cliente.",
     `\n# PERSONAS ATUAIS (não repita a motivação delas)\n${atuais.length ? atuais.map((p) => `- ${p.nome}${p.motivacao ? `: ${p.motivacao}` : ""}`).join("\n") : "Nenhuma."}`,
     `\n# JÁ RECUSADAS PELO DONO DA AGÊNCIA (descartadas ou arquivadas: não sugira de novo nem variações delas)\n${recusadas.length ? recusadas.map((p) => `- ${p.nome}${p.motivacao ? `: ${p.motivacao}` : ""}`).join("\n") : "Nenhuma."}`,
+    `\n# DORES, DESEJOS E OBJEÇÕES ATUAIS (ligue pelo código; não repita com outras palavras)\n${itens.length ? itens.map((i) => `[${i.codigo}] ${TIPOS_ITEM_ANALISE[i.tipo as keyof typeof TIPOS_ITEM_ANALISE]?.nome ?? i.tipo}: ${i.titulo}${i.explicacao ? `. ${i.explicacao}` : ""}`).join("\n") : "Nenhum."}`,
   ];
-  return { texto: linhas.filter(Boolean).join("\n"), produtoId: produto?.id ?? null, produtoNome: produto?.nome ?? null, temPublico: Boolean(c.publico?.trim()) };
+  return {
+    texto: linhas.filter(Boolean).join("\n"),
+    produtoId: produto?.id ?? null,
+    produtoNome: produto?.nome ?? null,
+    temPublico: Boolean(c.publico?.trim()),
+    itens: itens.map(({ codigo, id, titulo }) => ({ codigo, id, titulo })),
+  };
 }
 
-// As duas etapas no pior caso: a proposta (saída inteira) e a ligação de 12 personas sem cache aproveitado.
+// As duas etapas no pior caso: a proposta (saída inteira) e a ligação de 12 personas e dos itens novos delas (até 3
+// cada, D79), sem cache aproveitado.
 export async function estimarSugerir(clienteId: string) {
   const entrada = await montarEntradaSugerir(clienteId);
   const ligacao = await entradaDaLigacao(clienteId);
   const p = PRECOS[SUGERIR.modelo];
   const proposta = (p.entrada * (tokensDe(entrada.texto.length + SISTEMA.length) + 300) + p.saida * SUGERIR.maxTokensSaida) / 1_000_000;
-  const ligar = custoMaximoLigacao(ligacao, SUGERIR.minimo + 2);
+  const ligar = custoMaximoLigacao(ligacao, (SUGERIR.minimo + 2) * (1 + SUGERIR.itensNovos));
   return { maximo: proposta + ligar, proposta, ligar, evidencias: ligacao.quantas, produto: entrada.produtoNome, temPublico: entrada.temPublico };
 }
 
@@ -191,7 +227,15 @@ export async function executarSugerirPersonas(execucaoId: string): Promise<void>
 
     if (custoUsd(SUGERIR.modelo, consumo) >= teto) throw new Error("O teto foi atingido antes de procurar as evidências. Nada foi gravado.");
     const ligacao = await entradaDaLigacao(clienteId);
-    const alvos = sugeridas.map((p, n) => ({ chave: `S${n + 1}`, tipo: "persona" as const, texto: textoDaPersona(p) }));
+    // Itens novos (D79): o que já existe com o mesmo texto vira ligação ao existente; os outros também procuram evidência.
+    const atuaisItens = entrada.itens;
+    const novosDe = sugeridas.map((p) =>
+      p.itensNovos.slice(0, SUGERIR.itensNovos).filter((i) => i.titulo.trim() && !atuaisItens.some((a) => mesmoTexto(a.titulo, i.titulo))),
+    );
+    const alvos = [
+      ...sugeridas.map((p, n) => ({ chave: `S${n + 1}`, tipo: "persona" as const, texto: textoDaPersona(p) })),
+      ...novosDe.flatMap((lista, n) => lista.map((i, k) => ({ chave: `S${n + 1}-N${k + 1}`, tipo: i.tipo, texto: textoDoItem(i) }))),
+    ];
     const { resultado, uso, descartados } = await chamarLigacao(ligacao, alvos, controle.signal);
     somar(uso);
     await salvar();
@@ -228,7 +272,31 @@ export async function executarSugerirPersonas(execucaoId: string): Promise<void>
       }).returning({ id: personas.id });
       // Avatar do banco, escolhido ao nascer (D76).
       await darAvatares(clienteId, [nova.id]);
-      registrar("nota", `${p.nome}: ${calc.evidenciaIds.length} evidência(s), força ${calc.forca} (${calc.porque})${calc.hipotese ? ", hipótese" : ""}. ${r.porque}`);
+      // D79: os itens dela. Os atuais pelo código (e os novos que repetiam um atual); os novos entram como propostos,
+      // valendo quando a persona for aprovada. Persona hipótese gera itens hipótese, sem evidência; item novo sem
+      // evidência também fica hipótese.
+      const existentes = new Set([
+        ...p.itensExistentes.map((c) => atuaisItens.find((a) => a.codigo === c.trim().toUpperCase())?.id).filter((x): x is string => Boolean(x)),
+        ...p.itensNovos.flatMap((i) => atuaisItens.filter((a) => mesmoTexto(a.titulo, i.titulo)).map((a) => a.id)),
+      ]);
+      for (const itemId of existentes) await db.insert(itensPersonas).values({ itemId, personaId: nova.id, origem: "sugerir" }).onConflictDoNothing();
+      let novosHipotese = 0;
+      for (const [k, i] of novosDe[n].entries()) {
+        const achadas = calc.hipotese ? [] : (resultado.get(`S${n + 1}-N${k + 1}`)?.ids ?? []);
+        const itemId = await inserirItem(
+          clienteId,
+          i.tipo,
+          { titulo: i.titulo.trim(), explicacao: i.explicacao.trim(), forca: "baixa" },
+          { hipotese: achadas.length === 0, proposta: true, personaPropostaId: nova.id },
+        );
+        if (achadas.length) await gravarLigacaoItem(itemId, achadas);
+        else novosHipotese++;
+        await db.insert(itensPersonas).values({ itemId, personaId: nova.id, origem: "sugerir" }).onConflictDoNothing();
+      }
+      registrar(
+        "nota",
+        `${p.nome}: ${calc.evidenciaIds.length} evidência(s), força ${calc.forca} (${calc.porque})${calc.hipotese ? ", hipótese" : ""}. ${r.porque} Itens: ${existentes.size} atual(is) ligado(s), ${novosDe[n].length} novo(s)${novosHipotese ? ` (${novosHipotese} hipótese)` : ""}.`,
+      );
     }
     const resumo = `${sugeridas.length} personas propostas${entrada.produtoNome ? ` para "${entrada.produtoNome}"` : ""}, ${hipoteses} hipótese(s). Esperam a sua aprovação no Painel.`;
     registrar("fim", `${resumo} Custo ${usd(custoUsd(SUGERIR.modelo, consumo))}.`);

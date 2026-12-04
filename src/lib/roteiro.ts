@@ -31,6 +31,8 @@ import { listarFormatosAnuncio, mesmaPergunta, partesDoFormato, REFERENCIAS_PARA
 import { blocoExemplares, blocoReferencias, blocoReferenciasEnxuto, exemplaresDoRoteiro, listarReferencias, REFERENCIA, referenciasDoRoteiro } from "@/lib/referencia";
 import { apoioDaPersona, ehHipotese } from "@/lib/apoio-persona";
 import { ESQUELETO_PADRAO } from "@/lib/esqueletos-iniciais";
+import { itensAtuais, TIPOS_ITEM_ANALISE, type TipoItemAnalise } from "@/lib/itens-analise";
+import { ligacoesDoCliente } from "@/lib/itens-personas";
 import { blocoCampanha } from "@/lib/campanha";
 import { listarEstruturas, partesDoRoteiro, type Parte } from "@/lib/estrutura";
 import type { Estrutura, FormatoAnuncio, Referencia } from "@/db/schema";
@@ -634,7 +636,8 @@ type Contexto = {
   sistemaCorrido: Anthropic.TextBlockParam[];
   sistemaEdicao: Anthropic.TextBlockParam[];
   evidenciaInfo: Map<string, EvidenciaInfo>;
-  personas: Map<string, { persona: typeof personas.$inferSelect; falas: EvidenciaInfo[]; hipotese: boolean }>;
+  // D79: as dores, desejos e objeções ligados a cada persona.
+  personas: Map<string, { persona: typeof personas.$inferSelect; falas: EvidenciaInfo[]; hipotese: boolean; itens: { tipo: string; titulo: string; explicacao: string; hipotese: boolean }[] }>;
 };
 
 type EvidenciaInfo = { id: string; fonte: string; trecho: string };
@@ -818,6 +821,14 @@ async function montarContexto(
   const faltam = [...new Set(listaPersonas.flatMap((p) => [...p.compraEvidenciaIds, ...p.evidenciaIds]))].filter((id) => !porId.has(id));
   const extras = faltam.length ? await db.select().from(evidencias).where(inArray(evidencias.id, faltam)) : [];
   const todasEv = new Map([...lista, ...extras].map((e) => [e.id, e]));
+  // Itens ligados a cada persona (D79), sem as ligações propostas e sem as reclamações.
+  const itensDoCliente = new Map((await itensAtuais(lote.clienteId)).filter((i) => i.tipo !== "reclamacao").map((i) => [i.id, i]));
+  const itensDe = new Map<string, { tipo: string; titulo: string; explicacao: string; hipotese: boolean }[]>();
+  for (const l of await ligacoesDoCliente(lote.clienteId)) {
+    const i = itensDoCliente.get(l.itemId);
+    if (l.proposta || !i) continue;
+    itensDe.set(l.personaId, [...(itensDe.get(l.personaId) ?? []), { tipo: i.tipo, titulo: i.titulo, explicacao: i.explicacao, hipotese: i.hipotese }]);
+  }
   const personasCtx: Contexto["personas"] = new Map(
     listaPersonas.map((p) => [
       p.id,
@@ -828,6 +839,7 @@ async function montarContexto(
           .filter((e): e is NonNullable<typeof e> => Boolean(e))
           .map((e) => ({ id: e.id, fonte: e.fonte, trecho: e.trecho })),
         hipotese: ehHipotese(p.sinalCompra, apoioDaPersona(p.evidenciaIds, (id) => todasEv.get(id)?.fonte)),
+        itens: itensDe.get(p.id) ?? [],
       },
     ]),
   );
@@ -908,7 +920,8 @@ function pedidoDoRoteiro(
       ? "Ganchos deste formato: os 3 ganchos são a MESMA pergunta do público, dita de 3 jeitos (outras palavras, outro jeito de chegar a ela: lida da caixinha, dita por quem pergunta, com o nome de quem responde). Vale acima da regra de mecanismos diferentes: em mecanismosGanchos, o mesmo mecanismo nos 3. O corpo começa pela resposta, sem repetir a pergunta."
       : "",
     d.persona ? `Persona: ${d.persona}` : "",
-    `Público: ${d.publico} (${d.consciencia})`,
+    // D80: conceito enxuto não traz público, gancho, mecanismo, quem fala nem CTA; o que vier vazio não entra.
+    d.publico ? `Público: ${d.publico} (${d.consciencia})` : `Nível de consciência: ${d.consciencia}`,
     d.motivo
       ? `Motivo do conceito${d.tipoMotivo ? ` (${TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo})` : ""}: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}`
       : "",
@@ -919,8 +932,8 @@ function pedidoDoRoteiro(
       ? `Fala do público que ancora o conceito${d.falaQueAbreEvidencia ? ` (${d.falaQueAbreEvidencia})` : ""}: "${d.falaQueAbre}"${d.falaVerificada === false ? " (não encontrada no trecho da evidência: use como inspiração, não como citação)" : ""}`
       : "",
     d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
-    `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}`,
-    `Começo do gancho aprovado (a ideia; ajuste a abertura ao formato): ${d.inicioGancho}`,
+    d.tipoGancho ? `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}` : "",
+    d.inicioGancho ? `Começo do gancho aprovado (a ideia; ajuste a abertura ao formato): ${d.inicioGancho}` : "Ganchos: os 3 são seus (o conceito não traz gancho). Partem do motivo, do ângulo e da cena, cada um com um mecanismo diferente.",
     `Promessa: ${d.promessa}`,
     d.formaCta ? `Forma do CTA: ${FORMAS_CTA[d.formaCta as FormaCta]?.nome ?? d.formaCta}` : "",
     `Evidências de base: ${(d.evidencias as string[]).join(", ")}`,
@@ -1007,7 +1020,7 @@ function pedidoEnxuto(
       "A IDEIA APROVADA",
       `Mídia: ${NOME_MIDIA[d.midia] ?? d.midia}${d.duracao ? `, ${d.duracao}` : ""}`,
       d.persona ? `Pessoa: ${d.persona}` : "",
-      `Público: ${d.publico} (${d.consciencia})`,
+      d.publico ? `Público: ${d.publico} (${d.consciencia})` : `Nível de consciência: ${d.consciencia}`,
       d.motivo
         ? `O que move esta pessoa${d.tipoMotivo ? ` (${TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo})` : ""}: ${d.motivo}${d.forcaMotivo ? ` (força ${d.forcaMotivo} na pesquisa)` : ""}`
         : "",
@@ -1018,8 +1031,8 @@ function pedidoEnxuto(
         ? `Fala do público que abre a ideia${d.falaQueAbreEvidencia ? ` (${d.falaQueAbreEvidencia})` : ""}: "${d.falaQueAbre}"${d.falaVerificada === false ? " (não achada no trecho da evidência: use como inspiração, não como citação)" : ""}`
         : "",
       d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
-      `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}`,
-      `Começo do gancho aprovado (a ideia do gancho; ajuste a abertura ao formato): ${d.inicioGancho}`,
+      d.tipoGancho ? `Mecanismo do gancho principal: ${nomeDoMecanismo(d.tipoGancho) ?? d.tipoGancho}` : "",
+      d.inicioGancho ? `Começo do gancho aprovado (a ideia do gancho; ajuste a abertura ao formato): ${d.inicioGancho}` : "Ganchos: os 3 são seus (a ideia não traz gancho). Partem do motivo, do ângulo e da cena, cada um com um mecanismo diferente.",
       `Promessa: ${d.promessa}`,
       // "Por quê" fica fora: é a justificativa para o diretor de criação e costuma trazer palavras nossas.
     ],
@@ -1139,9 +1152,11 @@ function fatosCorridos(d: Conceito, ficha: Contexto["ficha"]): { texto: string; 
   return { texto, notas };
 }
 
-// A pessoa inteira (D78, item 1a). Conceito antigo, sem persona ligada: o nome e o público do conceito.
+// A pessoa inteira (D78, item 1a), com as dores, desejos e objeções ligados a ela (D79, item 7), não os do cliente
+// inteiro. Conceito antigo, sem persona ligada: o nome e o público do conceito.
 function blocoPessoa(ctx: Contexto, d: Conceito): string {
-  const p = d.personaId ? ctx.personas.get(d.personaId)?.persona : undefined;
+  const dela = d.personaId ? ctx.personas.get(d.personaId) : undefined;
+  const p = dela?.persona;
   if (!p) {
     return ["A PESSOA", d.persona ? `Quem é: ${d.persona}` : "", `Neste anúncio: ${d.publico}`, `Nível de consciência: ${d.consciencia}`].filter(Boolean).join("\n");
   }
@@ -1155,6 +1170,11 @@ function blocoPessoa(ctx: Contexto, d: Conceito): string {
     p.gatilho ? `Gatilho de compra: ${p.gatilho}` : "",
     `Nível de consciência: ${p.consciencia}${d.consciencia && d.consciencia !== p.consciencia ? ` (neste anúncio: ${d.consciencia})` : ""}`,
     d.publico ? `Neste anúncio, quem exatamente: ${d.publico}` : "",
+    dela?.itens.length
+      ? `O que ela vive (dores, desejos e objeções dela; o anúncio parte do motivo da ideia, os outros são contexto):\n${dela.itens
+          .map((i) => `- ${TIPOS_ITEM_ANALISE[i.tipo as TipoItemAnalise]?.nome ?? i.tipo}: ${i.titulo}${i.explicacao ? `. ${i.explicacao}` : ""}${i.hipotese ? " (hipótese)" : ""}`)
+          .join("\n")}`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -1165,17 +1185,21 @@ function blocoIdeia(ctx: Contexto, d: Conceito): string {
   const mecanismo = normalizarMecanismo(d.tipoGancho);
   const forma = d.formaCta ? FORMAS_CTA[d.formaCta as FormaCta] : null;
   const fixo = ganchoFixoDe(ctx, d);
+  // D80: o conceito enxuto não traz gancho, quem fala nem CTA: o redator decide, dentro do formato.
   return [
     "A IDEIA",
+    d.motivo ? `O que move esta pessoa neste anúncio: ${d.motivo}` : "",
     `Ângulo: ${d.angulo}`,
     `Promessa: ${d.promessa}`,
     d.situacao ? `A cena: ${d.situacao}` : "",
-    d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "",
+    d.portaVoz ? `Quem fala, em primeira pessoa: ${d.portaVoz}` : "Quem fala: quem o formato pede (veja o como executar); você escolhe dentro dele.",
     d.provaAMostrar ? `Ideia de prova, não lista: ${d.provaAMostrar}` : "",
     fixo
       ? `Primeiro gancho: exatamente esta frase, palavra por palavra: "${fixo}". Os outros dois abrem o mesmo texto de outros jeitos.`
-      : `Primeiro gancho: parta desta ideia, ajustando as palavras: "${d.inicioGancho}".${mecanismo ? ` Jeito de abrir: ${MECANISMOS[mecanismo].nome} (${MECANISMOS[mecanismo].descricao}).` : ""}`,
-    forma ? `Como fecha: ${forma.nome} (${forma.descricao}).` : "",
+      : d.inicioGancho
+        ? `Primeiro gancho: parta desta ideia, ajustando as palavras: "${d.inicioGancho}".${mecanismo ? ` Jeito de abrir: ${MECANISMOS[mecanismo].nome} (${MECANISMOS[mecanismo].descricao}).` : ""}`
+        : `Ganchos: os 3 são seus. Partem do motivo, do ângulo e da cena, cada um com um jeito diferente de abrir: ${CHAVES_MECANISMO.map((k) => MECANISMOS[k].nome.toLowerCase()).join(", ")}.`,
+    forma ? `Como fecha: ${forma.nome} (${forma.descricao}).` : "Como fecha: o fechamento que nasce do que acabou de ser dito, com o próximo passo concreto.",
   ]
     .filter(Boolean)
     .join("\n");

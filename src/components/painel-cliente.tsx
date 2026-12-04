@@ -7,7 +7,7 @@ import { Pago, Selo, SeloForca, SeloHipotese, TituloSecao } from "@/components/b
 import { Lista } from "@/components/lista";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona } from "@/lib/apoio-persona";
 import { perfilDaPersona, textoDoPerfil } from "@/lib/avatar-tipos";
-import { IconeChat, IconeCopy } from "@/components/icones";
+import { IconeAlerta, IconeChat, IconeCopy } from "@/components/icones";
 
 // Painel do cliente (D76): personas em cartões, dores, desejos e objeções em três colunas e as reclamações nos alertas.
 // Clicar num cartão abre a gaveta lateral para editar, com as evidências que sustentam o item.
@@ -64,6 +64,11 @@ export type ItemPainel = {
   conceitos: number;
   evidencias: EvidenciaLigada[];
   forcaAnterior: string | null;
+  // D79: item sem evidência (vira motivo só em exploração), as personas ligadas (proposta = sugerida pelo "Ligar com o
+  // Claude", esperando aprovação) e o item novo proposto junto de uma persona proposta.
+  hipotese: boolean;
+  personas: { id: string; proposta: boolean; porque: string | null }[];
+  proposta?: boolean;
 };
 type Arquivado = { id: string; nome: string; forca: string; quando: string };
 
@@ -94,6 +99,11 @@ type Acoes = {
   // Troca do avatar pela gaveta (D76): um do banco ou nulo (o desenho).
   definirAvatar: (personaId: string, avatarId: string | null) => Promise<string | void>;
   definirNomeFicticio: (personaId: string, nome: string) => Promise<void>;
+  // Itens ligados a personas (D79).
+  ligarItem: (itemId: string, personaId: string) => Promise<void>;
+  desligarItem: (itemId: string, personaId: string) => Promise<void>;
+  aprovarLigacao: (itemId: string, personaId: string) => Promise<void>;
+  aprovarTodasLigacoes: () => Promise<number>;
 };
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
@@ -326,8 +336,10 @@ export function PainelCliente({
   personasDescartadas,
   pendenciaPersonas,
   itens,
+  itensPropostos,
   itensArquivados,
   pendenciaItens,
+  ligarComClaude,
   niveis,
   avatares,
   refazer,
@@ -344,6 +356,10 @@ export function PainelCliente({
   personasDescartadas: Arquivado[];
   pendenciaPersonas: { novas: number; editadas: number; criadoEm: string } | null;
   itens: ItemPainel[];
+  // Itens novos propostos junto de personas propostas (D79): aparecem só na gaveta da persona.
+  itensPropostos: ItemPainel[];
+  // Botão "Ligar com o Claude" (D79, pago, com a estimativa), montado no servidor; nulo sem item sem persona.
+  ligarComClaude: ReactNode;
   itensArquivados: (Arquivado & { tipo: ItemPainel["tipo"] })[];
   pendenciaItens: { editados: number; criadoEm: string } | null;
   niveis: readonly string[];
@@ -420,6 +436,14 @@ export function PainelCliente({
       setRealce(id);
     }, fechar);
   const abertoId = aberto?.tipo === "persona" ? aberto.id : null;
+  // D79: quais personas têm item ligado, os itens sem persona e as ligações propostas.
+  const motivosItens = itens.filter((i) => i.tipo !== "reclamacao");
+  const temItens = motivosItens.length > 0;
+  const comItens = new Set(motivosItens.flatMap((i) => i.personas.filter((x) => !x.proposta).map((x) => x.id)));
+  const semPersona = motivosItens.filter((i) => !i.personas.some((x) => !x.proposta)).length;
+  const ligacoesPropostas = itens.reduce((n, i) => n + i.personas.filter((x) => x.proposta).length, 0);
+  const [soSemPersona, setSoSemPersona] = useState(false);
+  const personaPorId = new Map(personas.map((p) => [p.id, p]));
   const cartao = (p: PersonaPainel) => (
     <div
       className={`grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-2xl border bg-white transition-colors duration-700 ${p.proposta ? "row-span-5" : "row-span-4"} ${
@@ -470,6 +494,11 @@ export function PainelCliente({
           {p.doPublicoCliente && (
             <Selo tom="cinza" icone="cliente">
               do público do cliente
+            </Selo>
+          )}
+          {!p.proposta && temItens && !comItens.has(p.id) && (
+            <Selo tom="ambar" icone="atencao" title="Sem dor, desejo ou objeção ligada: não entra nos conceitos até ter pelo menos um">
+              sem item ligado
             </Selo>
           )}
           {!p.ativa && !p.proposta && (
@@ -600,9 +629,54 @@ export function PainelCliente({
       </section>
 
       <section className="space-y-4" aria-labelledby="titulo-motivos">
-        <TituloSecao id="titulo-motivos" titulo="Dores, desejos e objeções">
-          {itens.filter((i) => i.tipo !== "reclamacao").length} itens · os de força alta e média viram motivos dos conceitos
+        <TituloSecao
+          id="titulo-motivos"
+          titulo="Dores, desejos e objeções"
+          lado={
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar itens">
+              {[
+                { chave: false, nome: "Todos", n: motivosItens.length },
+                { chave: true, nome: "Sem persona", n: semPersona },
+              ].map((f) => (
+                <button
+                  key={String(f.chave)}
+                  type="button"
+                  aria-pressed={soSemPersona === f.chave}
+                  onClick={() => setSoSemPersona(f.chave)}
+                  className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                    soSemPersona === f.chave ? "bg-zinc-900 font-medium text-white" : "border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+                  }`}
+                >
+                  {f.nome} <span className={soSemPersona === f.chave ? "text-zinc-300" : "text-zinc-400"}>{f.n}</span>
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {motivosItens.length} itens · cada um vale para as personas ligadas a ele; os de força alta e média viram motivos dos conceitos
         </TituloSecao>
+        {(ligarComClaude || ligacoesPropostas > 0) && (
+          <div className="flex flex-wrap items-start gap-3">
+            {ligacoesPropostas > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-700">
+                <span>
+                  {ligacoesPropostas} {ligacoesPropostas === 1 ? "ligação sugerida" : "ligações sugeridas"} pelo Claude esperando você (avatar tracejado no cartão).
+                </span>
+                <button
+                  type="button"
+                  disabled={pendente}
+                  onClick={() => {
+                    if (window.confirm(`Aprovar as ${ligacoesPropostas} ligações sugeridas? Os itens passam a valer como motivos dessas personas.`)) rodar(acoes.aprovarTodasLigacoes);
+                  }}
+                  className="rounded-full border border-zinc-200 px-3 py-1 text-sm font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                >
+                  Aprovar todas
+                </button>
+              </div>
+            )}
+            {ligarComClaude}
+          </div>
+        )}
         {pendenciaItens && (
           <Pendencia
             texto={`A análise de ${pendenciaItens.criadoEm} trouxe dores, desejos, objeções e reclamações novas. Você editou ou criou ${pendenciaItens.editados} dos atuais, por isso eles não foram trocados. Ao substituir, os atuais vão para os arquivados e podem ser reativados.`}
@@ -613,7 +687,7 @@ export function PainelCliente({
         )}
         <div className="grid gap-4 lg:grid-cols-3">
           {COLUNAS.map((c) => {
-            const daColuna = itens.filter((i) => i.tipo === c.tipo);
+            const daColuna = itens.filter((i) => i.tipo === c.tipo && (!soSemPersona || !i.personas.some((x) => !x.proposta)));
             return (
               <div key={c.tipo} className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -637,7 +711,13 @@ export function PainelCliente({
                 </div>
                 {daColuna.length === 0 && <p className="text-sm text-zinc-500">Nenhum ainda.</p>}
                 {daColuna.map((i) => (
-                  <CartaoItem key={i.id} i={i} ativo={aberto?.tipo === "item" && aberto.id === i.id} abrir={() => setAberto({ tipo: "item", id: i.id })} />
+                  <CartaoItem
+                    key={i.id}
+                    i={i}
+                    personas={i.personas.map((x) => ({ ...x, p: personaPorId.get(x.id) })).filter((x): x is typeof x & { p: PersonaPainel } => Boolean(x.p))}
+                    ativo={aberto?.tipo === "item" && aberto.id === i.id}
+                    abrir={() => setAberto({ tipo: "item", id: i.id })}
+                  />
                 ))}
               </div>
             );
@@ -751,6 +831,16 @@ export function PainelCliente({
               todas={todasEvidencias}
               procurar={() => rodar(() => acoes.procurarEvidencias({ tipo: "persona", id: persona.id }))}
               definir={(ids, compra) => rodar(() => acoes.definirEvidenciasPersona(persona.id, ids, compra))}
+              itensDela={
+                <ItensDaPersona
+                  p={persona}
+                  itens={[...itens, ...itensPropostos]}
+                  pendente={pendente}
+                  ligar={(itemId) => rodar(() => acoes.ligarItem(itemId, persona.id))}
+                  desligar={(itemId) => rodar(() => acoes.desligarItem(itemId, persona.id))}
+                  aprovar={(itemId) => rodar(() => acoes.aprovarLigacao(itemId, persona.id))}
+                />
+              }
               aprovar={() => aprovar(persona.id, true)}
               descartar={() => rodar(() => acoes.descartarPersona(persona.id), true)}
               salvar={(form) => rodar(() => acoes.salvarPersona(persona.id, form))}
@@ -766,6 +856,16 @@ export function PainelCliente({
               pendente={pendente}
               ligacao={ligacao}
               todas={todasEvidencias}
+              personasDele={
+                <PersonasDoItem
+                  i={item}
+                  personas={personas}
+                  pendente={pendente}
+                  ligar={(personaId) => rodar(() => acoes.ligarItem(item.id, personaId))}
+                  desligar={(personaId) => rodar(() => acoes.desligarItem(item.id, personaId))}
+                  aprovar={(personaId) => rodar(() => acoes.aprovarLigacao(item.id, personaId))}
+                />
+              }
               procurar={() => rodar(() => acoes.procurarEvidencias({ tipo: "item", id: item.id }))}
               definir={(ids) => rodar(() => acoes.definirEvidenciasItem(item.id, ids))}
               salvar={(form) => rodar(() => acoes.salvarItem(item.id, form))}
@@ -784,7 +884,21 @@ export function PainelCliente({
   );
 }
 
-function CartaoItem({ i, ativo, abrir }: { i: ItemPainel; ativo: boolean; abrir: () => void }) {
+// Cartão do item: título, selos e, embaixo, os avatares das personas ligadas (D79; tracejado = ligação sugerida, esperando
+// aprovação); sem persona, o aviso.
+function CartaoItem({
+  i,
+  personas,
+  ativo,
+  abrir,
+}: {
+  i: ItemPainel;
+  personas: { id: string; proposta: boolean; p: PersonaPainel }[];
+  ativo: boolean;
+  abrir: () => void;
+}) {
+  const valem = personas.filter((x) => !x.proposta);
+  const mostrar = personas.slice(0, 6);
   return (
     <button
       type="button"
@@ -792,8 +906,27 @@ function CartaoItem({ i, ativo, abrir }: { i: ItemPainel; ativo: boolean; abrir:
       className={`flex w-full flex-col gap-2 rounded-xl border bg-zinc-50 p-3 text-left transition-colors hover:border-sky-300 ${ativo ? "border-sky-500 ring-1 ring-sky-500" : "border-zinc-200"}`}
     >
       <span className="text-sm leading-snug font-medium text-zinc-900">{i.titulo}</span>
+      <span className="flex items-center gap-1.5">
+        {mostrar.map((x) => (
+          <span
+            key={x.id}
+            title={`${x.p.nomeFicticio ? `${x.p.nomeFicticio} · ` : ""}${x.p.nome}${x.proposta ? " (sugerida, esperando aprovação)" : ""}`}
+            className={`rounded-full ${x.proposta ? "opacity-60 outline-1 outline-offset-1 outline-zinc-400 outline-dashed" : ""}`}
+          >
+            <AvatarPersona id={x.p.id} src={x.p.avatarUrl} tamanho={22} />
+          </span>
+        ))}
+        {personas.length > mostrar.length && <span className="text-xs text-zinc-500">+{personas.length - mostrar.length}</span>}
+        {valem.length === 0 && i.tipo !== "reclamacao" && (
+          <span className="flex items-center gap-1 text-xs text-zinc-500">
+            <IconeAlerta className="h-3.5 w-3.5 text-amber-500" />
+            sem persona: não vira motivo
+          </span>
+        )}
+      </span>
       <span className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
         <SeloForca forca={i.forca} nome={nomeCurtoForca(i.forca)} />
+        {i.hipotese && <SeloHipotese />}
         <span>
           {i.evidencias.length} {i.evidencias.length === 1 ? "evidência" : "evidências"}
         </span>
@@ -963,6 +1096,7 @@ function EditarPersona({
   todas,
   procurar,
   definir,
+  itensDela,
   aprovar,
   descartar,
   salvar,
@@ -970,6 +1104,7 @@ function EditarPersona({
   arquivar,
   excluir,
 }: {
+  itensDela: ReactNode;
   p: PersonaPainel;
   niveis: readonly string[];
   avatares: AvatarDoBanco[];
@@ -1017,6 +1152,7 @@ function EditarPersona({
           </button>
         </div>
       )}
+      {itensDela}
       <form action={salvar} className="space-y-3">
         <Campo rotulo="Nome" name="nome" valor={p.nome} obrigatorio />
         <Campo rotulo="Quem é" name="quem" valor={p.quem} linhas={2} />
@@ -1253,12 +1389,14 @@ function EditarItem({
   pendente,
   ligacao,
   todas,
+  personasDele,
   procurar,
   definir,
   salvar,
   arquivar,
   excluir,
 }: {
+  personasDele: ReactNode;
   i: ItemPainel;
   pendente: boolean;
   ligacao: Ligacao;
@@ -1275,6 +1413,7 @@ function EditarItem({
         {i.tipo === "reclamacao" ? "Não vira motivo de conceito." : usos(i.conceitos, NOME_TIPO[i.tipo].artigo === "a")}
         {i.editado ? " · editado por você" : ""}
       </p>
+      {personasDele}
       <FormItem tipo={i.tipo} i={i} pendente={pendente} ligacao={ligacao} rotulo="Salvar" enviar={salvar} arquivar={arquivar} excluir={excluir} />
       {i.editado && i.original?.titulo && (
         <details className="text-xs text-zinc-500">
@@ -1535,5 +1674,192 @@ function RefazerPersonas({
         </div>
       </div>
     </details>
+  );
+}
+
+// Ligação de itens e personas (D79). Na gaveta da persona: os itens dela, as ligações propostas pelo "Ligar com o
+// Claude" (aprovar ou recusar) e ligar outro item. Sem pelo menos um, a persona não entra nos conceitos.
+function ItensDaPersona({
+  p,
+  itens,
+  pendente,
+  ligar,
+  desligar,
+  aprovar,
+}: {
+  p: PersonaPainel;
+  itens: ItemPainel[];
+  pendente: boolean;
+  ligar: (itemId: string) => void;
+  desligar: (itemId: string) => void;
+  aprovar: (itemId: string) => void;
+}) {
+  const [escolha, setEscolha] = useState("");
+  const motivos = itens.filter((i) => i.tipo !== "reclamacao");
+  const ligados = motivos.filter((i) => i.personas.some((x) => x.id === p.id && !x.proposta));
+  const propostas = motivos.filter((i) => i.personas.some((x) => x.id === p.id && x.proposta));
+  const livres = motivos.filter((i) => !i.proposta && !i.personas.some((x) => x.id === p.id));
+  return (
+    <section className="space-y-3 rounded-xl border border-zinc-200 p-3" aria-labelledby="itens-dela">
+      <div>
+        <h3 id="itens-dela" className="text-sm font-semibold text-zinc-900">
+          Dores, desejos e objeções dela <span className="font-normal text-zinc-500">{ligados.length}</span>
+        </h3>
+        <p className="text-xs text-zinc-500">O conceito com esta persona só parte destes.</p>
+      </div>
+      {ligados.length === 0 && (
+        <p className="flex items-start gap-2 text-sm text-zinc-700">
+          <IconeAlerta className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+          Nenhum ligado: sem pelo menos um, ela não entra nos conceitos.
+        </p>
+      )}
+      {ligados.length > 0 && (
+        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-200">
+          {ligados.map((i) => (
+            <li key={i.id} className="flex items-start gap-2 px-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-zinc-500">{NOME_TIPO[i.tipo].um}</span>
+                <span className="block text-sm leading-snug text-zinc-900">{i.titulo}</span>
+                <span className="mt-1 flex flex-wrap gap-1.5">
+                  <SeloForca forca={i.forca} nome={nomeCurtoForca(i.forca)} />
+                  {i.hipotese && <SeloHipotese title="Sem evidência: vira motivo só em conceito de exploração" />}
+                  {i.proposta && (
+                    <Selo tom="roxo" icone="proposta" title="Item novo do Sugerir personas: vale quando a persona for aprovada">
+                      novo
+                    </Selo>
+                  )}
+                </span>
+              </span>
+              <button type="button" disabled={pendente} onClick={() => desligar(i.id)} className="shrink-0 text-xs text-zinc-500 hover:text-zinc-900 hover:underline disabled:opacity-50">
+                Desligar
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {propostas.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-zinc-700">Sugeridos pelo Claude, esperando você</p>
+          <ul className="divide-y divide-dashed divide-zinc-300 overflow-hidden rounded-lg border border-dashed border-zinc-300">
+            {propostas.map((i) => (
+              <li key={i.id} className="space-y-1.5 px-3 py-2">
+                <span className="block text-xs text-zinc-500">{NOME_TIPO[i.tipo].um}</span>
+                <span className="block text-sm leading-snug text-zinc-900">{i.titulo}</span>
+                {i.personas.find((x) => x.id === p.id)?.porque && <span className="block text-xs text-zinc-500">{i.personas.find((x) => x.id === p.id)?.porque}</span>}
+                <span className="flex gap-2">
+                  <button type="button" disabled={pendente} onClick={() => aprovar(i.id)} className="rounded-full bg-acao px-3 py-1 text-xs font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+                    Aprovar
+                  </button>
+                  <button type="button" disabled={pendente} onClick={() => desligar(i.id)} className="rounded-full border border-zinc-200 px-3 py-1 text-xs text-zinc-700 hover:bg-zinc-100 disabled:opacity-50">
+                    Recusar
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {livres.length > 0 && (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Lista
+              value={escolha}
+              onChange={setEscolha}
+              opcoes={[{ valor: "", nome: "Ligar outro item..." }, ...livres.map((i) => ({ valor: i.id, nome: `${NOME_TIPO[i.tipo].um}: ${i.titulo}` }))]}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={pendente || !escolha}
+            onClick={() => {
+              ligar(escolha);
+              setEscolha("");
+            }}
+            className="shrink-0 rounded-full border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+          >
+            Ligar
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Na gaveta do item (D79): as personas ligadas, as propostas e ligar outra.
+function PersonasDoItem({
+  i,
+  personas,
+  pendente,
+  ligar,
+  desligar,
+  aprovar,
+}: {
+  i: ItemPainel;
+  personas: PersonaPainel[];
+  pendente: boolean;
+  ligar: (personaId: string) => void;
+  desligar: (personaId: string) => void;
+  aprovar: (personaId: string) => void;
+}) {
+  const [escolha, setEscolha] = useState("");
+  const porId = new Map(personas.map((p) => [p.id, p]));
+  const ligadas = i.personas.filter((x) => porId.has(x.id));
+  const livres = personas.filter((p) => !i.personas.some((x) => x.id === p.id));
+  return (
+    <section className="space-y-3 rounded-xl border border-zinc-200 p-3" aria-labelledby="personas-do-item">
+      <div>
+        <h3 id="personas-do-item" className="text-sm font-semibold text-zinc-900">
+          Personas que vivem {i.tipo === "desejo" ? "este desejo" : i.tipo === "dor" ? "esta dor" : i.tipo === "objecao" ? "esta objeção" : "esta reclamação"}{" "}
+          <span className="font-normal text-zinc-500">{ligadas.filter((x) => !x.proposta).length}</span>
+        </h3>
+        {i.tipo !== "reclamacao" && <p className="text-xs text-zinc-500">Sem persona ligada, não vira motivo de conceito.</p>}
+      </div>
+      {ligadas.length > 0 && (
+        <ul className="space-y-1.5">
+          {ligadas.map((x) => {
+            const p = porId.get(x.id)!;
+            return (
+              <li key={x.id} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${x.proposta ? "border border-dashed border-zinc-300" : ""}`}>
+                <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-zinc-900">{p.nomeFicticio ? `${p.nomeFicticio} · ${p.nome}` : p.nome}</span>
+                  {x.proposta && <span className="block text-xs text-zinc-500">Sugerida pelo Claude{x.porque ? `: ${x.porque}` : ""}</span>}
+                </span>
+                {x.proposta && (
+                  <button type="button" disabled={pendente} onClick={() => aprovar(x.id)} className="shrink-0 rounded-full bg-acao px-3 py-1 text-xs font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50">
+                    Aprovar
+                  </button>
+                )}
+                <button type="button" disabled={pendente} onClick={() => desligar(x.id)} className="shrink-0 text-xs text-zinc-500 hover:text-zinc-900 hover:underline disabled:opacity-50">
+                  {x.proposta ? "Recusar" : "Desligar"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {livres.length > 0 && (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Lista
+              value={escolha}
+              onChange={setEscolha}
+              opcoes={[{ valor: "", nome: "Ligar a uma persona..." }, ...livres.map((p) => ({ valor: p.id, nome: p.nomeFicticio ? `${p.nomeFicticio} · ${p.nome}` : p.nome }))]}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={pendente || !escolha}
+            onClick={() => {
+              ligar(escolha);
+              setEscolha("");
+            }}
+            className="shrink-0 rounded-full border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+          >
+            Ligar
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

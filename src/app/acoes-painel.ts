@@ -2,7 +2,7 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { clientes, execucoes, itensAnalise, personas, produtos } from "@/db/schema";
 import { salvarPersona } from "@/app/acoes-personas";
@@ -13,6 +13,8 @@ import { NIVEIS_CONSCIENCIA } from "@/lib/conceitos";
 import { importarItensDaAnalise, inserirItem, TIPOS_ITEM_ANALISE, type TipoItemAnalise } from "@/lib/itens-analise";
 import { criarPersonaDoChat } from "@/lib/persona-chat";
 import { TIPOS_MOTIVACAO, type TipoMotivacao } from "@/lib/apoio-persona";
+import { aprovarLigacao, aprovarLigacoesPropostas, desligarItemPersona, ligarItemPersona } from "@/lib/itens-personas";
+import { estimarLigarPersonas, executarLigarPersonas, LIGAR_PERSONAS } from "@/lib/ligar-itens-personas";
 
 // Ações do Painel do cliente (D76): produto em foco, criar e apagar personas, e editar, criar, arquivar e apagar
 // dores, desejos, objeções e reclamações (tabela itens_analise). Sem custo, menos as que começam uma execução paga:
@@ -68,6 +70,8 @@ export async function excluirPersona(id: string) {
   const db = await getDb();
   const [p] = await db.select({ id: personas.id }).from(personas).where(eq(personas.id, id));
   if (!p) throw new Error("Persona não encontrada.");
+  // D79: os itens novos propostos junto dela (ainda não aprovados) vão junto.
+  await db.delete(itensAnalise).where(and(eq(itensAnalise.personaPropostaId, id), eq(itensAnalise.proposta, true)));
   await db.delete(personas).where(eq(personas.id, id));
   revalidar();
 }
@@ -225,12 +229,32 @@ async function daProposta(id: string) {
   return p;
 }
 
+// Itens novos propostos junto de personas propostas (D79): valem quando a persona é aprovada e vão para os
+// descartados quando ela é descartada.
+async function itensDaPropostaValem(personaIds: string[]) {
+  if (!personaIds.length) return;
+  const db = await getDb();
+  await db
+    .update(itensAnalise)
+    .set({ proposta: false, atualizadoEm: new Date() })
+    .where(and(inArray(itensAnalise.personaPropostaId, personaIds), eq(itensAnalise.proposta, true), isNull(itensAnalise.arquivadoEm)));
+}
+async function itensDaPropostaDescartados(personaIds: string[], agora: Date) {
+  if (!personaIds.length) return;
+  const db = await getDb();
+  await db
+    .update(itensAnalise)
+    .set({ descartadoEm: agora, arquivadoEm: agora, atualizadoEm: agora })
+    .where(and(inArray(itensAnalise.personaPropostaId, personaIds), eq(itensAnalise.proposta, true), isNull(itensAnalise.arquivadoEm)));
+}
+
 // Aprovar: a proposta vira persona ativa e entra nos conceitos.
 export async function aprovarPersona(id: string) {
   const p = await daProposta(id);
   if (p.descartadaEm) throw new Error("Esta proposta foi descartada: recupere antes de aprovar.");
   const db = await getDb();
   await db.update(personas).set({ proposta: false, ativa: true, atualizadoEm: new Date() }).where(eq(personas.id, id));
+  await itensDaPropostaValem([id]);
   revalidar();
 }
 
@@ -242,6 +266,7 @@ export async function descartarPersona(id: string) {
   const db = await getDb();
   const agora = new Date();
   await db.update(personas).set({ descartadaEm: agora, arquivadaEm: agora, ativa: false, atualizadoEm: agora }).where(eq(personas.id, id));
+  await itensDaPropostaDescartados([id], agora);
   revalidar();
 }
 
@@ -252,6 +277,7 @@ const ehPropostaAtual = (clienteId: string) => and(eq(personas.clienteId, client
 export async function aprovarTodasPropostas(clienteId: string): Promise<number> {
   const db = await getDb();
   const feitas = await db.update(personas).set({ proposta: false, ativa: true, atualizadoEm: new Date() }).where(ehPropostaAtual(clienteId)).returning({ id: personas.id });
+  await itensDaPropostaValem(feitas.map((f) => f.id));
   revalidar();
   return feitas.length;
 }
@@ -264,6 +290,7 @@ export async function descartarTodasPropostas(clienteId: string): Promise<number
     .set({ descartadaEm: agora, arquivadaEm: agora, ativa: false, atualizadoEm: agora })
     .where(ehPropostaAtual(clienteId))
     .returning({ id: personas.id });
+  await itensDaPropostaDescartados(feitas.map((f) => f.id), agora);
   revalidar();
   return feitas.length;
 }
@@ -280,5 +307,52 @@ export async function recuperarPersona(id: string) {
     .where(and(eq(personas.clienteId, p.clienteId), isNull(personas.arquivadaEm), ne(personas.id, id)));
   if (atuais.some((a) => a.nome.trim().toLowerCase() === p.nome.trim().toLowerCase())) throw new Error("Já existe outra persona com esse nome.");
   await db.update(personas).set({ descartadaEm: null, arquivadaEm: null, ativa: false, atualizadoEm: new Date() }).where(eq(personas.id, id));
+  // D79: os itens novos dela voltam como propostos.
+  await db
+    .update(itensAnalise)
+    .set({ descartadoEm: null, arquivadoEm: null, atualizadoEm: new Date() })
+    .where(and(eq(itensAnalise.personaPropostaId, id), isNotNull(itensAnalise.descartadoEm)));
+  revalidar();
+}
+
+// ---------- Dores, desejos e objeções ligados a personas (D79) ----------
+
+export async function ligarItemAPersona(itemId: string, personaId: string) {
+  await ligarItemPersona(itemId, personaId, "breno");
+  revalidar();
+}
+
+export async function desligarItemDaPersona(itemId: string, personaId: string) {
+  await desligarItemPersona(itemId, personaId);
+  revalidar();
+}
+
+// Aprovar uma ligação proposta pelo "Ligar com o Claude" (recusar é desligar).
+export async function aprovarLigacaoItem(itemId: string, personaId: string) {
+  await aprovarLigacao(itemId, personaId);
+  revalidar();
+}
+
+export async function aprovarTodasLigacoes(clienteId: string): Promise<number> {
+  const n = await aprovarLigacoesPropostas(clienteId);
+  revalidar();
+  return n;
+}
+
+// "Ligar com o Claude" (pago): os itens sem persona, com a estimativa mostrada antes na tela.
+export async function iniciarLigarPersonas(clienteId: string) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error("Falta a chave ANTHROPIC_API_KEY no arquivo .env.local.");
+  if (await execucaoRodando(clienteId)) throw new Error("Já há uma execução rodando para este cliente.");
+  const estimativa = await estimarLigarPersonas(clienteId);
+  if (!estimativa.itens) throw new Error("Nenhum item sem persona.");
+  const db = await getDb();
+  const [execucao] = await novaExecucao(db, {
+    clienteId,
+    tipo: "ligacao_itens_personas",
+    status: "rodando",
+    modelo: LIGAR_PERSONAS.modelo,
+    parametros: { tetoUsd: estimativa.maximo, itens: estimativa.itens, personas: estimativa.personas },
+  });
+  after(() => executarLigarPersonas(execucao.id));
   revalidar();
 }

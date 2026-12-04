@@ -1,0 +1,450 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f2919278-0160-4343-8d17-3b012fb95d48",
+  "prevIds": [
+    "902f0954-0c2f-4cb8-b7cf-bb316b27896f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_personas"
+      ],
+      "writes": [
+        "s|tbl|public.itens_personas",
+        "n|tbl|public.itens_personas",
+        "e|tbl|public.itens_personas",
+        "n|rel|public.itens_personas",
+        "n|type|public.itens_personas",
+        "n|rel|public.itens_personas_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "hipotese"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.hipotese",
+        "n|col|public.itens_analise.hipotese",
+        "e|col|public.itens_analise.hipotese"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "proposta"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.proposta",
+        "n|col|public.itens_analise.proposta",
+        "e|col|public.itens_analise.proposta"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "persona_proposta_id"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.persona_proposta_id",
+        "n|col|public.itens_analise.persona_proposta_id",
+        "e|col|public.itens_analise.persona_proposta_id"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "descartado_em"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.descartado_em",
+        "n|col|public.itens_analise.descartado_em",
+        "e|col|public.itens_analise.descartado_em"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "itens_analise",
+        "desligadas"
+      ],
+      "writes": [
+        "s|col|public.itens_analise.desligadas",
+        "n|col|public.itens_analise.desligadas",
+        "e|col|public.itens_analise.desligadas"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_analise"
+      ],
+      "writes": [
+        "s|fk|public.itens_analise.itens_analise_persona_proposta_id_personas_id_fkey",
+        "n|fk|public.itens_analise.itens_analise_persona_proposta_id_personas_id_fkey",
+        "e|fk|public.itens_analise.itens_analise_persona_proposta_id_personas_id_fkey",
+        "n|con|public.itens_analise.itens_analise_persona_proposta_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_analise",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.itens_analise.persona_proposta_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_personas"
+      ],
+      "writes": [
+        "s|fk|public.itens_personas.itens_personas_item_id_itens_analise_id_fkey",
+        "n|fk|public.itens_personas.itens_personas_item_id_itens_analise_id_fkey",
+        "e|fk|public.itens_personas.itens_personas_item_id_itens_analise_id_fkey",
+        "n|con|public.itens_personas.itens_personas_item_id_itens_analise_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_personas",
+        "n|sch|public",
+        "n|tbl|public.itens_analise",
+        "n|sch|public",
+        "n|col|public.itens_personas.item_id",
+        "n|col|public.itens_analise.id",
+        "e|uniqueness|public.itens_analise.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "itens_personas"
+      ],
+      "writes": [
+        "s|fk|public.itens_personas.itens_personas_persona_id_personas_id_fkey",
+        "n|fk|public.itens_personas.itens_personas_persona_id_personas_id_fkey",
+        "e|fk|public.itens_personas.itens_personas_persona_id_personas_id_fkey",
+        "n|con|public.itens_personas.itens_personas_persona_id_personas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.itens_personas",
+        "n|sch|public",
+        "n|tbl|public.personas",
+        "n|sch|public",
+        "n|col|public.itens_personas.persona_id",
+        "n|col|public.personas.id",
+        "e|uniqueness|public.personas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "itens_personas",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "hipotese",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "proposta",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "persona_proposta_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "descartado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "desligadas",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "item_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "persona_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "proposta",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "origem",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'breno'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "porque",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "criado_em",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_analise",
+        "name": "itens_analise_persona_proposta_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_proposta_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "itens_personas_item_id_itens_analise_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "item_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "itens_analise",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "itens_personas_persona_id_personas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "persona_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "personas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "itens_personas",
+        "name": "itens_personas_pkey",
+        "columns": [
+          "item_id",
+          "persona_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
