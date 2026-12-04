@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode, type RefObject } from "react";
 import { AvatarPersona } from "@/components/avatar-persona";
 import { LinhaApoioPersona } from "@/components/apoio-persona";
 import { Pago, Selo } from "@/components/bloco";
@@ -126,6 +126,17 @@ type Aberto =
   | { tipo: "novo-item"; de: ItemPainel["tipo"] }
   | null;
 
+function assinarEndereco(f: () => void) {
+  window.addEventListener("hashchange", f);
+  return () => window.removeEventListener("hashchange", f);
+}
+// "persona:<id>" ou "item:<id>" (o resto do endereço, sem o #). Outro # (como o #coletar do painel da coleta): nada.
+function abertoDoEndereco(endereco: string): Aberto {
+  const [tipo, id] = endereco.split(":");
+  if (!id) return null;
+  return tipo === "persona" ? { tipo: "persona", id } : tipo === "item" ? { tipo: "item", id } : null;
+}
+
 const NOME_FONTE: Record<string, string> = {
   publico: "fala do público",
   material: "material do cliente",
@@ -143,6 +154,31 @@ export function TituloSecao({ id, titulo, children }: { id?: string; titulo: str
       {titulo} {children && <span className="text-base font-normal text-zinc-500">{children}</span>}
     </h2>
   );
+}
+
+// Público recolhido (D76): 3 fileiras inteiras e a 4ª pela metade, sob um degradê. Conta por fileira, não por cartão:
+// as colunas vêm da grade (1 a 4, conforme a largura). Mede de novo quando a grade ou um cartão muda de tamanho.
+const FILEIRAS_A_MOSTRA = 3;
+type Corte = { colunas: number; altura: number; metade: number };
+
+function useCorteDaGrade(grade: RefObject<HTMLUListElement | null>, total: number, recolhido: boolean): Corte | null {
+  const [corte, setCorte] = useState<Corte | null>(null);
+  useLayoutEffect(() => {
+    const ul = grade.current;
+    if (!ul || !recolhido) return;
+    const medir = () => {
+      const colunas = getComputedStyle(ul).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      const quarta = ul.children[colunas * FILEIRAS_A_MOSTRA] as HTMLElement | undefined;
+      const metade = quarta ? quarta.offsetHeight / 2 : 0;
+      setCorte({ colunas, altura: quarta ? quarta.offsetTop + metade : 0, metade });
+    };
+    // O ResizeObserver chama uma vez ao começar a observar, antes de a tela ser pintada.
+    const vigia = new ResizeObserver(medir);
+    vigia.observe(ul);
+    for (const li of Array.from(ul.children)) vigia.observe(li);
+    return () => vigia.disconnect();
+  }, [grade, total, recolhido]);
+  return corte;
 }
 
 function usos(n: number, feminino: boolean) {
@@ -186,7 +222,24 @@ export function PainelCliente({
   acoes: Acoes;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
-  const [aberto, setAberto] = useState<Aberto>(null);
+  // A gaveta da persona ou do item fica no endereço (#persona:<id>, #item:<id>, D76): recarregar mantém, "voltar"
+  // fecha e um link pode abrir direto o cartão. As gavetas de criar ficam só na tela.
+  const endereco = useSyncExternalStore(assinarEndereco, () => decodeURIComponent(window.location.hash.slice(1)), () => "");
+  const [criando, setCriando] = useState<Aberto>(null);
+  const aberto: Aberto = criando ?? abertoDoEndereco(endereco);
+  const setAberto = (a: Aberto) => {
+    if (a?.tipo === "persona" || a?.tipo === "item") {
+      setCriando(null);
+      window.history.pushState(null, "", `#${a.tipo}:${a.id}`);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      return;
+    }
+    setCriando(a);
+    if (abertoDoEndereco(decodeURIComponent(window.location.hash.slice(1)))) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    }
+  };
   const [erro, setErro] = useState<string | null>(null);
   // O que a ação disse (ex.: "Salvo. Procurando as evidências..."): fica no topo e na gaveta.
   const [info, setInfo] = useState<string | null>(null);
@@ -213,6 +266,22 @@ export function PainelCliente({
   const visiveis = personas.filter((p) =>
     filtro === "alta" ? p.forca === "alta" : filtro === "hipotese" ? p.hipotese : filtro === "proposta" ? p.proposta : true,
   );
+  // Público recolhido em 3 fileiras e meia (D76); "Ver mais" abre tudo. A persona aberta na gaveta pelo endereço
+  // que estiver entre as escondidas abre o bloco (e ele fica aberto depois de fechar a gaveta).
+  const [expandido, setExpandido] = useState(false);
+  const grade = useRef<HTMLUListElement>(null);
+  const corte = useCorteDaGrade(grade, visiveis.length, !expandido);
+  const limite = corte ? corte.colunas * FILEIRAS_A_MOSTRA : Infinity;
+  const sobra = corte ? Math.max(0, visiveis.length - limite) : 0;
+  if (!expandido && aberto?.tipo === "persona" && visiveis.findIndex((p) => p.id === aberto.id) >= limite) setExpandido(true);
+  const recolhido = !expandido;
+  const verMenos = () => {
+    setExpandido(false);
+    document
+      .getElementById("titulo-publico")
+      ?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+
   const reclamacoes = itens.filter((i) => i.tipo === "reclamacao");
   const persona = aberto?.tipo === "persona" ? personas.find((p) => p.id === aberto.id) : undefined;
   const item = aberto?.tipo === "item" ? itens.find((i) => i.id === aberto.id) : undefined;
@@ -268,9 +337,15 @@ export function PainelCliente({
             {personas.length === 0 ? "Nenhuma persona ainda. Elas saem da análise, que roda no fim da coleta." : "Nenhuma persona neste filtro."}
           </p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {visiveis.map((p) => (
-              <li key={p.id}>
+          <div className="relative">
+          <ul
+            ref={grade}
+            className={`relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
+            // Antes da primeira medida (a página vem do servidor sem saber as colunas), um corte aproximado.
+            style={recolhido ? { maxHeight: corte ? (sobra > 0 ? corte.altura : undefined) : "36rem" } : undefined}
+          >
+            {visiveis.map((p, indice) => (
+              <li key={p.id} inert={recolhido && sobra > 0 && corte !== null && indice >= corte.colunas * FILEIRAS_A_MOSTRA}>
                 <div
                   className={`flex h-full flex-col rounded-2xl border bg-white transition-colors ${
                     aberto?.tipo === "persona" && aberto.id === p.id
@@ -337,6 +412,35 @@ export function PainelCliente({
               </li>
             ))}
           </ul>
+          {recolhido && corte && sobra > 0 && (
+            // Degradê do transparente até o fundo do Painel (zinc-50, que inverte no escuro) sobre a metade da 4ª fileira.
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-linear-to-b from-zinc-50/0 via-zinc-50/80 to-zinc-50"
+              style={{ height: corte.metade + 16 }}
+            >
+              <button
+                type="button"
+                onClick={() => setExpandido(true)}
+                aria-expanded={false}
+                className="pointer-events-auto rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-medium text-zinc-800 shadow-sm hover:bg-zinc-100"
+              >
+                Ver mais ({sobra})
+              </button>
+            </div>
+          )}
+          </div>
+        )}
+        {!recolhido && corte && sobra > 0 && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={verMenos}
+              aria-expanded
+              className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100"
+            >
+              Ver menos
+            </button>
+          </div>
         )}
         <div className="flex flex-wrap items-start gap-3">
           {refazer && <RefazerPersonas refazer={refazer} editadas={personas.filter((p) => p.editada).length} pendente={pendente} acao={() => rodar(acoes.refazerPersonas)} />}
