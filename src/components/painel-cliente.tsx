@@ -96,36 +96,6 @@ type Acoes = {
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
 
-// Linha de selos dos cartões de persona (D76, 2026-12-03): sempre numa linha só. Se não couber, o texto dos selos
-// marcados com `encolhe` some, na ordem do número (hipótese primeiro), e fica só o ícone, com o texto no tooltip.
-// Mede a cada render e quando a largura muda; mexe só no atributo hidden dos textos, sem estado.
-export function LinhaSelos({ children }: { children: ReactNode }) {
-  const linha = useRef<HTMLSpanElement>(null);
-  const ajustar = () => {
-    const el = linha.current;
-    if (!el) return;
-    const textos = Array.from(el.querySelectorAll<HTMLElement>("[data-encolhe]")).sort((a, b) => Number(a.dataset.encolhe) - Number(b.dataset.encolhe));
-    for (const t of textos) t.hidden = false;
-    for (const t of textos) {
-      if (el.scrollWidth <= el.clientWidth) break;
-      t.hidden = true;
-    }
-  };
-  useLayoutEffect(ajustar);
-  useLayoutEffect(() => {
-    const el = linha.current;
-    if (!el) return;
-    const vigia = new ResizeObserver(ajustar);
-    vigia.observe(el);
-    return () => vigia.disconnect();
-  }, []);
-  return (
-    <span ref={linha} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-hidden">
-      {children}
-    </span>
-  );
-}
-
 // Nomes da força (o selo, com cor e ícone, é o SeloForca de bloco.tsx).
 const FORCA: Record<string, { nome: string }> = {
   alta: { nome: "força alta" },
@@ -376,7 +346,7 @@ export function PainelCliente({
           <div className="relative">
           <ul
             ref={grade}
-            className={`relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
+            className={`relative grid gap-4 sm:grid-cols-2 lg:grid-cols-3 largo:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
             // Antes da primeira medida (a página vem do servidor sem saber as colunas), um corte aproximado.
             style={recolhido ? { maxHeight: corte ? (sobra > 0 ? corte.altura : undefined) : "36rem" } : undefined}
           >
@@ -397,32 +367,10 @@ export function PainelCliente({
                     <span className="flex items-start gap-3">
                       <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={56} />
                       <span className="flex min-w-0 flex-1 flex-col pt-0.5">
-                        <span className="truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
-                        {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
-                        <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
-                      </span>
-                    </span>
-                    <span className="mt-3 flex items-center justify-between gap-2 border-t border-zinc-200 pt-2.5">
-                      <LinhaSelos>
-                        <SeloForca forca={p.forca} soIcone />
-                        {p.hipotese && <SeloHipotese encolhe={1} />}
-                        {p.proposta && (
-                          <Selo tom="roxo" icone="proposta" encolhe={4}>
-                            proposta
-                          </Selo>
-                        )}
-                        {p.doPublicoCliente && (
-                          <Selo tom="cinza" icone="cliente" encolhe={2}>
-                            do público do cliente
-                          </Selo>
-                        )}
-                        {!p.ativa && !p.proposta && (
-                          <Selo tom="cinza" icone="desativada" encolhe={3}>
-                            desativada
-                          </Selo>
-                        )}
-                      </LinhaSelos>
-                      <span className="flex shrink-0 items-center gap-2.5 text-xs text-zinc-500 tabular-nums">
+                        {/* Nome numa linha; as contagens, pequenas e em cinza, no canto superior direito. */}
+                        <span className="flex items-baseline gap-2">
+                          <span className="min-w-0 flex-1 truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
+                          <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
                         <span
                           className="inline-flex items-center gap-1"
                           title={`${p.evidencias.length} ${p.evidencias.length === 1 ? "evidência ligada" : "evidências ligadas"}, ${p.apoio.publico} do público`}
@@ -434,7 +382,32 @@ export function PainelCliente({
                           <IconeCopy className="h-3.5 w-3.5" />
                           {p.conceitos}
                         </span>
+                          </span>
+                        </span>
+                        {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
+                        <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
                       </span>
+                    </span>
+                    {/* Só os selos, sempre com texto (D77, 2026-12-03): quebram em no máximo 2 linhas, e o espaço das 2 é
+                        reservado em todos os cartões, para a altura não variar. */}
+                    <span className="mt-3 flex h-[3.125rem] flex-wrap content-start items-start gap-1.5 overflow-hidden border-t border-zinc-200 pt-2.5 box-content">
+                      <SeloForca forca={p.forca} />
+                      {p.hipotese && <SeloHipotese />}
+                      {p.proposta && (
+                        <Selo tom="roxo" icone="proposta">
+                          proposta
+                        </Selo>
+                      )}
+                      {p.doPublicoCliente && (
+                        <Selo tom="cinza" icone="cliente">
+                          do público do cliente
+                        </Selo>
+                      )}
+                      {!p.ativa && !p.proposta && (
+                        <Selo tom="cinza" icone="desativada">
+                          desativada
+                        </Selo>
+                      )}
                     </span>
                   </button>
                   {p.proposta && (

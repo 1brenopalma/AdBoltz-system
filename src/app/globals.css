@@ -16,6 +16,9 @@
 }
 
 @theme {
+  /* Ponto de quebra de 1600 px (D77, 2026-12-03): o Público passa de 3 para 4 colunas só acima dele. */
+  --breakpoint-largo: 100rem;
+
   /* Tinta: neutros frios puxados para o azul-marinho. */
   --color-zinc-50: #f2f4f7;
   --color-zinc-100: #e7eaf0;

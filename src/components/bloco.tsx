@@ -136,34 +136,16 @@ const ICONE = {
 
 export type IconeSelo = keyof typeof ICONE;
 
-// `soIcone`: mostra só o ícone, com o texto no tooltip e para leitor de tela (cartões estreitos, D76).
-// `encolhe`: o texto pode sumir quando a linha não couber (LinhaSelos em painel-cliente.tsx); o número é a ordem em que
-// some (1 primeiro). O tooltip fica com o texto.
-export function Selo({
-  tom,
-  icone,
-  title,
-  soIcone = false,
-  encolhe,
-  children,
-}: {
-  tom: Tom;
-  icone?: IconeSelo;
-  title?: string;
-  soIcone?: boolean;
-  encolhe?: number;
-  children: ReactNode;
-}) {
-  const dica = title ?? ((soIcone || encolhe !== undefined) && typeof children === "string" ? children : undefined);
-  const rotulo = soIcone ? <span className="sr-only">{children}</span> : encolhe !== undefined ? <span data-encolhe={encolhe}>{children}</span> : children;
+// Selo sempre com texto (D77, 2026-12-03: a leitura rápida é o que importa; o ícone vai ao lado do texto).
+export function Selo({ tom, icone, title, children }: { tom: Tom; icone?: IconeSelo; title?: string; children: ReactNode }) {
   return (
-    <span title={dica} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
+    <span title={title} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
       {icone && (
         <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 shrink-0 ${icone === "rodando" ? "motion-safe:animate-spin motion-safe:[animation-duration:3s]" : ""}`} {...tracos} aria-hidden>
           {ICONE[icone]}
         </svg>
       )}
-      {rotulo}
+      {children}
     </span>
   );
 }
@@ -176,20 +158,20 @@ const FORCA_SELO: Record<string, { tom: Tom; icone: IconeSelo; nome: string }> =
   baixa: { tom: "cinza", icone: "fraco", nome: "força baixa" },
 };
 
-export function SeloForca({ forca, nome, soIcone = false }: { forca: string; nome?: string; soIcone?: boolean }) {
+export function SeloForca({ forca, nome }: { forca: string; nome?: string }) {
   const f = FORCA_SELO[forca];
   if (!f) return <Selo tom="cinza">{nome ?? forca}</Selo>;
   return (
-    <Selo tom={f.tom} icone={f.icone} soIcone={soIcone}>
+    <Selo tom={f.tom} icone={f.icone}>
       {nome ?? f.nome}
     </Selo>
   );
 }
 
 // Hipótese (persona sem fala de compra nem dado do cliente): ciano com interrogação.
-export function SeloHipotese({ title, encolhe }: { title?: string; encolhe?: number }) {
+export function SeloHipotese({ title }: { title?: string }) {
   return (
-    <Selo tom="ciano" icone="hipotese" title={title} encolhe={encolhe}>
+    <Selo tom="ciano" icone="hipotese" title={title}>
       hipótese
     </Selo>
   );
