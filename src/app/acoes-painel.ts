@@ -245,6 +245,29 @@ export async function descartarPersona(id: string) {
   revalidar();
 }
 
+// Aprovar ou descartar de uma vez todas as propostas atuais do cliente (D76, 2026-12-03: "Aprovar todas" e "Descartar
+// todas" no topo de "Para revisar", sempre depois da confirmação na tela). Devolve quantas mudaram.
+const ehPropostaAtual = (clienteId: string) => and(eq(personas.clienteId, clienteId), eq(personas.proposta, true), isNull(personas.arquivadaEm));
+
+export async function aprovarTodasPropostas(clienteId: string): Promise<number> {
+  const db = await getDb();
+  const feitas = await db.update(personas).set({ proposta: false, ativa: true, atualizadoEm: new Date() }).where(ehPropostaAtual(clienteId)).returning({ id: personas.id });
+  revalidar();
+  return feitas.length;
+}
+
+export async function descartarTodasPropostas(clienteId: string): Promise<number> {
+  const db = await getDb();
+  const agora = new Date();
+  const feitas = await db
+    .update(personas)
+    .set({ descartadaEm: agora, arquivadaEm: agora, ativa: false, atualizadoEm: agora })
+    .where(ehPropostaAtual(clienteId))
+    .returning({ id: personas.id });
+  revalidar();
+  return feitas.length;
+}
+
 // Recuperar uma descartada: volta a ser proposta, esperando o "Aprovar" ou o "Descartar".
 export async function recuperarPersona(id: string) {
   const p = await daProposta(id);

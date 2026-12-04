@@ -14,6 +14,40 @@ export function CabecalhoTela({ titulo, children }: { titulo: string; children?:
   );
 }
 
+// Título de seção (D76; apoio embaixo desde 2026-12-03): o nome grande e, na linha de baixo, o apoio menor e em cinza,
+// no estilo do CabecalhoTela. Um componente só para os títulos do Painel. `nivel` 3: título de uma parte dentro de uma
+// seção ("Aprovadas", "Para revisar"), menor. `lado`: botões à direita, na altura do título.
+export function TituloSecao({
+  id,
+  titulo,
+  nivel = 2,
+  lado,
+  children,
+}: {
+  id?: string;
+  titulo: ReactNode;
+  nivel?: 2 | 3;
+  lado?: ReactNode;
+  children?: ReactNode;
+}) {
+  const Tag = nivel === 2 ? "h2" : "h3";
+  const texto = (
+    <div className="min-w-0 space-y-1">
+      <Tag id={id} className={`font-display font-semibold text-zinc-900 ${nivel === 2 ? "text-2xl" : "text-lg"}`}>
+        {titulo}
+      </Tag>
+      {children && <p className="max-w-3xl text-sm leading-6 text-zinc-500">{children}</p>}
+    </div>
+  );
+  if (!lado) return texto;
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      {texto}
+      {lado}
+    </div>
+  );
+}
+
 // Cartão de uma etapa: título, estado (à direita) e conteúdo.
 export function Bloco({
   titulo,

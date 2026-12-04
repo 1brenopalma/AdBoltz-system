@@ -8,10 +8,12 @@ import { coletarFontes, iniciarPreparoFontes, salvarFontesColeta } from "@/app/a
 import { arquivarPersona, definirPersonaAtiva, iniciarRefazerPersonas, reativarPersona, substituirPersonas } from "@/app/acoes-personas";
 import {
   aprovarPersona,
+  aprovarTodasPropostas,
   arquivarItemAnalise,
   definirEvidenciasItem,
   definirEvidenciasPersona,
   descartarPersona,
+  descartarTodasPropostas,
   iniciarSugerirPersonas,
   procurarEvidencias,
   recuperarPersona,
@@ -25,13 +27,13 @@ import {
   salvarItemAnalise,
   substituirItensAnalise,
 } from "@/app/acoes-painel";
-import { CabecalhoTela, Carregando, Pago, Selo } from "@/components/bloco";
+import { CabecalhoTela, Carregando, Pago, Selo, TituloSecao } from "@/components/bloco";
 import { Abas } from "@/components/painel";
 import { BotaoAbrirPainel } from "@/components/botao-abrir-painel";
 import { BotaoComEstimativa } from "@/components/botao-com-estimativa";
 import { BuscaEvidencias } from "@/components/busca-evidencias";
 import { FormColetaMeta } from "@/components/form-coleta-meta";
-import { PainelCliente, TituloSecao, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
+import { PainelCliente, type EvidenciaLigada, type ItemPainel, type PersonaPainel } from "@/components/painel-cliente";
 import { IconeAlerta } from "@/components/icones";
 import { CartaoLista } from "@/components/cartao-lista";
 import { enderecoDoAvatar, listarAvatares } from "@/lib/avatares";
@@ -478,6 +480,8 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
           criarPersona: criarPersona.bind(null, id),
           aprovarPersona,
           descartarPersona,
+          aprovarTodasPropostas: aprovarTodasPropostas.bind(null, id),
+          descartarTodasPropostas: descartarTodasPropostas.bind(null, id),
           recuperarPersona,
           procurarEvidencias: procurarEvidencias.bind(null, id),
           definirEvidenciasPersona,

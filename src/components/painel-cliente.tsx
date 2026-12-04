@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode, type RefObject } from "react";
 import { AvatarPersona } from "@/components/avatar-persona";
 import { LinhaApoioPersona } from "@/components/apoio-persona";
-import { Pago, Selo, SeloForca, SeloHipotese } from "@/components/bloco";
+import { Pago, Selo, SeloForca, SeloHipotese, TituloSecao } from "@/components/bloco";
 import { Lista } from "@/components/lista";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona } from "@/lib/apoio-persona";
 import { perfilDaPersona, textoDoPerfil } from "@/lib/avatar-tipos";
@@ -72,6 +72,8 @@ type Acoes = {
   criarPersona: (form: FormData) => Promise<string | void>;
   aprovarPersona: (id: string) => Promise<void>;
   descartarPersona: (id: string) => Promise<void>;
+  aprovarTodasPropostas: () => Promise<number>;
+  descartarTodasPropostas: () => Promise<number>;
   recuperarPersona: (id: string) => Promise<void>;
   ativarPersona: (id: string, ativa: boolean) => Promise<void>;
   arquivarPersona: (id: string) => Promise<void>;
@@ -95,6 +97,145 @@ type Acoes = {
 };
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
+
+// Uma parte do Público (D76, 2026-12-03: "Aprovadas" e "Para revisar"), com o seu próprio recolher: 3 fileiras
+// inteiras e a 4ª pela metade sob um degradê, com "Ver mais (N)"; aberta, "Ver menos" no fim, que volta ao título da
+// parte. A persona aberta na gaveta ou a que acabou de ser aprovada (realceId) que estiver escondida abre a parte; a
+// aprovada rola para a vista se ficou fora dela. Cada cartão ocupa 5 linhas da grade (subgrid; ver o cartão).
+function GradePersonas({
+  lista,
+  tituloId,
+  abertoId,
+  realceId,
+  cartao,
+}: {
+  lista: PersonaPainel[];
+  tituloId: string;
+  abertoId: string | null;
+  realceId: string | null;
+  cartao: (p: PersonaPainel) => ReactNode;
+}) {
+  const [expandido, setExpandido] = useState(false);
+  const grade = useRef<HTMLUListElement>(null);
+  const corte = useCorteDaGrade(grade, lista.length, !expandido);
+  const limite = corte ? corte.colunas * FILEIRAS_A_MOSTRA : Infinity;
+  const sobra = corte ? Math.max(0, lista.length - limite) : 0;
+  const escondida = (id: string | null) => id !== null && lista.findIndex((p) => p.id === id) >= limite;
+  if (!expandido && (escondida(abertoId) || escondida(realceId))) setExpandido(true);
+  const recolhido = !expandido;
+  const presente = realceId !== null && lista.some((p) => p.id === realceId);
+  useEffect(() => {
+    if (!presente || !realceId) return;
+    const el = grade.current?.querySelector(`[data-persona="${realceId}"]`);
+    if (!el) return;
+    const caixa = el.getBoundingClientRect();
+    if (caixa.top < 0 || caixa.bottom > window.innerHeight) {
+      el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+  }, [presente, realceId, expandido]);
+  const verMenos = () => {
+    setExpandido(false);
+    document.getElementById(tituloId)?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  return (
+    <>
+      <div className="relative">
+        <ul
+          ref={grade}
+          // Sem espaço vertical na grade: cada cartão ocupa 5 linhas dela (subgrid) e o vão entre fileiras é o pb-4 do li.
+          className={`relative grid gap-x-4 gap-y-0 sm:grid-cols-2 lg:grid-cols-3 largo:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
+          // Antes da primeira medida (a página vem do servidor sem saber as colunas), um corte aproximado.
+          style={recolhido ? { maxHeight: corte ? (sobra > 0 ? corte.altura : undefined) : "36rem" } : undefined}
+        >
+          {lista.map((p, indice) => (
+            // Alinhamento por fileira (D77): cada cartão ocupa 5 linhas da grade (nome, resumo, linha fina, selos, faixa
+            // da proposta) e os filhos usam subgrid, então cada parte tem a altura da maior daquela fileira. O cartão
+            // normal ocupa só as 4 primeiras: não estica até a faixa de Aprovar e Descartar da proposta vizinha.
+            <li
+              key={p.id}
+              data-persona={p.id}
+              inert={recolhido && sobra > 0 && corte !== null && indice >= limite}
+              className="row-span-5 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 pb-4"
+            >
+              {cartao(p)}
+            </li>
+          ))}
+        </ul>
+        {recolhido && corte && sobra > 0 && (
+          // Degradê do transparente até o fundo do Painel (zinc-50, que inverte no escuro) sobre a metade da 4ª fileira.
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-linear-to-b from-zinc-50/0 via-zinc-50/80 to-zinc-50"
+            style={{ height: corte.metade + 16 }}
+          >
+            <button
+              type="button"
+              onClick={() => setExpandido(true)}
+              aria-expanded={false}
+              className="pointer-events-auto rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-medium text-zinc-800 shadow-sm hover:bg-zinc-100"
+            >
+              Ver mais ({sobra})
+            </button>
+          </div>
+        )}
+      </div>
+      {!recolhido && corte && sobra > 0 && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={verMenos}
+            aria-expanded
+            className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100"
+          >
+            Ver menos
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// "Aprovar todas" e "Descartar todas" no topo de "Para revisar" (D76, 2026-12-03): pílulas neutras, cada uma com a
+// confirmação que diz quantas e o que acontece.
+function AcoesEmLote({ quantas, pendente, aprovar, descartar }: { quantas: number; pendente: boolean; aprovar: () => void; descartar: () => void }) {
+  const [confirmando, setConfirmando] = useState<"aprovar" | "descartar" | null>(null);
+  const PILULA = "rounded-full border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50";
+  if (confirmando) {
+    const texto =
+      confirmando === "aprovar"
+        ? `Aprovar as ${quantas} propostas? Elas viram personas ativas e passam a entrar na criação de conceitos.`
+        : `Descartar as ${quantas} propostas? Elas saem do Painel e ficam em "ver descartadas", de onde podem ser recuperadas; o "Sugerir personas" não as propõe de novo.`;
+    return (
+      <div className="flex max-w-xl flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700">
+        <span className="min-w-0 flex-1 basis-64">{texto}</span>
+        <button
+          type="button"
+          disabled={pendente}
+          onClick={() => {
+            setConfirmando(null);
+            if (confirmando === "aprovar") aprovar();
+            else descartar();
+          }}
+          className={confirmando === "aprovar" ? "rounded-full bg-acao px-3 py-1.5 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50" : PILULA}
+        >
+          {confirmando === "aprovar" ? `Aprovar ${quantas}` : `Descartar ${quantas}`}
+        </button>
+        <button type="button" onClick={() => setConfirmando(null)} className="rounded-full px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100">
+          Cancelar
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" disabled={pendente} onClick={() => setConfirmando("aprovar")} className={PILULA}>
+        Aprovar todas
+      </button>
+      <button type="button" disabled={pendente} onClick={() => setConfirmando("descartar")} className={PILULA}>
+        Descartar todas
+      </button>
+    </div>
+  );
+}
 
 // Nomes da força (o selo, com cor e ícone, é o SeloForca de bloco.tsx).
 const FORCA: Record<string, { nome: string }> = {
@@ -149,15 +290,6 @@ const NOME_FONTE: Record<string, string> = {
   noticia: "notícia",
   mercado: "mercado",
 };
-
-// Título de seção do Painel (D76), no estilo de "Público": nome grande e, ao lado, o apoio em cinza.
-export function TituloSecao({ id, titulo, children }: { id?: string; titulo: string; children?: ReactNode }) {
-  return (
-    <h2 id={id} className="font-display text-2xl font-semibold text-zinc-900">
-      {titulo} {children && <span className="text-base font-normal text-zinc-500">{children}</span>}
-    </h2>
-  );
-}
 
 // Público recolhido (D76): 3 fileiras inteiras e a 4ª pela metade, sob um degradê. Conta por fileira, não por cartão:
 // as colunas vêm da grade (1 a 4, conforme a largura). Mede de novo quando a grade ou um cartão muda de tamanho.
@@ -272,21 +404,108 @@ export function PainelCliente({
   const visiveis = personas.filter((p) =>
     filtro === "alta" ? p.forca === "alta" : filtro === "hipotese" ? p.hipotese : filtro === "proposta" ? p.proposta : true,
   );
-  // Público recolhido em 3 fileiras e meia (D76); "Ver mais" abre tudo. A persona aberta na gaveta pelo endereço
-  // que estiver entre as escondidas abre o bloco (e ele fica aberto depois de fechar a gaveta).
-  const [expandido, setExpandido] = useState(false);
-  const grade = useRef<HTMLUListElement>(null);
-  const corte = useCorteDaGrade(grade, visiveis.length, !expandido);
-  const limite = corte ? corte.colunas * FILEIRAS_A_MOSTRA : Infinity;
-  const sobra = corte ? Math.max(0, visiveis.length - limite) : 0;
-  if (!expandido && aberto?.tipo === "persona" && visiveis.findIndex((p) => p.id === aberto.id) >= limite) setExpandido(true);
-  const recolhido = !expandido;
-  const verMenos = () => {
-    setExpandido(false);
-    document
-      .getElementById("titulo-publico")
-      ?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  };
+  // Duas partes no Público (D76, 2026-12-03): as aprovadas (ativas e, no fim, as desativadas) e as propostas para revisar.
+  const aprovadas = [...visiveis.filter((p) => !p.proposta && p.ativa), ...visiveis.filter((p) => !p.proposta && !p.ativa)];
+  const paraRevisar = visiveis.filter((p) => p.proposta);
+  // Persona que acabou de ser aprovada: entra em "Aprovadas" com a borda azul por 1,5 s (e a parte abre e rola até ela).
+  const [realce, setRealce] = useState<string | null>(null);
+  useEffect(() => {
+    if (!realce) return;
+    const relogio = setTimeout(() => setRealce(null), 1500);
+    return () => clearTimeout(relogio);
+  }, [realce]);
+  const aprovar = (id: string, fechar = false) =>
+    rodar(async () => {
+      await acoes.aprovarPersona(id);
+      setRealce(id);
+    }, fechar);
+  const abertoId = aberto?.tipo === "persona" ? aberto.id : null;
+  const cartao = (p: PersonaPainel) => (
+    <div
+      className={`grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-2xl border bg-white transition-colors duration-700 ${p.proposta ? "row-span-5" : "row-span-4"} ${
+        abertoId === p.id || realce === p.id
+          ? "border-sky-500 ring-1 ring-sky-500"
+          : p.proposta
+            ? "border-dashed border-zinc-300 hover:border-zinc-400"
+            : "border-zinc-200 hover:border-zinc-400"
+      } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
+    >
+      <button
+        type="button"
+        onClick={() => setAberto({ tipo: "persona", id: p.id })}
+        className="row-span-4 grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-subgrid gap-x-3 gap-y-0 rounded-2xl p-3.5 text-left"
+      >
+        <span className="row-span-2">
+          <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={56} />
+        </span>
+        {/* Nome numa linha; as contagens, pequenas e em cinza, no canto superior direito. */}
+        <span className="flex items-baseline gap-2 pt-0.5">
+          <span className="min-w-0 flex-1 truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
+          <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
+            <span
+              className="inline-flex items-center gap-1"
+              title={`${p.evidencias.length} ${p.evidencias.length === 1 ? "evidência ligada" : "evidências ligadas"}, ${p.apoio.publico} do público`}
+            >
+              <IconeChat className="h-3.5 w-3.5" />
+              {p.evidencias.length}
+            </span>
+            <span className="inline-flex items-center gap-1" title={usos(p.conceitos, true)}>
+              <IconeCopy className="h-3.5 w-3.5" />
+              {p.conceitos}
+            </span>
+          </span>
+        </span>
+        {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
+        <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
+        <span aria-hidden className="col-span-full mt-3 mb-2.5 border-t border-zinc-200" />
+        {/* Só os selos, sempre com texto (D77): quebram de linha quando não cabem. */}
+        <span className="col-span-full flex flex-wrap content-start items-start gap-1.5">
+          <SeloForca forca={p.forca} />
+          {p.hipotese && <SeloHipotese />}
+          {p.proposta && (
+            <Selo tom="roxo" icone="proposta">
+              proposta
+            </Selo>
+          )}
+          {p.doPublicoCliente && (
+            <Selo tom="cinza" icone="cliente">
+              do público do cliente
+            </Selo>
+          )}
+          {!p.ativa && !p.proposta && (
+            <Selo tom="cinza" icone="desativada">
+              desativada
+            </Selo>
+          )}
+        </span>
+      </button>
+      {p.proposta && (
+        <span className="flex items-center gap-2 border-t border-dashed border-zinc-300 px-3.5 py-2.5">
+          <button
+            type="button"
+            disabled={pendente}
+            onClick={() => aprovar(p.id)}
+            className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
+          >
+            Aprovar
+          </button>
+          <button
+            type="button"
+            disabled={pendente}
+            onClick={() => rodar(() => acoes.descartarPersona(p.id))}
+            className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
+          >
+            Descartar
+          </button>
+          {p.produtoNome && (
+            <span className="ml-auto min-w-0 truncate text-xs text-zinc-500" title={p.produtoNome}>
+              {p.produtoNome}
+            </span>
+          )}
+        </span>
+      )}
+    </div>
+  );
 
   const reclamacoes = itens.filter((i) => i.tipo === "reclamacao");
   const persona = aberto?.tipo === "persona" ? personas.find((p) => p.id === aberto.id) : undefined;
@@ -299,12 +518,9 @@ export function PainelCliente({
 
       <section className="space-y-4" aria-labelledby="titulo-publico">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 id="titulo-publico" className="font-display text-2xl font-semibold text-zinc-900">
-            Público{" "}
-            <span className="text-base font-normal text-zinc-500">
-              {personas.filter((p) => p.ativa).length} ativas{contagem.proposta ? ` · ${contagem.proposta} propostas` : ""}
-            </span>
-          </h2>
+          <TituloSecao id="titulo-publico" titulo="Público">
+            {personas.filter((p) => p.ativa).length} ativas{contagem.proposta ? ` · ${contagem.proposta} propostas` : ""}
+          </TituloSecao>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar personas">
             {FILTROS.map((f) => (
               <button
@@ -338,142 +554,40 @@ export function PainelCliente({
           />
         )}
 
-        {visiveis.length === 0 ? (
+        {visiveis.length === 0 && (
           <p className="rounded-2xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-500">
             {personas.length === 0 ? "Nenhuma persona ainda. Elas saem da análise, que roda no fim da coleta." : "Nenhuma persona neste filtro."}
           </p>
-        ) : (
-          <div className="relative">
-          <ul
-            ref={grade}
-            // Sem espaço vertical na grade: cada cartão ocupa 5 linhas dela (subgrid) e o vão entre fileiras é o pb-4 do li.
-            className={`relative grid gap-x-4 gap-y-0 sm:grid-cols-2 lg:grid-cols-3 largo:grid-cols-4 ${recolhido ? "overflow-hidden" : ""}`}
-            // Antes da primeira medida (a página vem do servidor sem saber as colunas), um corte aproximado.
-            style={recolhido ? { maxHeight: corte ? (sobra > 0 ? corte.altura : undefined) : "36rem" } : undefined}
-          >
-            {visiveis.map((p, indice) => (
-              // Alinhamento por fileira (D77, 2026-12-03): cada cartão ocupa 5 linhas da grade do Público (nome, resumo, linha
-              // fina, selos, faixa da proposta) e os filhos usam subgrid, então cada parte tem a altura da maior daquela
-              // fileira. Fileira sem selos quebrados fica com uma linha de selos; se um quebra, os vizinhos acompanham.
-              // O cartão normal ocupa só as 4 primeiras: não estica até a faixa de Aprovar e Descartar da proposta vizinha.
-              <li
-                key={p.id}
-                inert={recolhido && sobra > 0 && corte !== null && indice >= corte.colunas * FILEIRAS_A_MOSTRA}
-                className="row-span-5 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 pb-4"
-              >
-                <div
-                  className={`grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-0 rounded-2xl border bg-white transition-colors ${p.proposta ? "row-span-5" : "row-span-4"} ${
-                    aberto?.tipo === "persona" && aberto.id === p.id
-                      ? "border-sky-500 ring-1 ring-sky-500"
-                      : p.proposta
-                        ? "border-dashed border-zinc-300 hover:border-zinc-400"
-                        : "border-zinc-200 hover:border-zinc-400"
-                  } ${p.ativa || p.proposta ? "" : "opacity-60"}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setAberto({ tipo: "persona", id: p.id })}
-                    className="row-span-4 grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] grid-rows-subgrid gap-x-3 gap-y-0 rounded-2xl p-3.5 text-left"
-                  >
-                    <span className="row-span-2">
-                      <AvatarPersona id={p.id} src={p.avatarUrl} tamanho={56} />
-                    </span>
-                    {/* Nome numa linha; as contagens, pequenas e em cinza, no canto superior direito. */}
-                    <span className="flex items-baseline gap-2 pt-0.5">
-                      <span className="min-w-0 flex-1 truncate leading-snug font-semibold text-zinc-900">{p.nomeFicticio ?? p.nome}</span>
-                      <span className="flex shrink-0 items-center gap-2 text-xs text-zinc-500 tabular-nums">
-                        <span
-                          className="inline-flex items-center gap-1"
-                          title={`${p.evidencias.length} ${p.evidencias.length === 1 ? "evidência ligada" : "evidências ligadas"}, ${p.apoio.publico} do público`}
-                        >
-                          <IconeChat className="h-3.5 w-3.5" />
-                          {p.evidencias.length}
-                        </span>
-                        <span className="inline-flex items-center gap-1" title={usos(p.conceitos, true)}>
-                          <IconeCopy className="h-3.5 w-3.5" />
-                          {p.conceitos}
-                        </span>
-                      </span>
-                    </span>
-                    {/* Sempre o espaço de 2 linhas, cortando na 2ª. */}
-                    <span className="mt-0.5 line-clamp-2 h-[2lh] text-sm leading-snug text-zinc-500">{p.nomeFicticio ? p.nome : p.motivacao || p.quem}</span>
-                    <span aria-hidden className="col-span-full mt-3 mb-2.5 border-t border-zinc-200" />
-                    {/* Só os selos, sempre com texto (D77): quebram de linha quando não cabem. */}
-                    <span className="col-span-full flex flex-wrap content-start items-start gap-1.5">
-                      <SeloForca forca={p.forca} />
-                      {p.hipotese && <SeloHipotese />}
-                      {p.proposta && (
-                        <Selo tom="roxo" icone="proposta">
-                          proposta
-                        </Selo>
-                      )}
-                      {p.doPublicoCliente && (
-                        <Selo tom="cinza" icone="cliente">
-                          do público do cliente
-                        </Selo>
-                      )}
-                      {!p.ativa && !p.proposta && (
-                        <Selo tom="cinza" icone="desativada">
-                          desativada
-                        </Selo>
-                      )}
-                    </span>
-                  </button>
-                  {p.proposta && (
-                    <span className="flex items-center gap-2 border-t border-dashed border-zinc-300 px-3.5 py-2.5">
-                      <button
-                        type="button"
-                        disabled={pendente}
-                        onClick={() => rodar(() => acoes.aprovarPersona(p.id))}
-                        className="rounded-full bg-acao px-3 py-1 text-sm font-medium text-sobre-acao hover:brightness-110 disabled:opacity-50"
-                      >
-                        Aprovar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pendente}
-                        onClick={() => rodar(() => acoes.descartarPersona(p.id))}
-                        className="rounded-full border border-zinc-200 px-3 py-1 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50"
-                      >
-                        Descartar
-                      </button>
-                      {p.produtoNome && <span className="ml-auto min-w-0 truncate text-xs text-zinc-500" title={p.produtoNome}>{p.produtoNome}</span>}
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {recolhido && corte && sobra > 0 && (
-            // Degradê do transparente até o fundo do Painel (zinc-50, que inverte no escuro) sobre a metade da 4ª fileira.
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-linear-to-b from-zinc-50/0 via-zinc-50/80 to-zinc-50"
-              style={{ height: corte.metade + 16 }}
-            >
-              <button
-                type="button"
-                onClick={() => setExpandido(true)}
-                aria-expanded={false}
-                className="pointer-events-auto rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-medium text-zinc-800 shadow-sm hover:bg-zinc-100"
-              >
-                Ver mais ({sobra})
-              </button>
-            </div>
-          )}
+        )}
+
+        {aprovadas.length > 0 && (
+          <div className="space-y-3">
+            <TituloSecao id="titulo-aprovadas" titulo={`Aprovadas (${aprovadas.length})`} nivel={3} />
+            <GradePersonas lista={aprovadas} tituloId="titulo-aprovadas" abertoId={abertoId} realceId={realce} cartao={cartao} />
           </div>
         )}
-        {!recolhido && corte && sobra > 0 && (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={verMenos}
-              aria-expanded
-              className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-800 hover:bg-zinc-100"
+
+        {paraRevisar.length > 0 && (
+          <div className="space-y-3">
+            <TituloSecao
+              id="titulo-revisar"
+              titulo={`Para revisar (${paraRevisar.length})`}
+              nivel={3}
+              lado={
+                <AcoesEmLote
+                  quantas={paraRevisar.length}
+                  pendente={pendente}
+                  aprovar={() => rodar(acoes.aprovarTodasPropostas)}
+                  descartar={() => rodar(acoes.descartarTodasPropostas)}
+                />
+              }
             >
-              Ver menos
-            </button>
+              Sugeridas pelo Claude. Só entram nos conceitos depois de aprovadas.
+            </TituloSecao>
+            <GradePersonas lista={paraRevisar} tituloId="titulo-revisar" abertoId={abertoId} realceId={null} cartao={cartao} />
           </div>
         )}
+
         <div className="flex flex-wrap items-start gap-3">
           {refazer && <RefazerPersonas refazer={refazer} editadas={personas.filter((p) => p.editada).length} pendente={pendente} acao={() => rodar(acoes.refazerPersonas)} />}
           {personasArquivadas.length > 0 && (
@@ -637,7 +751,7 @@ export function PainelCliente({
               todas={todasEvidencias}
               procurar={() => rodar(() => acoes.procurarEvidencias({ tipo: "persona", id: persona.id }))}
               definir={(ids, compra) => rodar(() => acoes.definirEvidenciasPersona(persona.id, ids, compra))}
-              aprovar={() => rodar(() => acoes.aprovarPersona(persona.id))}
+              aprovar={() => aprovar(persona.id, true)}
               descartar={() => rodar(() => acoes.descartarPersona(persona.id), true)}
               salvar={(form) => rodar(() => acoes.salvarPersona(persona.id, form))}
               ativar={() => rodar(() => acoes.ativarPersona(persona.id, !persona.ativa))}
