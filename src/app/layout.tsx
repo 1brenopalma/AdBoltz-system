@@ -55,8 +55,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Menu />
         </Suspense>
         <main className="min-w-0 flex-1 px-4 py-8 sm:px-8">
-          {/* Tela que marca data-tela-cheia (o chat) ocupa a largura toda; as outras ficam na coluna de leitura. */}
-          <div className="mx-auto w-full max-w-6xl has-[[data-tela-cheia]]:max-w-none">{children}</div>
+          {/* Tela que marca data-tela-cheia (o chat) ocupa a largura toda; as outras ficam na coluna de leitura
+              (.coluna-conteudo em globals.css: só vale a tela cheia que está à vista). */}
+          <div className="coluna-conteudo mx-auto w-full">{children}</div>
         </main>
       </body>
     </html>

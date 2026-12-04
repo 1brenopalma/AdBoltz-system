@@ -10,6 +10,24 @@
   Os cinzas (zinc) e o azul (sky) do Tailwind foram trocados pela escala da marca: as classes de sempre
   já saem nas cores novas. Para uma cor nova, use as escalas abaixo, não um hex solto.
 */
+/*
+  Camadas (z-index), D77, 2026-12-03: a escala única do sistema. Use z-(--camada-...) e nunca um número solto em
+  elemento que abre sobre a tela. Do mais baixo ao mais alto:
+  conteúdo (as telas; dentro delas, z-10 local para o que é sticky) < menu lateral < painel e gaveta (PainelEtapas,
+  gaveta do Painel, janelas) < documento aberto sobre um painel (roteiro) < listas suspensas (seletor de cliente,
+  Lista, tooltips de ajuda), que também abrem dentro de painéis e gavetas < aviso.
+  Lista suspensa que abre perto de conteúdo com vidro (.vidro tem backdrop-filter, que cria contexto de empilhamento)
+  ou dentro de um elemento sticky (o menu lateral) vai num portal no body, senão fica presa à camada de quem a contém.
+*/
+:root {
+  --camada-conteudo: 0;
+  --camada-menu: 20;
+  --camada-painel: 40;
+  --camada-documento: 45;
+  --camada-lista: 60;
+  --camada-aviso: 70;
+}
+
 @theme inline {
   --font-sans: var(--font-texto);
   --font-display: var(--font-titulo);
@@ -258,6 +276,16 @@ html.dark {
 
 /* Vidro fosco: a frente das pastas de etapa. Desfoca o que está atrás. A frente é recortada no formato da
    pasta (clip-path), então a borda é um contorno desenhado por cima (.borda-vidro). */
+/* Coluna de leitura das telas (max-w-6xl). O chat marca data-tela-cheia e ocupa a largura toda (D57). O Next guarda a
+   tela do chat escondida (display: none no próprio elemento) quando o endereço muda; antes, o :has() continuava valendo
+   e a Copy, o Painel e as outras telas ficavam sem limite de largura depois de passar pelo chat (2026-12-03). */
+.coluna-conteudo {
+  max-width: 72rem;
+}
+.coluna-conteudo:has([data-tela-cheia]:not([style*="display: none"])) {
+  max-width: none;
+}
+
 .vidro {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.34));
   -webkit-backdrop-filter: blur(9px) saturate(1.4);

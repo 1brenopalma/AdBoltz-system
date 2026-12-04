@@ -67,7 +67,7 @@ export function PainelEtapas({ itens, numerado = true, largo = false }: { itens:
   if (!atual) return null;
   return (
     <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-[rgb(8_8_10/0.6)] p-3 backdrop-blur-md sm:p-8"
+      className="fixed inset-0 z-(--camada-painel) flex items-start justify-center overflow-y-auto bg-[rgb(8_8_10/0.6)] p-3 backdrop-blur-md sm:p-8"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) fecharPainel();
       }}

@@ -196,7 +196,7 @@ function Documento({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(8_8_10/0.7)] p-3 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-(--camada-documento) flex items-start justify-center overflow-y-auto bg-[rgb(8_8_10/0.7)] p-3 backdrop-blur-md sm:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) ir(null);
       }}

@@ -155,7 +155,7 @@ export function Lista({
             id={id}
             role="listbox"
             style={lugar}
-            className="fixed z-[100] animate-entrar overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 text-sm text-zinc-900 shadow-xl shadow-zinc-950/20 [animation-duration:0.18s]"
+            className="fixed z-(--camada-lista) animate-entrar overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-1.5 text-sm text-zinc-900 shadow-xl shadow-zinc-950/20 [animation-duration:0.18s]"
           >
             {opcoes.map((o, i) => {
               const escolhidaAqui = !titulo && o.valor === atual;

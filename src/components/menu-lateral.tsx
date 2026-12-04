@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AvatarCliente } from "@/components/avatar-cliente";
@@ -95,6 +96,38 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
   const guardado = useGuardado(CHAVE_CLIENTE);
   const [listaAberta, setListaAberta] = useState(false);
   const [busca, setBusca] = useState("");
+  // A lista do seletor abre num portal no body, na camada das listas (D77): dentro do menu (sticky) ela ficava presa à
+  // camada dele e passava por trás das pastas de vidro e dos cartões. A posição vem do botão.
+  const botaoSeletor = useRef<HTMLButtonElement>(null);
+  const caixaLista = useRef<HTMLDivElement>(null);
+  const [posicao, setPosicao] = useState<{ left: number; bottom: number; width: number } | null>(null);
+  const alternarLista = () => {
+    if (listaAberta) {
+      setListaAberta(false);
+      return;
+    }
+    const r = botaoSeletor.current?.getBoundingClientRect();
+    if (!r) return;
+    setPosicao({ left: r.left, bottom: window.innerHeight - r.top + 8, width: recolhido ? 256 : Math.max(r.width, 224) });
+    setListaAberta(true);
+  };
+  useEffect(() => {
+    if (!listaAberta) return;
+    const fechar = () => setListaAberta(false);
+    const fora = (e: MouseEvent) => {
+      const alvo = e.target as Node;
+      if (!caixaLista.current?.contains(alvo) && !botaoSeletor.current?.contains(alvo)) fechar();
+    };
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", tecla);
+    window.addEventListener("resize", fechar);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", tecla);
+      window.removeEventListener("resize", fechar);
+    };
+  }, [listaAberta]);
   const escuro = useGuardado(CHAVE_TEMA) !== "claro";
 
   useEffect(() => {
@@ -121,7 +154,7 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
   const soIcone = recolhido ? "justify-center" : "max-md:justify-center";
 
   return (
-    <aside className={`${largura} sticky top-0 flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200 motion-reduce:transition-none`}>
+    <aside className={`${largura} sticky top-0 z-(--camada-menu) flex h-screen shrink-0 flex-col border-r border-zinc-200 bg-white transition-[width] duration-200 motion-reduce:transition-none`}>
       <div className={`flex items-center px-4 pt-5 pb-4 ${recolhido ? "justify-center" : "justify-between max-md:justify-center"}`}>
         {!recolhido && <span className="max-md:hidden">{logo}</span>}
         {!estreita && (
@@ -181,8 +214,14 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
 
         {/* Seletor de cliente: fica embaixo e a lista abre para cima. */}
         <div className="relative">
-          {listaAberta && (
-            <div className={`absolute bottom-full z-30 mb-2 ${recolhido ? "left-0 w-64" : "inset-x-0 max-md:left-0 max-md:w-64"} overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl`}>
+          {listaAberta &&
+            posicao &&
+            createPortal(
+            <div
+              ref={caixaLista}
+              style={{ left: posicao.left, bottom: posicao.bottom, width: posicao.width }}
+              className="fixed z-(--camada-lista) overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
+            >
               {clientes.length > 6 && (
                 <input
                   value={busca}
@@ -220,11 +259,13 @@ export function MenuLateral({ clientes, logo }: { clientes: ClienteMenu[]; logo:
               >
                 Todos os clientes e novo cliente
               </Link>
-            </div>
-          )}
+            </div>,
+              document.body,
+            )}
           <button
+            ref={botaoSeletor}
             type="button"
-            onClick={() => setListaAberta((v) => !v)}
+            onClick={alternarLista}
             aria-expanded={listaAberta}
             title={cliente?.nome ?? "Escolher cliente"}
             className={`flex w-full items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-left hover:border-zinc-300 ${recolhido ? "justify-center border-transparent bg-transparent p-1" : "max-md:justify-center max-md:border-transparent max-md:bg-transparent max-md:p-1"}`}

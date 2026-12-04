@@ -93,7 +93,7 @@ export function Ajuda({ children }: { children: ReactNode }) {
       </button>
       <span
         role="tooltip"
-        className="invisible absolute top-full left-0 z-20 w-80 max-w-[80vw] pt-2 opacity-0 transition-opacity duration-150 group-focus-within/ajuda:visible group-focus-within/ajuda:opacity-100 group-hover/ajuda:visible group-hover/ajuda:opacity-100 motion-reduce:transition-none"
+        className="invisible absolute top-full left-0 z-(--camada-lista) w-80 max-w-[80vw] pt-2 opacity-0 transition-opacity duration-150 group-focus-within/ajuda:visible group-focus-within/ajuda:opacity-100 group-hover/ajuda:visible group-hover/ajuda:opacity-100 motion-reduce:transition-none"
       >
         <span className="block space-y-2 rounded-xl border border-zinc-200 bg-white p-3 text-sm leading-6 font-normal whitespace-normal text-zinc-600 shadow-xl [&_p]:block">
           <span className="block font-medium text-zinc-900">Como funciona</span>

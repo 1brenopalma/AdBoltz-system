@@ -817,7 +817,7 @@ function Gaveta({ titulo, fechar, children }: { titulo: string; fechar: () => vo
   }, [fechar]);
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-[rgb(8_8_10/0.45)] backdrop-blur-[2px]"
+      className="fixed inset-0 z-(--camada-painel) flex justify-end bg-[rgb(8_8_10/0.45)] backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) fechar();
       }}
