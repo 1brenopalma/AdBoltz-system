@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition, type ReactNode, type RefObject } from "react";
 import { AvatarPersona } from "@/components/avatar-persona";
 import { LinhaApoioPersona } from "@/components/apoio-persona";
-import { Pago, Selo } from "@/components/bloco";
+import { Pago, Selo, SeloForca, SeloHipotese } from "@/components/bloco";
 import { Lista } from "@/components/lista";
 import { SINAIS_COMPRA, TIPOS_MOTIVACAO, type ApoioPersona } from "@/lib/apoio-persona";
 import { perfilDaPersona, textoDoPerfil } from "@/lib/avatar-tipos";
@@ -96,11 +96,13 @@ type Acoes = {
 // Custo de procurar as evidências de um item, e por que não dá (sem chave, outra execução rodando, sem evidências).
 type Ligacao = { porItem: number; bloqueio?: string };
 
-const FORCA: Record<string, { nome: string; tom: "verde" | "cinza" }> = {
-  alta: { nome: "força alta", tom: "verde" },
-  media: { nome: "força média", tom: "cinza" },
-  baixa: { nome: "força baixa", tom: "cinza" },
+// Nomes da força (o selo, com cor e ícone, é o SeloForca de bloco.tsx).
+const FORCA: Record<string, { nome: string }> = {
+  alta: { nome: "força alta" },
+  media: { nome: "força média" },
+  baixa: { nome: "força baixa" },
 };
+const nomeCurtoForca = (f: string) => (FORCA[f]?.nome ?? f).replace("força ", "");
 const NOME_TIPO: Record<ItemPainel["tipo"], { um: string; novo: string; artigo: "a" | "o" }> = {
   dor: { um: "dor", novo: "Nova dor", artigo: "a" },
   desejo: { um: "desejo", novo: "Novo desejo", artigo: "o" },
@@ -370,9 +372,13 @@ export function PainelCliente({
                     <span aria-hidden className="min-h-3 flex-1" />
                     <span className="flex items-end justify-between gap-2 border-t border-zinc-200 pt-2.5">
                       <span className="flex min-w-0 flex-wrap gap-1.5">
-                        <Selo tom={FORCA[p.forca]?.tom ?? "cinza"}>{FORCA[p.forca]?.nome ?? p.forca}</Selo>
-                        {p.hipotese && <Selo tom="ambar">hipótese</Selo>}
-                        {p.proposta && <span className="rounded-full bg-violet-100 px-2 py-1 text-xs leading-none font-medium text-violet-700">proposta</span>}
+                        <SeloForca forca={p.forca} />
+                        {p.hipotese && <SeloHipotese />}
+                        {p.proposta && (
+                          <Selo tom="roxo" icone="proposta">
+                            proposta
+                          </Selo>
+                        )}
                         {p.doPublicoCliente && <Selo tom="cinza">do público do cliente</Selo>}
                         {!p.ativa && !p.proposta && <Selo tom="cinza">desativada</Selo>}
                       </span>
@@ -553,7 +559,7 @@ export function PainelCliente({
                   >
                     <span className="line-clamp-2 text-sm leading-snug font-medium text-zinc-900">{i.titulo}</span>
                     <span className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                      <Selo tom={FORCA[i.forca]?.tom ?? "cinza"}>{(FORCA[i.forca]?.nome ?? i.forca).replace("força ", "")}</Selo>
+                      <SeloForca forca={i.forca} nome={nomeCurtoForca(i.forca)} />
                       {i.evidencias.length} {i.evidencias.length === 1 ? "evidência" : "evidências"}
                       {i.editado && <span>· editado</span>}
                     </span>
@@ -651,7 +657,7 @@ function CartaoItem({ i, ativo, abrir }: { i: ItemPainel; ativo: boolean; abrir:
     >
       <span className="text-sm leading-snug font-medium text-zinc-900">{i.titulo}</span>
       <span className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-        <Selo tom={FORCA[i.forca]?.tom ?? "cinza"}>{(FORCA[i.forca]?.nome ?? i.forca).replace("força ", "")}</Selo>
+        <SeloForca forca={i.forca} nome={nomeCurtoForca(i.forca)} />
         <span>
           {i.evidencias.length} {i.evidencias.length === 1 ? "evidência" : "evidências"}
         </span>

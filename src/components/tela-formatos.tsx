@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CartaoFormato, type FormatoTela } from "@/components/editor-formatos";
 import { CartaoReferencia, type ReferenciaTela } from "@/components/editor-referencias";
 import { RefazerFicha } from "@/components/refazer-ficha";
+import { Selo } from "@/components/bloco";
 
 const MIDIAS: Record<string, string> = { video: "Vídeo", estatico: "Estático", carrossel: "Carrossel", ambos: "Vídeo e estático" };
 const FILTROS = {
@@ -163,12 +164,12 @@ function Linha({
       >
         <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
         <span className="font-medium">{nome}</span>
-        <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{marca}</span>
-        {arquivado && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
+        <Selo tom="cinza">{marca}</Selo>
+        {arquivado && <Selo tom="cinza">arquivado</Selo>}
         {provisorio && (
-          <span className="rounded-full bg-amber-100 px-2 text-xs text-amber-800" title="Menos de 3 roteiros de referência: o esqueleto e a ficha ainda são rascunho">
+          <Selo tom="ambar" icone="atencao" title="Menos de 3 roteiros de referência: o esqueleto e a ficha ainda são rascunho">
             provisório
-          </span>
+          </Selo>
         )}
         <span className={`ml-auto text-xs ${quantidade ? "font-medium text-zinc-900" : "text-zinc-400"}`}>
           {quantidade === 0 ? "sem roteiros" : quantidade === 1 ? "1 roteiro" : `${quantidade} roteiros`}

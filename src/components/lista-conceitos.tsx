@@ -12,7 +12,7 @@ import {
   escolherFormato,
   excluirConceito,
 } from "@/app/acoes-criativos";
-import { Selo, type Tom } from "@/components/bloco";
+import { Selo, SeloForca, type Tom } from "@/components/bloco";
 import { BotaoExcluir } from "@/components/botao-excluir";
 import { nomeDoMecanismo } from "@/lib/codigo-anuncio";
 import { CHAVES_MECANISMO, MECANISMOS } from "@/lib/mecanismos";
@@ -76,10 +76,11 @@ const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atenca
   descartado: { nome: "descartado", tom: "cinza" },
 };
 // Força do motivo (D38, D69). A cor é a intensidade, pedida pelo Breno: forte vermelha, média amarela, fraca cinza.
-const FORCA: Record<string, { nome: string; tom: Tom }> = {
-  alta: { nome: "motivo forte", tom: "vermelho" },
-  media: { nome: "motivo médio", tom: "ambar" },
-  baixa: { nome: "motivo fraco", tom: "cinza" },
+// A cor e o ícone vêm do SeloForca (D77: alta verde, média amarela, baixa neutra).
+const FORCA: Record<string, { nome: string }> = {
+  alta: { nome: "motivo forte" },
+  media: { nome: "motivo médio" },
+  baixa: { nome: "motivo fraco" },
 };
 const chave = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
@@ -194,7 +195,7 @@ export function ListaConceitos({
           <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{d.angulo}</span>
           <span className="flex shrink-0 items-center gap-2">
             {/* A força do motivo aparece sempre: conceito anterior à D38 não tem o motivo registrado. */}
-            {forca ? <Selo tom={forca.tom}>{forca.nome}</Selo> : <Selo tom="cinza">motivo não registrado</Selo>}
+            {forca && d.forcaMotivo ? <SeloForca forca={d.forcaMotivo} nome={forca.nome} /> : <Selo tom="cinza">motivo não registrado</Selo>}
             {repetido(d) && <Selo tom="vermelho" icone="atencao">motivo repetido</Selo>}
             {semLigacao(d) && <Selo tom="ambar" icone="atencao">sem ligação</Selo>}
             {/* Conceito de exploração (D66): testa um motivo de força média que ainda não tinha conceito no cliente. */}
@@ -230,7 +231,7 @@ export function ListaConceitos({
                   <Parte rotulo="Motivo do conceito">
                     <p className="text-zinc-900">{d.motivo}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-zinc-500">
-                      {forca && <Selo tom={forca.tom}>{forca.nome}</Selo>}
+                      {forca && d.forcaMotivo && <SeloForca forca={d.forcaMotivo} nome={forca.nome} />}
                       {d.tipoMotivo && <Selo tom="cinza">{TIPOS_MOTIVO[d.tipoMotivo as TipoMotivo] ?? d.tipoMotivo}</Selo>}
                       {d.motivoDaPersona && <span>da motivação da persona</span>}
                       {repetido(d) && <Selo tom="vermelho" icone="atencao">outro conceito do lote usa este motivo</Selo>}

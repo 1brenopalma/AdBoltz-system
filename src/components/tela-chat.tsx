@@ -8,6 +8,7 @@ import { IconeChat, IconeClipe, IconeCopiar, IconeCopy, IconeEnviar, IconeFaisca
 import { Lista } from "@/components/lista";
 import { Orbe } from "@/components/orbe";
 import type { Confirmacao, EventoChat, MensagemTela, ParteTela } from "@/lib/chat-modelos";
+import { Selo } from "@/components/bloco";
 
 type ConversaItem = { id: string; titulo: string; custoUsd: number };
 type Atual = {
@@ -457,12 +458,9 @@ export function TelaChat({
             <IconeMais />
             Nova
           </Link>
-          <span
-            className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium tabular-nums text-amber-800"
-            title="Custo estimado das chamadas ao Claude nesta conversa"
-          >
+          <Selo tom="ambar" icone="moeda" title="Custo estimado das chamadas ao Claude nesta conversa">
             {usd(custoAtual)}
-          </span>
+          </Selo>
           {atual && (
             <button
               type="button"
@@ -509,7 +507,7 @@ export function TelaChat({
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-medium text-zinc-900">{e.titulo}</span>
-                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 group-hover:bg-zinc-200">{e.selo}</span>
+                      <Selo tom="cinza">{e.selo}</Selo>
                     </span>
                     <span className="mt-2 block text-zinc-500">{e.pedido}</span>
                   </button>

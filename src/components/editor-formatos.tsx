@@ -5,6 +5,7 @@ import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirFormatoAnuncioAtivo, salvarFormatoAnuncio } from "@/app/acoes-criativos";
 import type { UltimaCuradoria } from "@/components/refazer-ficha";
+import { Selo } from "@/components/bloco";
 
 type Parte = { rotulo: string; instrucao: string; opcional?: boolean };
 export type FormatoTela = {
@@ -138,14 +139,14 @@ export function CartaoFormato({ inicial, aoTerminar }: { inicial: FormatoTela; a
         >
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.nome}</span>
-          <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{MIDIAS[inicial.midia] ?? inicial.midia}</span>
+          <Selo tom="cinza">{MIDIAS[inicial.midia] ?? inicial.midia}</Selo>
           {inicial.usaEstrutura ? (
             <span className="text-xs text-zinc-500">usa a estrutura do conceito</span>
           ) : (
             inicial.partes.length > 0 && <span className="text-xs text-zinc-500">3 ganchos · {inicial.partes.map((x) => (x.opcional ? `(${x.rotulo})` : x.rotulo)).join(" · ")}</span>
           )}
           {inicial.ganchos === "mesma_pergunta" && <span className="text-xs text-zinc-500">ganchos: a mesma pergunta</span>}
-          {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivado</span>}
+          {!inicial.ativa && <Selo tom="cinza">arquivado</Selo>}
           {!aberto && <span className="ml-auto max-w-[55%] truncate text-xs text-zinc-500">{inicial.comoExecutar}</span>}
         </button>
       )}

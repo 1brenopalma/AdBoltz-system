@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gte } from "drizzle-orm";
 import { getDb } from "@/db";
 import { metaCampanhas, metaMetricas } from "@/db/schema";
 import { salvarContaMeta, testarConexaoMeta } from "@/app/acoes-desempenho";
-import { CabecalhoTela, Carregando, Secao } from "@/components/bloco";
+import { CabecalhoTela, Carregando, Secao, Selo } from "@/components/bloco";
 import { BotaoTestarMeta } from "@/components/botao-testar-meta";
 import { GraficoDiario, type Marca } from "@/components/grafico-diario";
 import { carregarCliente, SEM_META, situacao } from "@/lib/cliente-dados";
@@ -447,11 +447,10 @@ function TabelaAnuncios({ r, moeda }: { r: Resumo; moeda: string }) {
                   <span className="text-zinc-900">{a.codigo ? a.nome.replace(a.codigo, "").replace(/^\s*[|\-–]\s*/, "") : a.nome}</span>
                   <span className="block text-xs text-zinc-500">{a.campanha}</span>
                   {a.tipo && melhor.get(a.tipo) === a.id && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                      <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-                        <path d="m2.5 6.5 2.2 2.2L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      menor custo por {TIPOS[a.tipo].singular}
+                    <span className="mt-1 block">
+                      <Selo tom="verde" icone="feito">
+                        menor custo por {TIPOS[a.tipo].singular}
+                      </Selo>
                     </span>
                   )}
                 </td>

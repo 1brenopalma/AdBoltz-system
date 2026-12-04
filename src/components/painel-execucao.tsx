@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { excluirExecucao, pararExecucao } from "@/app/actions";
 import { dataHora, hora } from "@/lib/formato";
+import { Selo, type IconeSelo, type Tom } from "@/components/bloco";
 
 type Evento = {
   id: number;
@@ -37,25 +38,26 @@ export type ResumoExecucao = {
   servidorVelho: string[];
 };
 
-const ROTULO: Record<string, { nome: string; cor: string }> = {
-  inicio: { nome: "Início", cor: "bg-zinc-100 text-zinc-700" },
-  etapa: { nome: "Etapa", cor: "bg-zinc-800 text-white" },
-  nota: { nome: "Claude", cor: "bg-violet-100 text-violet-800" },
-  busca: { nome: "Busca", cor: "bg-sky-100 text-sky-800" },
-  resultado: { nome: "Resultados", cor: "bg-sky-50 text-sky-700" },
-  leitura: { nome: "Abrindo", cor: "bg-indigo-100 text-indigo-800" },
-  pagina: { nome: "Página lida", cor: "bg-indigo-50 text-indigo-700" },
-  evidencia: { nome: "Trecho salvo", cor: "bg-emerald-100 text-emerald-800" },
-  aviso: { nome: "Aviso", cor: "bg-amber-100 text-amber-800" },
-  erro: { nome: "Erro", cor: "bg-red-100 text-red-800" },
-  fim: { nome: "Fim", cor: "bg-zinc-800 text-white" },
+// Selos do passo a passo e da situação (D77): só o que é concluído, atenção, erro ou rodando tem cor; o resto é neutro.
+const ROTULO: Record<string, { nome: string; tom: Tom; icone?: IconeSelo }> = {
+  inicio: { nome: "Início", tom: "cinza" },
+  etapa: { nome: "Etapa", tom: "cinza" },
+  nota: { nome: "Claude", tom: "cinza" },
+  busca: { nome: "Busca", tom: "cinza" },
+  resultado: { nome: "Resultados", tom: "cinza" },
+  leitura: { nome: "Abrindo", tom: "cinza" },
+  pagina: { nome: "Página lida", tom: "cinza" },
+  evidencia: { nome: "Trecho salvo", tom: "verde", icone: "feito" },
+  aviso: { nome: "Aviso", tom: "ambar", icone: "atencao" },
+  erro: { nome: "Erro", tom: "vermelho", icone: "erro" },
+  fim: { nome: "Fim", tom: "cinza" },
 };
 
-const STATUS: Record<string, { nome: string; cor: string }> = {
-  rodando: { nome: "Em andamento", cor: "bg-sky-100 text-sky-800" },
-  concluida: { nome: "Concluída", cor: "bg-emerald-100 text-emerald-800" },
-  erro: { nome: "Parou com erro", cor: "bg-red-100 text-red-800" },
-  interrompida: { nome: "Interrompida", cor: "bg-amber-100 text-amber-800" },
+const STATUS: Record<string, { nome: string; tom: Tom; icone?: IconeSelo }> = {
+  rodando: { nome: "Em andamento", tom: "azul", icone: "rodando" },
+  concluida: { nome: "Concluída", tom: "verde", icone: "feito" },
+  erro: { nome: "Parou com erro", tom: "vermelho", icone: "erro" },
+  interrompida: { nome: "Interrompida", tom: "ambar", icone: "atencao" },
 };
 
 function usd(v: number) {
@@ -163,7 +165,7 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
   // Só a coleta tem buscas por etapa; a análise é uma chamada única.
   const ehColeta = inicial.buscasPorCategoria !== null;
   const fracao = teto ? Math.min(1, custo / teto) : 0;
-  const st = STATUS[status] ?? { nome: status, cor: "bg-zinc-100 text-zinc-700" };
+  const st = STATUS[status] ?? { nome: status, tom: "cinza" as Tom };
 
   return (
     <div className={`rounded-lg border bg-white text-sm ${rodando ? "border-sky-300 shadow-sm" : "border-zinc-200"}`}>
@@ -176,7 +178,9 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
         <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
         {rodando && <span className="h-3 w-3 animate-pulse rounded-full bg-sky-500" aria-hidden />}
         <span className="font-medium">{inicial.titulo}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.cor}`}>{st.nome}</span>
+        <Selo tom={st.tom} icone={st.icone}>
+          {st.nome}
+        </Selo>
         {/* A duração de uma execução rodando muda entre o servidor e o navegador: aviso de hidratação ignorado aqui. */}
         <span className="text-zinc-500" suppressHydrationWarning>
           {dataHora(inicial.iniciadoEm)} · {duracao(inicial.iniciadoEm, concluidoEm, agora)}
@@ -187,20 +191,14 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
           </span>
         )}
         {inicial.servidorVelho.length > 0 && (
-          <span
-            className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800"
-            title={`Mudou no disco depois da carga: ${inicial.servidorVelho.join(", ")}`}
-          >
+          <Selo tom="vermelho" icone="erro" title={`Mudou no disco depois da carga: ${inicial.servidorVelho.join(", ")}`}>
             servidor com código velho
-          </span>
+          </Selo>
         )}
         {inicial.totalAlteradosSemCommit > 0 && (
-          <span
-            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
-            title={inicial.alteradosSemCommit.join("\n")}
-          >
+          <Selo tom="ambar" icone="atencao" title={inicial.alteradosSemCommit.join("\n")}>
             {inicial.totalAlteradosSemCommit} {inicial.totalAlteradosSemCommit === 1 ? "arquivo alterado" : "arquivos alterados"} sem commit
-          </span>
+          </Selo>
         )}
         <span className="ml-auto font-medium">{usd(custo)}</span>
       </button>
@@ -302,11 +300,15 @@ export function PainelExecucao({ inicial, vinculados }: { inicial: ResumoExecuca
               <li className="text-zinc-500">Sem passo a passo registrado (execuções antigas não guardavam).</li>
             )}
             {[...eventos].reverse().map((e) => {
-              const r = ROTULO[e.tipo] ?? { nome: e.tipo, cor: "bg-zinc-100 text-zinc-700" };
+              const r = ROTULO[e.tipo] ?? { nome: e.tipo, tom: "cinza" as Tom };
               return (
                 <li key={e.id} className="flex gap-2">
                   <span className="shrink-0 font-mono text-xs leading-5 text-zinc-400">{hora(e.criadoEm)}</span>
-                  <span className={`h-5 shrink-0 rounded-full px-2 text-xs leading-5 ${r.cor}`}>{r.nome}</span>
+                  <span className="flex h-5 shrink-0 items-center">
+                    <Selo tom={r.tom} icone={r.icone}>
+                      {r.nome}
+                    </Selo>
+                  </span>
                   <span className={`min-w-0 text-zinc-800 ${expandido ? "break-words" : "truncate"}`}>
                     {e.tipo === "leitura" && e.url ? (
                       <a href={e.url} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">

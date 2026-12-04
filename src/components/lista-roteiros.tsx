@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { avaliarRoteiro, excluirRoteiro, reescreverRoteiro } from "@/app/acoes-criativos";
 import { BotaoExcluir } from "@/components/botao-excluir";
-import { Pago, Selo, type Tom } from "@/components/bloco";
+import { Pago, Selo, type IconeSelo, type Tom } from "@/components/bloco";
 import { dataHora } from "@/lib/formato";
 
 export type RoteiroTela = {
@@ -35,10 +35,10 @@ export type ItemRoteiros = {
   versoes: RoteiroTela[]; // mais nova primeiro
 };
 
-const STATUS: Record<string, { nome: string; tom: Tom; icone?: "feito" | "atencao" }> = {
+const STATUS: Record<string, { nome: string; tom: Tom; icone?: IconeSelo }> = {
   a_revisar: { nome: "a revisar", tom: "ambar", icone: "atencao" },
   aprovado: { nome: "aprovado", tom: "verde", icone: "feito" },
-  reprovado: { nome: "reprovado", tom: "vermelho" },
+  reprovado: { nome: "reprovado", tom: "vermelho", icone: "erro" },
 };
 const MODO: Record<string, string> = { lote: "escrita na fila", chat: "escrito no chat" };
 

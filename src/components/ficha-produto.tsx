@@ -421,7 +421,7 @@ function ItemFicha({
         )}
         <span className="text-xs text-zinc-500">{ORIGENS_ITEM[i.origem as keyof typeof ORIGENS_ITEM] ?? i.origem}</span>
         {i.origem === "pagina" &&
-          (i.verificado ? <Selo tom="verde">trecho conferido na página</Selo> : <Selo tom="vermelho">trecho não achado na página</Selo>)}
+          (i.verificado ? <Selo tom="verde">trecho conferido na página</Selo> : <Selo tom="vermelho" icone="erro">trecho não achado na página</Selo>)}
         <span className="ml-auto flex gap-3">
           {i.tipo !== "nao_prometer" && (
             <button

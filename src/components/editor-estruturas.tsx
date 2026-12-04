@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { definirEstruturaAtiva, salvarEstrutura } from "@/app/acoes-criativos";
+import { Selo } from "@/components/bloco";
 
 type Parte = { rotulo: string; instrucao: string };
 export type EstruturaTela = {
@@ -98,7 +99,7 @@ function CartaoEstrutura({ inicial, formatosProprios, aoTerminar }: { inicial: E
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.nome}</span>
           <span className="text-xs text-zinc-500">{inicial.partes.map((x) => x.rotulo).join(" · ")}</span>
-          {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">arquivada</span>}
+          {!inicial.ativa && <Selo tom="cinza">arquivada</Selo>}
           {!aberto && inicial.formatosEquivalentes.length > 0 && (
             <span className="ml-auto max-w-[45%] truncate text-xs text-zinc-500">
               equivale a {inicial.formatosEquivalentes.map(nomeDoFormato).filter(Boolean).join(", ")}

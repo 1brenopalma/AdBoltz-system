@@ -3,6 +3,7 @@
 import { Lista } from "@/components/lista";
 import { useState, useTransition } from "react";
 import { definirReferenciaAtiva, excluirReferencia, salvarReferencia } from "@/app/acoes-criativos";
+import { Selo } from "@/components/bloco";
 
 export type ReferenciaTela = {
   id: string;
@@ -83,9 +84,9 @@ export function CartaoReferencia({ inicial, formatos, aoTerminar }: { inicial: R
         >
           <span className={`inline-block w-3 text-zinc-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▸</span>
           <span className="font-medium">{inicial.titulo}</span>
-          <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{nomeFormato ?? "geral"}</span>
-          {inicial.arquivo && <span className="rounded-full bg-sky-50 px-2 text-xs text-sky-800">Obsidian</span>}
-          {!inicial.ativa && <span className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600">{inicial.arquivo ? "fora de uso" : "arquivada"}</span>}
+          <Selo tom="cinza">{nomeFormato ?? "geral"}</Selo>
+          {inicial.arquivo && <Selo tom="cinza">Obsidian</Selo>}
+          {!inicial.ativa && <Selo tom="cinza">{inicial.arquivo ? "fora de uso" : "arquivada"}</Selo>}
           {!aberto && inicial.porque && <span className="ml-auto max-w-[50%] truncate text-xs text-zinc-500">{inicial.porque}</span>}
         </button>
       )}

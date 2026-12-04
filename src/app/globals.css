@@ -57,6 +57,19 @@
   --color-amber-900: oklch(33% 0.07 86);
   --color-amber-950: oklch(25% 0.05 86);
 
+  /* Ciano (D77, 2026-12-03): só no selo "hipótese", para não se confundir com o amarelo de força média e custo. */
+  --color-cyan-50: oklch(98.4% 0.019 200.873);
+  --color-cyan-100: oklch(95.6% 0.045 203.388);
+  --color-cyan-200: oklch(91.7% 0.08 205.041);
+  --color-cyan-300: oklch(86.5% 0.127 207.078);
+  --color-cyan-400: oklch(78.9% 0.154 211.53);
+  --color-cyan-500: oklch(71.5% 0.143 215.221);
+  --color-cyan-600: oklch(60.9% 0.126 221.723);
+  --color-cyan-700: oklch(52% 0.105 223.128);
+  --color-cyan-800: oklch(45% 0.085 224.283);
+  --color-cyan-900: oklch(39.8% 0.07 227.392);
+  --color-cyan-950: oklch(30.2% 0.056 229.695);
+
   /* Ação: o azul dos botões principais e do marcador do menu, com texto sempre branco por cima (D39).
      Diferente do sky, não é invertido no modo escuro: só fica um pouco mais claro. */
   --color-acao: #004ffd;
@@ -153,6 +166,19 @@ html.dark {
   --color-amber-800: oklch(93% 0.09 100);
   --color-amber-900: oklch(96% 0.055 100);
   --color-amber-950: oklch(98.5% 0.025 100);
+
+  /* Ciano invertido (D77, 2026-12-03). */
+  --color-cyan-50: oklch(30.2% 0.056 229.695);
+  --color-cyan-100: oklch(39.8% 0.07 227.392);
+  --color-cyan-200: oklch(45% 0.085 224.283);
+  --color-cyan-300: oklch(52% 0.105 223.128);
+  --color-cyan-400: oklch(60.9% 0.126 221.723);
+  --color-cyan-500: oklch(71.5% 0.143 215.221);
+  --color-cyan-600: oklch(78.9% 0.154 211.53);
+  --color-cyan-700: oklch(86.5% 0.127 207.078);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(95.6% 0.045 203.388);
+  --color-cyan-950: oklch(98.4% 0.019 200.873);
 
   --color-emerald-50: oklch(26.2% 0.051 172.552);
   --color-emerald-100: oklch(37.8% 0.077 168.94);

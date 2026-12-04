@@ -41,15 +41,21 @@ export function Carregando() {
 
 // ---------- Selos ----------
 
-// Selo: ícone e texto na mesma cor, sobre um fundo bem escuro (ou bem claro, no tema claro) dessa cor, sem borda.
-export type Tom = "ambar" | "azul" | "verde" | "vermelho" | "cinza";
+// Selo (D77, estilo "status" aprovado em 2026-12-03): fundo da cor a 15% sobre o fundo da tela, sem borda; texto e
+// ícone na mesma cor, a 700. Pelas escalas invertidas do escuro, isso dá um fundo escuro translúcido com texto claro e
+// vivo; no claro, fundo bem claro com texto escuro. É a única peça colorida: bordas e caixas seguem a D77.
+// Cores: verde é concluído e força alta; amarelo (ambar) é custo, atenção e força média; ciano só na hipótese; roxo só
+// na proposta; azul o que está rodando; vermelho o erro; cinza o resto.
+export type Tom = "ambar" | "azul" | "verde" | "vermelho" | "cinza" | "roxo" | "ciano";
 
 const TOM: Record<Tom, string> = {
-  ambar: "bg-amber-100 text-amber-700",
-  azul: "bg-sky-100 text-sky-700",
-  verde: "bg-emerald-100 text-emerald-700",
-  vermelho: "bg-red-100 text-red-700",
-  cinza: "bg-zinc-100 text-zinc-600",
+  ambar: "bg-amber-500/15 text-amber-700",
+  azul: "bg-sky-500/15 text-sky-700",
+  verde: "bg-emerald-500/15 text-emerald-700",
+  vermelho: "bg-red-500/15 text-red-700",
+  cinza: "bg-zinc-500/15 text-zinc-700",
+  roxo: "bg-violet-500/15 text-violet-700",
+  ciano: "bg-cyan-500/15 text-cyan-700",
 };
 
 const tracos = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -81,11 +87,50 @@ const ICONE = {
       <path d="M8 4.8V8l2 1.6" />
     </>
   ),
+  // Força (D77): alta com visto, média com meio círculo cheio, baixa com traço.
+  forte: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="m5.5 8.2 1.8 1.8 3.3-3.8" />
+    </>
+  ),
+  medio: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 2a6 6 0 0 1 0 12Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  fraco: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M5.5 8h5" />
+    </>
+  ),
+  hipotese: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M6.3 6.4a1.8 1.8 0 1 1 2.5 1.6c-.5.2-.8.6-.8 1.1v.3M8 11.2v.1" />
+    </>
+  ),
+  proposta: (
+    <>
+      <path d="M7 2.5c.4 2.9 1.5 4 4.4 4.4-2.9.4-4 1.5-4.4 4.4-.4-2.9-1.5-4-4.4-4.4 2.9-.4 4-1.5 4.4-4.4Z" />
+      <path d="M12 10.3c.2 1.1.6 1.5 1.7 1.7-1.1.2-1.5.6-1.7 1.7-.2-1.1-.6-1.5-1.7-1.7 1.1-.2 1.5-.6 1.7-1.7Z" />
+    </>
+  ),
+  erro: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="m6 6 4 4M10 6l-4 4" />
+    </>
+  ),
 } as const;
 
-export function Selo({ tom, icone, children }: { tom: Tom; icone?: keyof typeof ICONE; children: ReactNode }) {
+export type IconeSelo = keyof typeof ICONE;
+
+export function Selo({ tom, icone, title, children }: { tom: Tom; icone?: IconeSelo; title?: string; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
+    <span title={title} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs leading-none font-medium whitespace-nowrap ${TOM[tom]}`}>
       {icone && (
         <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 shrink-0 ${icone === "rodando" ? "motion-safe:animate-spin motion-safe:[animation-duration:3s]" : ""}`} {...tracos} aria-hidden>
           {ICONE[icone]}
@@ -93,6 +138,33 @@ export function Selo({ tom, icone, children }: { tom: Tom; icone?: keyof typeof 
       )}
       {children}
     </span>
+  );
+}
+
+// Força de persona, dor, desejo, objeção, reclamação ou motivo (D77): alta verde, média amarela, baixa neutra, cada
+// uma com o seu ícone. `nome` troca o texto (ex.: "motivo forte", ou só "alta").
+const FORCA_SELO: Record<string, { tom: Tom; icone: IconeSelo; nome: string }> = {
+  alta: { tom: "verde", icone: "forte", nome: "força alta" },
+  media: { tom: "ambar", icone: "medio", nome: "força média" },
+  baixa: { tom: "cinza", icone: "fraco", nome: "força baixa" },
+};
+
+export function SeloForca({ forca, nome }: { forca: string; nome?: string }) {
+  const f = FORCA_SELO[forca];
+  if (!f) return <Selo tom="cinza">{nome ?? forca}</Selo>;
+  return (
+    <Selo tom={f.tom} icone={f.icone}>
+      {nome ?? f.nome}
+    </Selo>
+  );
+}
+
+// Hipótese (persona sem fala de compra nem dado do cliente): ciano com interrogação.
+export function SeloHipotese({ title }: { title?: string }) {
+  return (
+    <Selo tom="ciano" icone="hipotese" title={title}>
+      hipótese
+    </Selo>
   );
 }
 

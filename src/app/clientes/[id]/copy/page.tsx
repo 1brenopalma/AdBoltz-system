@@ -518,7 +518,7 @@ async function Conteudo({ params }: { params: Promise<{ id: string }> }) {
                       selos={
                         <>
                           {l.aRevisar > 0 && <Selo tom="ambar" icone="atencao">{l.aRevisar} a revisar</Selo>}
-                          {l.roteirosReprovados > 0 && <Selo tom="vermelho">{l.roteirosReprovados} reprovados</Selo>}
+                          {l.roteirosReprovados > 0 && <Selo tom="vermelho" icone="erro">{l.roteirosReprovados} reprovados</Selo>}
                           {l.semRoteiro > 0 && <Selo tom="cinza">{l.semRoteiro} sem roteiro</Selo>}
                         </>
                       }

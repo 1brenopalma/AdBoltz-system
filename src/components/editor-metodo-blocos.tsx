@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Selo } from "@/components/bloco";
 
 type Blocos = { comum: string; conceito: string; escrita: string };
 type Chave = keyof Blocos;
@@ -36,7 +37,7 @@ export function EditorMetodoBlocos({
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="font-semibold text-zinc-900">{nomes[k].nome}</h2>
             <span className="text-zinc-500">vai para {nomes[k].vaiPara}</span>
-            {mudados.includes(k) && <span className="rounded-full bg-amber-50 px-2 text-xs text-amber-900">alterado</span>}
+            {mudados.includes(k) && <Selo tom="ambar" icone="atencao">alterado</Selo>}
           </div>
           <textarea
             value={valor[k]}
